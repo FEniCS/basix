@@ -231,3 +231,27 @@ def test_tetrahedron_face_symmetries(dtype):
     # Rotation cycles the doubled exponent; reflection exchanges the last two.
     np.testing.assert_array_equal(rotation, [[0, 0, 1], [1, 0, 0], [0, 1, 0]])
     np.testing.assert_array_equal(reflection, [[1, 0, 0], [0, 0, 1], [0, 1, 0]])
+
+
+@pytest.mark.parametrize(
+    "celltype", [basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron]
+)
+@pytest.mark.parametrize("degree", range(1, 5))
+def test_discontinuous(celltype, degree):
+    lagrange = basix.create_element(
+        basix.ElementFamily.P, celltype, degree, basix.LagrangeVariant.bernstein
+    )
+    dlagrange = basix.create_element(
+        basix.ElementFamily.P,
+        celltype,
+        degree,
+        basix.LagrangeVariant.bernstein,
+        discontinuous=True,
+    )
+    assert dlagrange.dim == lagrange.dim
+    assert dlagrange.entity_dofs[-1] == [list(range(lagrange.dim))]
+    for dofs in dlagrange.entity_dofs[:-1]:
+        assert all(len(d) == 0 for d in dofs)
+
+    pts = cached_create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
+    assert np.allclose(dlagrange.tabulate(0, pts), lagrange.tabulate(0, pts))

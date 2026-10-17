@@ -462,6 +462,21 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     else
     {
       auto [x, M] = bernstein_interpolation_data<T>(celltype, degree);
+      std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+          = impl::to_mdspan(x);
+      std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+          = impl::to_mdspan(M);
+      std::array<std::vector<std::vector<T>>, 4> xbuffer;
+      std::array<std::vector<std::vector<T>>, 4> Mbuffer;
+      if (discontinuous)
+      {
+        std::array<std::vector<std::array<std::size_t, 2>>, 4> xshape;
+        std::array<std::vector<std::array<std::size_t, 4>>, 4> Mshape;
+        std::tie(xbuffer, xshape, Mbuffer, Mshape) = make_discontinuous(
+            xview, Mview, cell::topological_dimension(celltype), 1);
+        xview = impl::to_mdspan(xbuffer, xshape);
+        Mview = impl::to_mdspan(Mbuffer, Mshape);
+      }
       const std::size_t ndofs
           = polyset::dim(celltype, polyset::type::standard, degree);
       const sobolev::space space
@@ -470,10 +485,10 @@ basix::element::create_lagrange(cell::type celltype, int degree,
       // ordering of the interior simplex lattice.
       return FiniteElement<T>(
           family::P, celltype, polyset::type::standard, degree, {},
-          impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
-          impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
-          space, discontinuous, degree, degree, variant, dpc_variant::unset,
-          dof_ordering, lattice_permutations(celltype, degree, discontinuous));
+          impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs), xview,
+          Mview, 0, maps::type::identity, space, discontinuous, degree, degree,
+          variant, dpc_variant::unset, dof_ordering,
+          lattice_permutations(celltype, degree, discontinuous));
     }
   }
 

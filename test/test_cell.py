@@ -24,8 +24,8 @@ def test_point_cell():
     # A point has no facets (it is already the lowest dimension)
     assert basix.cell.facet_orientations(point) == []
     assert basix.cell.facet_reference_volumes(point).shape == (0,)
-    # The reference has two facets, it's end points. The point has unit
-    # measure one under the zero-dimensional Lesbesgue measure.
+    # The reference has two facets, it's end points. Each end point 
+    # has unit measure one under the zero-dimensional Lebesgue measure.
     np.testing.assert_array_equal(
         basix.cell.facet_reference_volumes(basix.CellType.interval), [1, 1]
     )

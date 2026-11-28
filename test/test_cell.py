@@ -11,13 +11,21 @@ cells = ["triangle", "quadrilateral", "tetrahedron", "hexahedron", "pyramid", "p
 
 
 def test_point_cell():
+    # This is the unique element of R^0 (the point)
     point = basix.CellType.point
+    # There is one point without a coordinate
     assert basix.geometry(point).shape == (1, 0)
+    # A point has no coordinate directions to divide
     assert basix.create_lattice(point, 2, basix.LatticeType.equispaced, True).shape == (1, 0)
+    # A point has no facets
     assert basix.cell.facet_normals(point).shape == (0, 0)
+    # A point has no normals, and R^0 has no vector components
     assert basix.cell.facet_outward_normals(point).shape == (0, 0)
+    # A point has no facets (it is already the lowest dimension)
     assert basix.cell.facet_orientations(point) == []
     assert basix.cell.facet_reference_volumes(point).shape == (0,)
+    # The reference has two facets, it's end points. The point has unit
+    # measure one under the zero-dimensional Lesbesgue measure.
     np.testing.assert_array_equal(
         basix.cell.facet_reference_volumes(basix.CellType.interval), [1, 1]
     )

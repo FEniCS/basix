@@ -1005,7 +1005,7 @@ lattice::create(cell::type celltype, int n, lattice::type type, bool exterior,
   switch (celltype)
   {
   case cell::type::point:
-    return {{0.0}, {1, 1}};
+    return cell::geometry<T>(celltype);
   case cell::type::interval:
   {
     auto x = create_interval<T>(n, type, exterior);

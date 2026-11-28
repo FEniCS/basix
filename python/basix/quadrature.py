@@ -55,7 +55,8 @@ def make_quadrature(
             exactly.
 
     Returns:
-        Quadrature points and weights.
+        Quadrature points and weights. On a point cell, the points have shape
+        (1, 0) and the single weight is one.
     """
     return _mq(rule, cell, polyset_type, degree)
 

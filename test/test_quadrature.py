@@ -28,6 +28,15 @@ def test_cell_quadrature(celltype, order):
     assert np.isclose(sum(Qwts), celltype[1])
 
 
+@pytest.mark.parametrize("degree", [0, 5])
+@pytest.mark.parametrize("rule", list(basix.QuadratureType))
+@pytest.mark.parametrize("polyset", list(basix.PolysetType))
+def test_point_quadrature(degree, rule, polyset):
+    points, weights = basix.make_quadrature(basix.CellType.point, degree, rule, polyset)
+    assert points.shape == (1, 0)
+    np.testing.assert_array_equal(weights, [1.0])
+
+
 @functools.cache
 def _qorder_line_exact(m):
     x = sympy.Symbol("x")

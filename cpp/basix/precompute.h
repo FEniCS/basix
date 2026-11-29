@@ -59,12 +59,13 @@ to_permutation(md::mdspan<const T, md::dextents<std::size_t, 2>> A, T tol)
     for (std::size_t col = 0; col < n; ++col)
     {
       const T value = A(row, col);
-      const bool zero = std::abs(value) <= tol;
-      const bool one = std::abs(value - T(1)) <= tol;
-      if (zero == one)
+      const bool near_zero = std::abs(value) <= tol;
+      const bool near_one = std::abs(value - T(1)) <= tol;
+      if (near_zero == near_one)
         return std::nullopt;
-      if (one)
+      if (near_one)
       {
+        // For a square matrix, one distinct column per row gives a bijection.
         if (perm[row] != n or used[col])
           return std::nullopt;
         perm[row] = col;

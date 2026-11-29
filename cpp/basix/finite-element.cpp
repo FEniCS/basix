@@ -29,6 +29,7 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -1279,8 +1280,8 @@ FiniteElement<F>::FiniteElement(
           break;
         }
 
-        // A bijection of [0, n) is the identity exactly when it is sorted.
-        if (!std::ranges::is_sorted(*perm))
+        const auto identity = std::views::iota(std::size_t{0}, perm->size());
+        if (!std::ranges::equal(*perm, identity))
           _dof_transformations_are_identity = false;
         permutations[ctype].push_back(std::move(*perm));
       }

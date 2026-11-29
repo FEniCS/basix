@@ -1764,8 +1764,8 @@ def custom_element(
     cell_type: _basix.CellType,
     reference_value_shape: list[int] | tuple[int, ...],
     wcoeffs: _npt.NDArray[np.floating],
-    x: list[list[_npt.NDArray[np.floating]]],
-    M: list[list[_npt.NDArray[np.floating]]],
+    x: _typing.Sequence[_typing.Sequence[_npt.NDArray[np.floating]]],
+    M: _typing.Sequence[_typing.Sequence[_npt.NDArray[np.floating]]],
     interpolation_nderivs: int,
     map_type: _basix.MapType,
     sobolev_space: _basix.SobolevSpace,
@@ -1784,10 +1784,14 @@ def custom_element(
             expansion coefficients defining a polynomial basis spanning
             the polynomial space for this element. Shape is
             ``(dim(finite element polyset), dim(Legenre polynomials))``.
-        x: Interpolation points. Indices are ``(tdim, entity index,
-            point index, dim)``.
-        M: The interpolation matrices. Indices are ``(tdim, entity
-            index, dof, vs, point_index, derivative)``.
+        x: Interpolation points indexed by (entity dimension, entity number,
+            point, coordinate). Supply one sequence per dimension from vertices
+            through the cell, with one array per entity in Basix numbering.
+            Trailing empty sequences are accepted up to four dimensions.
+        M: Interpolation matrices with the same nesting as `x`, indexed by
+            (entity dimension, entity number, DOF, value component, point,
+            derivative). Construction leaves both input sequences and their
+            arrays unchanged.
         interpolation_nderivs: The number of derivatives that need to be
             used during interpolation.
         map_type: The type of map to be used to map values from the

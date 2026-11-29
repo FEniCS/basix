@@ -15,6 +15,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
+#include <cstdint>
+#include <numeric>
 #include <span>
 #include <vector>
 
@@ -30,6 +32,29 @@ FiniteElement<double> lagrange(cell::type celltype, int degree)
                                 element::dpc_variant::unset, false);
 }
 } // namespace
+
+TEST_CASE("Equispaced Lagrange permutes face DOFs in lattice order",
+          "[finite-element]")
+{
+  const auto e = lagrange(cell::type::tetrahedron, 4);
+  std::vector<std::int32_t> labels(e.dim());
+  std::iota(labels.begin(), labels.end(), 0);
+  const auto& face = e.entity_dofs()[2][0];
+  REQUIRE(face.size() == 3);
+
+  // One rotation of face 0 sends its three interior nodes 0 -> 1 -> 2 -> 0.
+  constexpr std::uint32_t cell_info = 1u << 1;
+  auto expected = labels;
+  expected[face[0]] = labels[face[2]];
+  expected[face[1]] = labels[face[0]];
+  expected[face[2]] = labels[face[1]];
+
+  auto actual = labels;
+  e.permute(actual, cell_info);
+  CHECK(actual == expected);
+  e.permute_inv(actual, cell_info);
+  CHECK(actual == labels);
+}
 
 TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")
 {

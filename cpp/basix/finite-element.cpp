@@ -50,19 +50,16 @@ namespace
 {
 //----------------------------------------------------------------------------
 // Entity-interior nodes follow lattice::create order (first coordinate
-// fastest). Column j is the image of node j under the orientation map.
-template <std::floating_point F>
-std::pair<std::vector<F>, std::array<std::size_t, 3>>
-equispaced_transformations(cell::type entity, int degree, std::size_t ndofs)
+// fastest). perm[row] is the source node for that row.
+std::vector<std::vector<std::size_t>>
+equispaced_permutations(cell::type entity, int degree, std::size_t ndofs)
 {
   const std::size_t count = entity == cell::type::interval ? 1 : 2;
-  std::array shape{count, ndofs, ndofs};
-  std::vector<F> data(count * ndofs * ndofs, 0);
-  mdspan_t<F, 3> T(data.data(), shape);
+  std::vector perms(count, std::vector<std::size_t>(ndofs));
   if (entity == cell::type::interval)
   {
     for (std::size_t i = 0; i < ndofs; ++i)
-      T(0, ndofs - 1 - i, i) = 1;
+      perms[0][ndofs - 1 - i] = i;
   }
   else if (entity == cell::type::triangle)
   {
@@ -74,8 +71,8 @@ equispaced_transformations(cell::type entity, int degree, std::size_t ndofs)
       for (int i = 1; i < degree - j; ++i)
       {
         const int col = index(i, j);
-        T(0, index(degree - i - j, i), col) = 1;
-        T(1, index(j, i), col) = 1;
+        perms[0][index(degree - i - j, i)] = col;
+        perms[1][index(j, i)] = col;
       }
     }
   }
@@ -87,12 +84,12 @@ equispaced_transformations(cell::type entity, int degree, std::size_t ndofs)
     {
       for (std::size_t i = 0; i < n; ++i)
       {
-        T(0, i * n + n - 1 - j, j * n + i) = 1;
-        T(1, i * n + j, j * n + i) = 1;
+        perms[0][i * n + n - 1 - j] = j * n + i;
+        perms[1][i * n + j] = j * n + i;
       }
     }
   }
-  return {std::move(data), shape};
+  return perms;
 }
 //-----------------------------------------------------------------------------
 constexpr int compute_value_size(maps::type map_type, int dim)
@@ -1253,6 +1250,9 @@ FiniteElement<F>::FiniteElement(
         "Number of entity dofs does not match total number of dofs");
   }
 
+  _dof_transformations_are_permutations = true;
+  _dof_transformations_are_identity = true;
+
   // The DOF transformations are computed once per sub-entity type, from a
   // single representative sub-entity, and then applied to every
   // sub-entity of that type. All sub-entities of a given type must
@@ -1279,8 +1279,25 @@ FiniteElement<F>::FiniteElement(
     if (equispaced_lattice and d > 0 and d < _cell_tdim)
     {
       for (const auto& [type, n] : ndofs)
-        _entity_transformations.emplace(
-            type, equispaced_transformations<F>(type, degree, n));
+      {
+        auto perms = equispaced_permutations(type, degree, n);
+        std::array shape{perms.size(), n, n};
+        std::vector<F> data(perms.size() * n * n, 0);
+        mdspan_t<F, 3> matrices(data.data(), shape);
+        for (std::size_t i = 0; i < perms.size(); ++i)
+        {
+          for (std::size_t row = 0; row < n; ++row)
+          {
+            const std::size_t col = perms[i][row];
+            matrices(i, row, col) = 1;
+            if (row != col)
+              _dof_transformations_are_identity = false;
+          }
+        }
+        _entity_transformations.emplace(type,
+                                        std::pair(std::move(data), shape));
+        _eperm.emplace(type, std::move(perms));
+      }
     }
   }
 
@@ -1290,6 +1307,66 @@ FiniteElement<F>::FiniteElement(
         cell_type, x, M,
         mdspan_t<const F, 2>(_coeffs.first.data(), _coeffs.second),
         embedded_superdegree, value_size, map_type, poly_type);
+
+    // Check if base transformations are all permutations
+    for (const auto& [ctype, trans_data] : _entity_transformations)
+    {
+      mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
+      for (std::size_t i = 0;
+           _dof_transformations_are_permutations and i < trans.extent(0); ++i)
+      {
+        for (std::size_t row = 0; row < trans.extent(1); ++row)
+        {
+          F rmin(0), rmax(0), rtot(0);
+          for (std::size_t k = 0; k < trans.extent(2); ++k)
+          {
+            F r = trans(i, row, k);
+            rmin = std::min(r, rmin);
+            rmax = std::max(r, rmax);
+            rtot += r;
+          }
+
+          const F eps
+              = 10 * degree * degree * std::numeric_limits<F>::epsilon();
+          if ((trans.extent(2) != 1 and std::abs(rmin) > eps)
+              or std::abs(rmax - 1.0) > eps or std::abs(rtot - 1.0) > eps)
+          {
+            _dof_transformations_are_permutations = false;
+            _dof_transformations_are_identity = false;
+            break;
+          }
+
+          if (std::abs(trans(i, row, row) - 1) > eps)
+            _dof_transformations_are_identity = false;
+        }
+      }
+      if (!_dof_transformations_are_permutations)
+        break;
+    }
+
+    if (_dof_transformations_are_permutations
+        and !_dof_transformations_are_identity)
+    {
+      for (const auto& [ctype, trans_data] : _entity_transformations)
+      {
+        mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
+        for (std::size_t i = 0; i < trans.extent(0); ++i)
+        {
+          auto& perm = _eperm[ctype].emplace_back(trans.extent(1));
+          for (std::size_t row = 0; row < trans.extent(1); ++row)
+          {
+            for (std::size_t col = 0; col < trans.extent(1); ++col)
+            {
+              if (trans(i, row, col) > 0.5)
+              {
+                perm[row] = col;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   const std::size_t nderivs
@@ -1421,94 +1498,20 @@ FiniteElement<F>::FiniteElement(
     }
   }
 
-  // Check if base transformations are all permutations
-  _dof_transformations_are_permutations = true;
-  _dof_transformations_are_identity = true;
-  for (const auto& [ctype, trans_data] : _entity_transformations)
-  {
-    mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
-    for (std::size_t i = 0;
-         _dof_transformations_are_permutations and i < trans.extent(0); ++i)
-    {
-      for (std::size_t row = 0; row < trans.extent(1); ++row)
-      {
-        F rmin(0), rmax(0), rtot(0);
-        for (std::size_t k = 0; k < trans.extent(2); ++k)
-        {
-          F r = trans(i, row, k);
-          rmin = std::min(r, rmin);
-          rmax = std::max(r, rmax);
-          rtot += r;
-        }
-
-        const F eps = 10 * degree * degree * std::numeric_limits<F>::epsilon();
-        if ((trans.extent(2) != 1 and std::abs(rmin) > eps)
-            or std::abs(rmax - 1.0) > eps or std::abs(rtot - 1.0) > eps)
-        {
-          _dof_transformations_are_permutations = false;
-          _dof_transformations_are_identity = false;
-          break;
-        }
-
-        if (std::abs(trans(i, row, row) - 1) > eps)
-          _dof_transformations_are_identity = false;
-      }
-    }
-    if (!_dof_transformations_are_permutations)
-      break;
-  }
-
   if (!_dof_transformations_are_identity)
   {
-    // If transformations are permutations, then create the permutations
     if (_dof_transformations_are_permutations)
     {
-      for (const auto& [ctype, trans_data] : _entity_transformations)
+      for (auto& [type, perms] : _eperm)
       {
-        mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
-        for (std::size_t i = 0; i < trans.extent(0); ++i)
+        auto& inverses = _eperm_inv[type];
+        for (auto& perm : perms)
         {
-          std::vector<std::size_t> perm(trans.extent(1));
-          std::vector<std::size_t> inv_perm(trans.extent(1));
-          for (std::size_t row = 0; row < trans.extent(1); ++row)
-          {
-            for (std::size_t col = 0; col < trans.extent(1); ++col)
-            {
-              if (trans(i, row, col) > 0.5)
-              {
-                perm[row] = col;
-                inv_perm[col] = row;
-                break;
-              }
-            }
-          }
-
-          // Factorise the permutations
+          auto& inverse = inverses.emplace_back(perm.size());
+          for (std::size_t row = 0; row < perm.size(); ++row)
+            inverse[perm[row]] = row;
           precompute::prepare_permutation(perm);
-          precompute::prepare_permutation(inv_perm);
-
-          // Store the permutations
-          auto& eperm = _eperm.try_emplace(ctype).first->second;
-          auto& eperm_inv = _eperm_inv.try_emplace(ctype).first->second;
-          eperm.push_back(perm);
-          eperm_inv.push_back(inv_perm);
-
-          // Generate the entity transformations from the permutations
-          std::pair<std::vector<F>, std::array<std::size_t, 2>> identity
-              = {std::vector<F>(perm.size() * perm.size()),
-                 {perm.size(), perm.size()}};
-          std::ranges::fill(identity.first, F(0));
-          for (std::size_t k = 0; k < perm.size(); ++k)
-            identity.first[k * perm.size() + k] = 1;
-
-          auto& etrans = _etrans.try_emplace(ctype).first->second;
-          auto& etransT = _etransT.try_emplace(ctype).first->second;
-          auto& etrans_invT = _etrans_invT.try_emplace(ctype).first->second;
-          auto& etrans_inv = _etrans_inv.try_emplace(ctype).first->second;
-          etrans.push_back({perm, identity});
-          etrans_invT.push_back({perm, identity});
-          etransT.push_back({inv_perm, identity});
-          etrans_inv.push_back({inv_perm, identity});
+          precompute::prepare_permutation(inverse);
         }
       }
     }

@@ -1280,8 +1280,9 @@ FiniteElement<F>::FiniteElement(
           break;
         }
 
-        const auto identity = std::views::iota(std::size_t{0}, perm->size());
-        if (!std::ranges::equal(*perm, identity))
+        const bool is_identity = std::ranges::equal(
+            *perm, std::views::iota(std::size_t{0}, perm->size()));
+        if (!is_identity)
           _dof_transformations_are_identity = false;
         permutations[ctype].push_back(std::move(*perm));
       }

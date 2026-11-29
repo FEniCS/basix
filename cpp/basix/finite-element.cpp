@@ -49,49 +49,6 @@ using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
 namespace
 {
 //----------------------------------------------------------------------------
-// Entity-interior nodes follow lattice::create order (first coordinate
-// fastest). perm[row] is the source node for that row.
-std::vector<std::vector<std::size_t>>
-equispaced_permutations(cell::type entity, int degree, std::size_t ndofs)
-{
-  const std::size_t count = entity == cell::type::interval ? 1 : 2;
-  std::vector perms(count, std::vector<std::size_t>(ndofs));
-  if (entity == cell::type::interval)
-  {
-    for (std::size_t i = 0; i < ndofs; ++i)
-      perms[0][ndofs - 1 - i] = i;
-  }
-  else if (entity == cell::type::triangle)
-  {
-    // Row j of the triangular lattice has degree - 1 - j points.
-    auto index = [degree](int i, int j)
-    { return (j - 1) * (2 * degree - 2 - j) / 2 + i - 1; };
-    for (int j = 1; j < degree - 1; ++j)
-    {
-      for (int i = 1; i < degree - j; ++i)
-      {
-        const int col = index(i, j);
-        perms[0][index(degree - i - j, i)] = col;
-        perms[1][index(j, i)] = col;
-      }
-    }
-  }
-  else
-  {
-    assert(entity == cell::type::quadrilateral);
-    const std::size_t n = degree - 1;
-    for (std::size_t j = 0; j < n; ++j)
-    {
-      for (std::size_t i = 0; i < n; ++i)
-      {
-        perms[0][i * n + n - 1 - j] = j * n + i;
-        perms[1][i * n + j] = j * n + i;
-      }
-    }
-  }
-  return perms;
-}
-//-----------------------------------------------------------------------------
 constexpr int compute_value_size(maps::type map_type, int dim)
 {
   switch (map_type)
@@ -1117,7 +1074,7 @@ FiniteElement<F>::FiniteElement(
     : FiniteElement(family, cell_type, poly_type, degree, value_shape, wcoeffs,
                     x, M, interpolation_nderivs, map_type, sobolev_space,
                     discontinuous, embedded_subdegree, embedded_superdegree,
-                    lvariant, dvariant, std::move(dof_ordering), false)
+                    lvariant, dvariant, std::move(dof_ordering), {})
 {
 }
 //-----------------------------------------------------------------------------
@@ -1132,7 +1089,7 @@ FiniteElement<F>::FiniteElement(
     sobolev::space sobolev_space, bool discontinuous, int embedded_subdegree,
     int embedded_superdegree, element::lagrange_variant lvariant,
     element::dpc_variant dvariant, std::vector<int> dof_ordering,
-    bool equispaced_lattice)
+    entity_permutations_t permutations)
     : _cell_type(cell_type), _poly_type(poly_type),
       _cell_tdim(cell::topological_dimension(cell_type)),
       _cell_subentity_types(cell::subentity_types(cell_type)), _family(family),
@@ -1276,32 +1233,30 @@ FiniteElement<F>::FiniteElement(
             + " and " + std::to_string(M[d][e].extent(0)) + " DOFs.");
       }
     }
-    if (equispaced_lattice and d > 0 and d < _cell_tdim)
-    {
-      for (const auto& [type, n] : ndofs)
-      {
-        auto perms = equispaced_permutations(type, degree, n);
-        std::array shape{perms.size(), n, n};
-        std::vector<F> data(perms.size() * n * n, 0);
-        mdspan_t<F, 3> matrices(data.data(), shape);
-        for (std::size_t i = 0; i < perms.size(); ++i)
-        {
-          for (std::size_t row = 0; row < n; ++row)
-          {
-            const std::size_t col = perms[i][row];
-            matrices(i, row, col) = 1;
-            if (row != col)
-              _dof_transformations_are_identity = false;
-          }
-        }
-        _entity_transformations.emplace(type,
-                                        std::pair(std::move(data), shape));
-        _eperm.emplace(type, std::move(perms));
-      }
-    }
   }
 
-  if (!equispaced_lattice)
+  if (!permutations.empty())
+  {
+    for (const auto& [type, perms] : permutations)
+    {
+      const std::size_t n = perms.front().size();
+      std::array shape{perms.size(), n, n};
+      std::vector<F> data(perms.size() * n * n, 0);
+      mdspan_t<F, 3> matrices(data.data(), shape);
+      for (std::size_t i = 0; i < perms.size(); ++i)
+      {
+        for (std::size_t row = 0; row < n; ++row)
+        {
+          const std::size_t col = perms[i][row];
+          matrices(i, row, col) = 1;
+          if (row != col)
+            _dof_transformations_are_identity = false;
+        }
+      }
+      _entity_transformations.emplace(type, std::pair(std::move(data), shape));
+    }
+  }
+  else
   {
     _entity_transformations = doftransforms::compute_entity_transformations(
         cell_type, x, M,
@@ -1352,7 +1307,7 @@ FiniteElement<F>::FiniteElement(
         mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
         for (std::size_t i = 0; i < trans.extent(0); ++i)
         {
-          auto& perm = _eperm[ctype].emplace_back(trans.extent(1));
+          auto& perm = permutations[ctype].emplace_back(trans.extent(1));
           for (std::size_t row = 0; row < trans.extent(1); ++row)
           {
             for (std::size_t col = 0; col < trans.extent(1); ++col)
@@ -1502,7 +1457,7 @@ FiniteElement<F>::FiniteElement(
   {
     if (_dof_transformations_are_permutations)
     {
-      for (auto& [type, perms] : _eperm)
+      for (auto& [type, perms] : permutations)
       {
         auto& inverses = _eperm_inv[type];
         for (auto& perm : perms)
@@ -1514,6 +1469,7 @@ FiniteElement<F>::FiniteElement(
           precompute::prepare_permutation(inverse);
         }
       }
+      _eperm = std::move(permutations);
     }
     else
     {

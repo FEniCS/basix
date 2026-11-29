@@ -1422,6 +1422,9 @@ public:
   const std::vector<int>& dof_ordering() const { return _dof_ordering; }
 
 private:
+  using entity_permutations_t
+      = std::map<cell::type, std::vector<std::vector<std::size_t>>>;
+
   template <std::floating_point T>
   friend FiniteElement<T>
   element::create_lagrange(cell::type, int, element::lagrange_variant, bool,
@@ -1438,7 +1441,7 @@ private:
                 int embedded_subdegree, int embedded_superdegree,
                 element::lagrange_variant lvariant,
                 element::dpc_variant dvariant, std::vector<int> dof_ordering,
-                bool equispaced_lattice);
+                entity_permutations_t permutations);
 
   /// Data permutation
   /// @param data Data to be permuted
@@ -1447,10 +1450,8 @@ private:
   /// @param eperm Permutation to use
   /// @param post Whether reflect is pre- or post- rotation.
   template <typename T, bool post>
-  void permute_data(
-      std::span<T> data, int block_size, std::uint32_t cell_info,
-      const std::map<cell::type, std::vector<std::vector<std::size_t>>>& eperm)
-      const;
+  void permute_data(std::span<T> data, int block_size, std::uint32_t cell_info,
+                    const entity_permutations_t& eperm) const;
 
   using array2_t = std::pair<std::vector<F>, std::array<std::size_t, 2>>;
   using array3_t = std::pair<std::vector<F>, std::array<std::size_t, 3>>;
@@ -1552,12 +1553,12 @@ private:
   // The entity permutations (factorised). This will only be set if
   // _dof_transformations_are_permutations is True and
   // _dof_transformations_are_identity is False
-  std::map<cell::type, std::vector<std::vector<std::size_t>>> _eperm;
+  entity_permutations_t _eperm;
 
   // The reverse entity permutations (factorised). This will only be set
   // if _dof_transformations_are_permutations is True and
   // _dof_transformations_are_identity is False
-  std::map<cell::type, std::vector<std::vector<std::size_t>>> _eperm_inv;
+  entity_permutations_t _eperm_inv;
 
   // The entity transformations in precomputed form
   std::map<cell::type, trans_data_t> _etrans;
@@ -1755,10 +1756,9 @@ std::string version();
 //-----------------------------------------------------------------------------
 template <std::floating_point F>
 template <typename T, bool post>
-void FiniteElement<F>::permute_data(
-    std::span<T> data, int block_size, std::uint32_t cell_info,
-    const std::map<cell::type, std::vector<std::vector<std::size_t>>>& eperm)
-    const
+void FiniteElement<F>::permute_data(std::span<T> data, int block_size,
+                                    std::uint32_t cell_info,
+                                    const entity_permutations_t& eperm) const
 {
   if (_cell_tdim >= 2)
   {

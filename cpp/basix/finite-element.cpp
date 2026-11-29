@@ -1271,7 +1271,7 @@ FiniteElement<F>::FiniteElement(
       for (std::size_t i = 0; i < trans.extent(0); ++i)
       {
         std::optional<std::vector<std::size_t>> perm
-            = precompute::impl::to_permutation(
+            = precompute::impl::try_extract_permutation(
                 md::submdspan(trans, i, md::full_extent, md::full_extent), tol);
         if (!perm)
         {

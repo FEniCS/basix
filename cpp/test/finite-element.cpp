@@ -44,16 +44,16 @@ TEST_CASE("Numerical permutation matrices select distinct columns",
   md::mdspan<const double, md::dextents<std::size_t, 2>> matrix(data.data(), 2,
                                                                 2);
   const std::vector<std::size_t> swap{1, 0};
-  REQUIRE(precompute::impl::to_permutation(matrix, tol) == swap);
+  REQUIRE(precompute::impl::try_extract_permutation(matrix, tol) == swap);
 
   data = {1, 0, 1, 0};
-  CHECK_FALSE(precompute::impl::to_permutation(matrix, tol));
+  CHECK_FALSE(precompute::impl::try_extract_permutation(matrix, tol));
   data = {1, 1, 0, 0};
-  CHECK_FALSE(precompute::impl::to_permutation(matrix, tol));
+  CHECK_FALSE(precompute::impl::try_extract_permutation(matrix, tol));
   data = {1, 2 * tol, 0, 1};
-  CHECK_FALSE(precompute::impl::to_permutation(matrix, tol));
+  CHECK_FALSE(precompute::impl::try_extract_permutation(matrix, tol));
   data = {1, std::numeric_limits<double>::quiet_NaN(), 0, 1};
-  CHECK_FALSE(precompute::impl::to_permutation(matrix, tol));
+  CHECK_FALSE(precompute::impl::try_extract_permutation(matrix, tol));
 }
 
 TEST_CASE("Equispaced Lagrange permutes face DOFs in lattice order",

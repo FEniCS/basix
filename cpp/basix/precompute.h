@@ -41,12 +41,14 @@ struct scalar_value_type<T, std::void_t<typename T::value_type>>
 template <typename T>
 using scalar_value_type_t = typename scalar_value_type<T>::value_type;
 
-/// Extract source column indices when A is entrywise within tol of a
-/// permutation matrix and every entry unambiguously matches 0 or 1. Each column
-/// must be selected exactly once.
+/// Extract a permutation from a square matrix whose entries each match
+/// either zero or one unambiguously within tol.
+/// @return Source column indices, one per row, if the entries matching one
+/// select each row and column exactly once. Otherwise, return std::nullopt.
 template <std::floating_point T>
 std::optional<std::vector<std::size_t>>
-to_permutation(md::mdspan<const T, md::dextents<std::size_t, 2>> A, T tol)
+try_extract_permutation(md::mdspan<const T, md::dextents<std::size_t, 2>> A,
+                        T tol)
 {
   const std::size_t n = A.extent(0);
   if (A.extent(1) != n)

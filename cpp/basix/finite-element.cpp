@@ -1263,65 +1263,29 @@ FiniteElement<F>::FiniteElement(
         mdspan_t<const F, 2>(_coeffs.first.data(), _coeffs.second),
         embedded_superdegree, value_size, map_type, poly_type);
 
-    // Check if base transformations are all permutations
+    const F tol = F(10) * degree * degree * std::numeric_limits<F>::epsilon();
     for (const auto& [ctype, trans_data] : _entity_transformations)
     {
       mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
-      for (std::size_t i = 0;
-           _dof_transformations_are_permutations and i < trans.extent(0); ++i)
+      for (std::size_t i = 0; i < trans.extent(0); ++i)
       {
-        for (std::size_t row = 0; row < trans.extent(1); ++row)
+        std::optional<std::vector<std::size_t>> perm
+            = precompute::impl::to_permutation(
+                md::submdspan(trans, i, md::full_extent, md::full_extent), tol);
+        if (!perm)
         {
-          F rmin(0), rmax(0), rtot(0);
-          for (std::size_t k = 0; k < trans.extent(2); ++k)
-          {
-            F r = trans(i, row, k);
-            rmin = std::min(r, rmin);
-            rmax = std::max(r, rmax);
-            rtot += r;
-          }
-
-          const F eps
-              = 10 * degree * degree * std::numeric_limits<F>::epsilon();
-          if ((trans.extent(2) != 1 and std::abs(rmin) > eps)
-              or std::abs(rmax - 1.0) > eps or std::abs(rtot - 1.0) > eps)
-          {
-            _dof_transformations_are_permutations = false;
-            _dof_transformations_are_identity = false;
-            break;
-          }
-
-          if (std::abs(trans(i, row, row) - 1) > eps)
-            _dof_transformations_are_identity = false;
+          _dof_transformations_are_permutations = false;
+          _dof_transformations_are_identity = false;
+          break;
         }
+
+        // A bijection of [0, n) is the identity exactly when it is sorted.
+        if (!std::ranges::is_sorted(*perm))
+          _dof_transformations_are_identity = false;
+        permutations[ctype].push_back(std::move(*perm));
       }
       if (!_dof_transformations_are_permutations)
         break;
-    }
-
-    if (_dof_transformations_are_permutations
-        and !_dof_transformations_are_identity)
-    {
-      for (const auto& [ctype, trans_data] : _entity_transformations)
-      {
-        mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
-        for (std::size_t i = 0; i < trans.extent(0); ++i)
-        {
-          std::vector<std::size_t>& perm
-              = permutations[ctype].emplace_back(trans.extent(1));
-          for (std::size_t row = 0; row < trans.extent(1); ++row)
-          {
-            for (std::size_t col = 0; col < trans.extent(1); ++col)
-            {
-              if (trans(i, row, col) > 0.5)
-              {
-                perm[row] = col;
-                break;
-              }
-            }
-          }
-        }
-      }
     }
   }
 

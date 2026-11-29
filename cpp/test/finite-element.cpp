@@ -3,11 +3,13 @@
 // SPDX-License-Identifier:    MIT
 
 #include <algorithm>
+#include <array>
 #include <basix/cell.h>
 #include <basix/element-families.h>
 #include <basix/finite-element.h>
 #include <basix/maps.h>
 #include <basix/polyset.h>
+#include <basix/precompute.h>
 #include <basix/quadrature.h>
 #include <basix/sobolev-spaces.h>
 #include <basix/types.h>
@@ -16,6 +18,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numeric>
 #include <span>
 #include <vector>
@@ -32,6 +35,26 @@ FiniteElement<double> lagrange(cell::type celltype, int degree)
                                 element::dpc_variant::unset, false);
 }
 } // namespace
+
+TEST_CASE("Numerical permutation matrices select distinct columns",
+          "[finite-element]")
+{
+  constexpr double tol = 1e-8;
+  std::array<double, 4> data{tol / 2, 1 - tol / 2, 1 + tol / 2, -tol / 2};
+  md::mdspan<const double, md::dextents<std::size_t, 2>> matrix(data.data(), 2,
+                                                                2);
+  const std::vector<std::size_t> swap{1, 0};
+  REQUIRE(precompute::impl::to_permutation(matrix, tol) == swap);
+
+  data = {1, 0, 1, 0};
+  CHECK_FALSE(precompute::impl::to_permutation(matrix, tol));
+  data = {1, 1, 0, 0};
+  CHECK_FALSE(precompute::impl::to_permutation(matrix, tol));
+  data = {1, 2 * tol, 0, 1};
+  CHECK_FALSE(precompute::impl::to_permutation(matrix, tol));
+  data = {1, std::numeric_limits<double>::quiet_NaN(), 0, 1};
+  CHECK_FALSE(precompute::impl::to_permutation(matrix, tol));
+}
 
 TEST_CASE("Equispaced Lagrange permutes face DOFs in lattice order",
           "[finite-element]")

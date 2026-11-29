@@ -7,9 +7,11 @@
 #include "math.h"
 #include "mdspan.hpp"
 #include <array>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <tuple>
 #include <type_traits>
@@ -38,6 +40,42 @@ struct scalar_value_type<T, std::void_t<typename T::value_type>>
 /// @private Convenience typedef
 template <typename T>
 using scalar_value_type_t = typename scalar_value_type<T>::value_type;
+
+/// Extract source column indices when A is entrywise within tol of a
+/// permutation matrix and every entry unambiguously matches 0 or 1. Each column
+/// must be selected exactly once.
+template <std::floating_point T>
+std::optional<std::vector<std::size_t>>
+to_permutation(md::mdspan<const T, md::dextents<std::size_t, 2>> A, T tol)
+{
+  const std::size_t n = A.extent(0);
+  if (A.extent(1) != n)
+    return std::nullopt;
+
+  std::vector<std::size_t> perm(n, n);
+  std::vector<bool> used(n, false);
+  for (std::size_t row = 0; row < n; ++row)
+  {
+    for (std::size_t col = 0; col < n; ++col)
+    {
+      const T value = A(row, col);
+      const bool zero = std::abs(value) <= tol;
+      const bool one = std::abs(value - T(1)) <= tol;
+      if (zero == one)
+        return std::nullopt;
+      if (one)
+      {
+        if (perm[row] != n or used[col])
+          return std::nullopt;
+        perm[row] = col;
+        used[col] = true;
+      }
+    }
+    if (perm[row] == n)
+      return std::nullopt;
+  }
+  return perm;
+}
 } // namespace impl
 
 /// @brief Prepare a permutation.

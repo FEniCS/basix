@@ -16,15 +16,18 @@ from .utils import cached_create_element, parametrize_over_elements
 def test_if_permutations(cell_type, element_type, degree, element_args):
     e = cached_create_element(element_type, cell_type, degree, tuple(element_args))
     for t in e.base_transformations():
+        used = set()
         for row in t:
             a = np.argmax(row)
             if (
-                not np.isclose(row[a], 1)
+                a in used
+                or not np.isclose(row[a], 1)
                 or not np.allclose(row[:a], 0)
                 or not np.allclose(row[a + 1 :], 0)
             ):
                 assert not e.dof_transformations_are_permutations
                 return
+            used.add(a)
     assert e.dof_transformations_are_permutations
 
 

@@ -972,6 +972,33 @@ def test_lagrange_transform(celltype, dtype):
         assert e.dof_transformations_are_permutations
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_equispaced_pyramid_orientations(dtype):
+    degree = 9
+    element = basix.create_element(
+        basix.ElementFamily.P,
+        basix.CellType.pyramid,
+        degree,
+        basix.LagrangeVariant.equispaced,
+        dtype=dtype,
+    )
+    assert element.dof_transformations_are_permutations
+    transformations = element.entity_transformations()
+    for entity in (basix.CellType.interval, basix.CellType.triangle, basix.CellType.quadrilateral):
+        points = basix.create_lattice(entity, degree, basix.LatticeType.equispaced, False)
+        nodes = np.rint(degree * points).astype(int)
+        if entity == basix.CellType.interval:
+            images = [degree - nodes]
+        else:
+            x, y = nodes.T
+            rotated_x = degree - x - y if entity == basix.CellType.triangle else degree - y
+            images = [np.column_stack((rotated_x, x)), nodes[:, ::-1]]
+        for matrix, image in zip(transformations[entity.name], images, strict=True):
+            # Column j has a one at the row of the image of node j.
+            expected = (nodes[:, None, :] == image[None, :, :]).all(axis=2)
+            np.testing.assert_array_equal(matrix, expected)
+
+
 @pytest.mark.parametrize("degree", [1, 2, 3, 4])
 @pytest.mark.parametrize(
     "celltype",

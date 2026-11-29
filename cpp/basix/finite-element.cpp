@@ -49,6 +49,52 @@ using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
 namespace
 {
 //----------------------------------------------------------------------------
+// Entity-interior nodes follow lattice::create order (first coordinate
+// fastest). Column j is the image of node j under the orientation map.
+template <std::floating_point F>
+std::pair<std::vector<F>, std::array<std::size_t, 3>>
+equispaced_transformations(cell::type entity, int degree, std::size_t ndofs)
+{
+  const std::size_t count = entity == cell::type::interval ? 1 : 2;
+  std::array shape{count, ndofs, ndofs};
+  std::vector<F> data(count * ndofs * ndofs, 0);
+  mdspan_t<F, 3> T(data.data(), shape);
+  if (entity == cell::type::interval)
+  {
+    for (std::size_t i = 0; i < ndofs; ++i)
+      T(0, ndofs - 1 - i, i) = 1;
+  }
+  else if (entity == cell::type::triangle)
+  {
+    // Row j of the triangular lattice has degree - 1 - j points.
+    auto index = [degree](int i, int j)
+    { return (j - 1) * (2 * degree - 2 - j) / 2 + i - 1; };
+    for (int j = 1; j < degree - 1; ++j)
+    {
+      for (int i = 1; i < degree - j; ++i)
+      {
+        const int col = index(i, j);
+        T(0, index(degree - i - j, i), col) = 1;
+        T(1, index(j, i), col) = 1;
+      }
+    }
+  }
+  else
+  {
+    assert(entity == cell::type::quadrilateral);
+    const std::size_t n = degree - 1;
+    for (std::size_t j = 0; j < n; ++j)
+    {
+      for (std::size_t i = 0; i < n; ++i)
+      {
+        T(0, i * n + n - 1 - j, j * n + i) = 1;
+        T(1, i * n + j, j * n + i) = 1;
+      }
+    }
+  }
+  return {std::move(data), shape};
+}
+//-----------------------------------------------------------------------------
 constexpr int compute_value_size(maps::type map_type, int dim)
 {
   switch (map_type)
@@ -1071,6 +1117,25 @@ FiniteElement<F>::FiniteElement(
     sobolev::space sobolev_space, bool discontinuous, int embedded_subdegree,
     int embedded_superdegree, element::lagrange_variant lvariant,
     element::dpc_variant dvariant, std::vector<int> dof_ordering)
+    : FiniteElement(family, cell_type, poly_type, degree, value_shape, wcoeffs,
+                    x, M, interpolation_nderivs, map_type, sobolev_space,
+                    discontinuous, embedded_subdegree, embedded_superdegree,
+                    lvariant, dvariant, std::move(dof_ordering), false)
+{
+}
+//-----------------------------------------------------------------------------
+template <std::floating_point F>
+FiniteElement<F>::FiniteElement(
+    element::family family, cell::type cell_type, polyset::type poly_type,
+    int degree, const std::vector<std::size_t>& value_shape,
+    mdspan_t<const F, 2> wcoeffs,
+    const std::array<std::vector<mdspan_t<const F, 2>>, 4>& x,
+    const std::array<std::vector<mdspan_t<const F, 4>>, 4>& M,
+    int interpolation_nderivs, maps::type map_type,
+    sobolev::space sobolev_space, bool discontinuous, int embedded_subdegree,
+    int embedded_superdegree, element::lagrange_variant lvariant,
+    element::dpc_variant dvariant, std::vector<int> dof_ordering,
+    bool equispaced_lattice)
     : _cell_type(cell_type), _poly_type(poly_type),
       _cell_tdim(cell::topological_dimension(cell_type)),
       _cell_subentity_types(cell::subentity_types(cell_type)), _family(family),
@@ -1211,12 +1276,21 @@ FiniteElement<F>::FiniteElement(
             + " and " + std::to_string(M[d][e].extent(0)) + " DOFs.");
       }
     }
+    if (equispaced_lattice and d > 0 and d < _cell_tdim)
+    {
+      for (const auto& [type, n] : ndofs)
+        _entity_transformations.emplace(
+            type, equispaced_transformations<F>(type, degree, n));
+    }
   }
 
-  _entity_transformations = doftransforms::compute_entity_transformations(
-      cell_type, x, M,
-      mdspan_t<const F, 2>(_coeffs.first.data(), _coeffs.second),
-      embedded_superdegree, value_size, map_type, poly_type);
+  if (!equispaced_lattice)
+  {
+    _entity_transformations = doftransforms::compute_entity_transformations(
+        cell_type, x, M,
+        mdspan_t<const F, 2>(_coeffs.first.data(), _coeffs.second),
+        embedded_superdegree, value_size, map_type, poly_type);
+  }
 
   const std::size_t nderivs
       = polyset::nderivs(cell_type, interpolation_nderivs);

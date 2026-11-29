@@ -670,10 +670,11 @@ basix::element::create_lagrange(cell::type celltype, int degree,
   sobolev::space space
       = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
 
-  return FiniteElement<T>(family::P, celltype, polyset::type::standard, degree,
-                          {}, wcoeffs, xview, Mview, 0, maps::type::identity,
-                          space, discontinuous, degree, degree, variant,
-                          dpc_variant::unset, dof_ordering);
+  return FiniteElement<T>(
+      family::P, celltype, polyset::type::standard, degree, {}, wcoeffs, xview,
+      Mview, 0, maps::type::identity, space, discontinuous, degree, degree,
+      variant, dpc_variant::unset, dof_ordering,
+      variant == lagrange_variant::equispaced and !discontinuous);
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>

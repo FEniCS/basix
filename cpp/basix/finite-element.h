@@ -99,8 +99,15 @@ to_mdspan(const std::array<std::vector<std::vector<T>>, 4>& M,
 
 } // namespace impl
 
+template <std::floating_point F>
+class FiniteElement;
+
 namespace element
 {
+template <std::floating_point T>
+FiniteElement<T> create_lagrange(cell::type, int, lagrange_variant, bool,
+                                 const std::vector<int>& = {});
+
 /// Typedef for mdspan
 template <typename T, std::size_t d>
 using mdspan_t = impl::mdspan_t<T, d>;
@@ -1415,6 +1422,24 @@ public:
   const std::vector<int>& dof_ordering() const { return _dof_ordering; }
 
 private:
+  template <std::floating_point T>
+  friend FiniteElement<T>
+  element::create_lagrange(cell::type, int, element::lagrange_variant, bool,
+                           const std::vector<int>&);
+
+  FiniteElement(element::family family, cell::type cell_type,
+                polyset::type poly_type, int degree,
+                const std::vector<std::size_t>& value_shape,
+                mdspan_t<const F, 2> wcoeffs,
+                const std::array<std::vector<mdspan_t<const F, 2>>, 4>& x,
+                const std::array<std::vector<mdspan_t<const F, 4>>, 4>& M,
+                int interpolation_nderivs, maps::type map_type,
+                sobolev::space sobolev_space, bool discontinuous,
+                int embedded_subdegree, int embedded_superdegree,
+                element::lagrange_variant lvariant,
+                element::dpc_variant dvariant, std::vector<int> dof_ordering,
+                bool equispaced_lattice);
+
   /// Data permutation
   /// @param data Data to be permuted
   /// @param block_size

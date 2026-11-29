@@ -192,6 +192,9 @@ def test_raviart_thomas_triangle_degree1():
         wcoeffs[2, i] = sum(pts[:, 0] * poly[i, :] * wts)
         wcoeffs[2, 3 + i] = sum(pts[:, 1] * poly[i, :] * wts)
 
+    # Orthonormalize the spanning rows before constructing the element.
+    wcoeffs = np.linalg.qr(wcoeffs.T)[0].T.copy()
+
     pts, wts = basix.make_quadrature(CellType.interval, 2)
 
     x = [[], [], [], []]
@@ -318,9 +321,7 @@ def test_wcoeffs_too_few_cols():
 
 def test_wcoeffs_zero_row():
     """Test that a runtime error is thrown when wcoeffs has a row of zeros."""
-    with pytest.raises(
-        RuntimeError, match="Cannot orthogonalise the rows of a matrix with incomplete row rank"
-    ):
+    with pytest.raises(RuntimeError, match="wcoeffs rows must be orthonormal"):
         create_lagrange1_quad(
             wcoeffs=np.array(
                 [
@@ -335,9 +336,7 @@ def test_wcoeffs_zero_row():
 
 def test_wcoeffs_equal_rows():
     """Test that a runtime error is thrown when wcoeffs has two equal rows."""
-    with pytest.raises(
-        RuntimeError, match="Cannot orthogonalise the rows of a matrix with incomplete row rank"
-    ):
+    with pytest.raises(RuntimeError, match="wcoeffs rows must be orthonormal"):
         create_lagrange1_quad(
             wcoeffs=np.array(
                 [
@@ -618,4 +617,41 @@ def test_mismatched_entity_dofs():
             2,
             2,
             basix.PolysetType.standard,
+        )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_restore_custom_wcoeffs(dtype):
+    p1 = basix.create_element(basix.ElementFamily.P, CellType.interval, 1, dtype=dtype)
+    args = (p1.x, p1.M, 0, p1.map_type, p1.sobolev_space, False, 1, 1, p1.polyset_type)
+    wcoeffs = np.array([[1, 1], [1, -1]], dtype=dtype) / np.sqrt(dtype(2))
+    original = basix.create_custom_element(CellType.interval, (), wcoeffs, *args, dtype=dtype)
+    np.testing.assert_array_equal(original.wcoeffs, wcoeffs)
+    restored = basix.create_custom_element(
+        CellType.interval, (), original.wcoeffs, *args, dtype=dtype
+    )
+    np.testing.assert_array_equal(restored.wcoeffs, original.wcoeffs)
+    assert restored == original
+    assert {original: 1}[restored] == 1
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("rows", [[[1, 0], [0.6, 0.8]], [[2, 0], [0, 1]], [[np.nan, 0], [0, 1]]])
+def test_custom_wcoeffs_must_be_orthonormal(dtype, rows):
+    p1 = basix.create_element(basix.ElementFamily.P, CellType.interval, 1, dtype=dtype)
+    with pytest.raises(RuntimeError, match="wcoeffs rows must be orthonormal"):
+        basix.create_custom_element(
+            p1.cell_type,
+            (),
+            np.array(rows, dtype=dtype),
+            p1.x,
+            p1.M,
+            0,
+            p1.map_type,
+            p1.sobolev_space,
+            False,
+            1,
+            1,
+            p1.polyset_type,
+            dtype=dtype,
         )

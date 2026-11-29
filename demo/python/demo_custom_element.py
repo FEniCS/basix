@@ -85,6 +85,9 @@ f = _x * (1 - _x) * y * (1 - y)
 for i in range(9):
     wcoeffs[4, i] = sum(f * poly[i, :] * wts)
 
+# Orthonormalize the spanning rows before constructing the element.
+wcoeffs = np.linalg.qr(wcoeffs.T)[0].T.copy()
+
 # Interpolation
 # -------------
 #
@@ -221,6 +224,9 @@ y = pts[:, 1]
 for i in range(3):
     wcoeffs[2, i] = sum(_x * poly[i, :] * wts)
     wcoeffs[2, 3 + i] = sum(y * poly[i, :] * wts)
+
+# Orthonormalize the spanning rows before constructing the element.
+wcoeffs = np.linalg.qr(wcoeffs.T)[0].T.copy()
 
 # Interpolation
 # -------------

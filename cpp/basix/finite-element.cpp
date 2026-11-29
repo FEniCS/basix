@@ -966,16 +966,22 @@ FiniteElement<T> basix::create_custom_element(
                              + std::to_string(ndofs) + ")");
   }
 
-  std::vector<T> wcoeffs_ortho_b(wcoeffs.extent(0) * wcoeffs.extent(1));
-  { // scope
-    mdspan_t<T, 2> wcoeffs_ortho(wcoeffs_ortho_b.data(), wcoeffs.extent(0),
-                                 wcoeffs.extent(1));
-    std::copy(wcoeffs.data_handle(), wcoeffs.data_handle() + wcoeffs.size(),
-              wcoeffs_ortho_b.begin());
-    basix::math::orthogonalise(wcoeffs_ortho);
+  // Check the upper triangle of the Gram matrix without changing the input.
+  const double tol
+      = 8 * std::numeric_limits<T>::epsilon()
+        + wcoeffs.extent(1) * std::numeric_limits<double>::epsilon();
+  for (std::size_t i = 0; i < ndofs; ++i)
+  {
+    for (std::size_t j = i; j < ndofs; ++j)
+    {
+      double dot = 0;
+      for (std::size_t k = 0; k < wcoeffs.extent(1); ++k)
+        dot += static_cast<double>(wcoeffs(i, k)) * wcoeffs(j, k);
+      const double expected = i == j ? 1.0 : 0.0;
+      if (!(std::abs(dot - expected) <= tol))
+        throw std::runtime_error("wcoeffs rows must be orthonormal");
+    }
   }
-  mdspan_t<const T, 2> wcoeffs_ortho(wcoeffs_ortho_b.data(), wcoeffs.extent(0),
-                                     wcoeffs.extent(1));
 
   // Check that x has the right shape
   for (std::size_t i = 0; i < x.size(); ++i)
@@ -1039,7 +1045,7 @@ FiniteElement<T> basix::create_custom_element(
   // constructor below, which also checks for singularity.
   return basix::FiniteElement<T>(
       element::family::custom, cell_type, poly_type, embedded_superdegree,
-      value_shape, wcoeffs_ortho, x, M, interpolation_nderivs, map_type,
+      value_shape, wcoeffs, x, M, interpolation_nderivs, map_type,
       sobolev_space, discontinuous, embedded_subdegree, embedded_superdegree,
       element::lagrange_variant::unset, element::dpc_variant::unset);
 }

@@ -761,6 +761,9 @@ def create_custom_element(
             the polynomial space for this element. Shape is
             ``(dim(finite element polyset), dim(Legendre
             polynomials))``.
+            Rows must be orthonormal and are stored as supplied. For a
+            full-row-rank matrix `W`, use `np.linalg.qr(W.T)[0].T.copy()`
+            to obtain an orthonormal basis for the same row space.
         x: Interpolation points. Indices are ``(tdim, entity index,
             point index, dim)``.
         M: Interpolation matrices. Indices are ``(tdim, entity

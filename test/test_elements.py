@@ -288,6 +288,7 @@ def test_hash_custom_element():
 
     wcoeffs = np.eye(3)
     wcoeffs[0, 1] = 1.0e-12
+    wcoeffs[1, 0] = -1.0e-12
     e2 = _custom_p1_triangle(wcoeffs)
     assert e0 != e2
     assert hash(e0) != hash(e2)

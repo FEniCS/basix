@@ -1743,10 +1743,16 @@ def enriched_element(
         )
         row += e.dim
 
+    # The summands share a polynomial coordinate system. Their combined
+    # rows must be independent for the enrichment to be a direct sum.
+    _, singular_values, basis = np.linalg.svd(wcoeffs, full_matrices=False)
+    tol = max(wcoeffs.shape) * np.finfo(dtype).eps * singular_values[0]
+    if len(singular_values) < dim or singular_values[-1] <= tol:
+        raise ValueError("Enrichment requires linearly independent polynomial spaces")
     return custom_element(
         ct,
         list(vshape),
-        wcoeffs,
+        basis,
         x,
         M,
         nderivs,
@@ -1784,6 +1790,9 @@ def custom_element(
             expansion coefficients defining a polynomial basis spanning
             the polynomial space for this element. Shape is
             ``(dim(finite element polyset), dim(Legenre polynomials))``.
+            Rows must be orthonormal and are stored as supplied. For a
+            full-row-rank matrix `W`, use `np.linalg.qr(W.T)[0].T.copy()`
+            to obtain an orthonormal basis for the same row space.
         x: Interpolation points. Indices are ``(tdim, entity index,
             point index, dim)``.
         M: The interpolation matrices. Indices are ``(tdim, entity

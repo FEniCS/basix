@@ -92,8 +92,15 @@ def test_tensor_element_hash(inputs):
 )
 def test_enriched_element(elements):
     e = basix.ufl.enriched_element(elements)
-    # Check that element is hashable
     hash(e)
+    coeffs = e.basix_element.wcoeffs
+    np.testing.assert_allclose(coeffs @ coeffs.T, np.eye(e.dim), atol=1e-12)
+
+
+def test_enrichment_rejects_dependent_spaces():
+    p1 = basix.ufl.element("Lagrange", "triangle", 1)
+    with pytest.raises(ValueError, match="linearly independent"):
+        basix.ufl.enriched_element([p1, p1])
 
 
 @pytest.mark.parametrize(

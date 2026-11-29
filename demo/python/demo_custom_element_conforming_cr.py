@@ -81,6 +81,9 @@ def create_ccr_triangle(degree):
             wcoeffs[r, j] = sum(f * poly[j, :] * wts)
         r += 1
 
+    # Orthonormalize the spanning rows before constructing the element.
+    wcoeffs = np.linalg.qr(wcoeffs.T)[0].T.copy()
+
     geometry = basix.geometry(CellType.triangle)
     topology = basix.topology(CellType.triangle)
     x = [[], [], [], []]

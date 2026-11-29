@@ -1606,7 +1606,8 @@ private:
 /// @param[in] wcoeffs Matrices for the kth value index containing the
 /// expansion coefficients defining a polynomial basis spanning the
 /// polynomial space for this element. Shape is (dim(finite element polyset),
-/// dim(Legendre polynomials))
+/// dim(Legendre polynomials)). The rows must be orthonormal and are
+/// stored as supplied.
 /// @param[in] x Interpolation points. Indices are (tdim, entity index,
 /// point index, dim)
 /// @param[in] M The interpolation matrices. Indices are (tdim, entity

@@ -39,16 +39,18 @@ equispaced_permutations(cell::type entity, int degree, std::size_t ndofs)
   {
   case cell::type::interval:
   {
-    std::vector perms(1, std::vector<std::size_t>(ndofs));
+    std::vector<std::vector<std::size_t>> perms(
+        1, std::vector<std::size_t>(ndofs));
     for (std::size_t i = 0; i < ndofs; ++i)
       perms[0][ndofs - 1 - i] = i;
     return perms;
   }
   case cell::type::triangle:
   {
-    std::vector perms(2, std::vector<std::size_t>(ndofs));
+    std::vector<std::vector<std::size_t>> perms(
+        2, std::vector<std::size_t>(ndofs));
     // Row j of the triangular lattice has degree - 1 - j points.
-    auto index = [degree](int i, int j)
+    const auto index = [degree](int i, int j)
     { return (j - 1) * (2 * degree - 2 - j) / 2 + i - 1; };
     for (int j = 1; j < degree - 1; ++j)
     {
@@ -63,7 +65,8 @@ equispaced_permutations(cell::type entity, int degree, std::size_t ndofs)
   }
   case cell::type::quadrilateral:
   {
-    std::vector perms(2, std::vector<std::size_t>(ndofs));
+    std::vector<std::vector<std::size_t>> perms(
+        2, std::vector<std::size_t>(ndofs));
     const std::size_t n = degree - 1;
     for (std::size_t j = 0; j < n; ++j)
     {

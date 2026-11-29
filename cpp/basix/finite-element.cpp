@@ -1240,7 +1240,7 @@ FiniteElement<F>::FiniteElement(
     for (const auto& [type, perms] : permutations)
     {
       const std::size_t n = perms.front().size();
-      std::array shape{perms.size(), n, n};
+      const std::array<std::size_t, 3> shape{perms.size(), n, n};
       std::vector<F> data(perms.size() * n * n, 0);
       mdspan_t<F, 3> matrices(data.data(), shape);
       for (std::size_t i = 0; i < perms.size(); ++i)
@@ -1307,7 +1307,8 @@ FiniteElement<F>::FiniteElement(
         mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
         for (std::size_t i = 0; i < trans.extent(0); ++i)
         {
-          auto& perm = permutations[ctype].emplace_back(trans.extent(1));
+          std::vector<std::size_t>& perm
+              = permutations[ctype].emplace_back(trans.extent(1));
           for (std::size_t row = 0; row < trans.extent(1); ++row)
           {
             for (std::size_t col = 0; col < trans.extent(1); ++col)
@@ -1459,10 +1460,11 @@ FiniteElement<F>::FiniteElement(
     {
       for (auto& [type, perms] : permutations)
       {
-        auto& inverses = _eperm_inv[type];
-        for (auto& perm : perms)
+        std::vector<std::vector<std::size_t>>& inverses = _eperm_inv[type];
+        for (std::vector<std::size_t>& perm : perms)
         {
-          auto& inverse = inverses.emplace_back(perm.size());
+          std::vector<std::size_t>& inverse
+              = inverses.emplace_back(perm.size());
           for (std::size_t row = 0; row < perm.size(); ++row)
             inverse[perm[row]] = row;
           precompute::prepare_permutation(perm);

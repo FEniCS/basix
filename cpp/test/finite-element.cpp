@@ -36,20 +36,20 @@ FiniteElement<double> lagrange(cell::type celltype, int degree)
 TEST_CASE("Equispaced Lagrange permutes face DOFs in lattice order",
           "[finite-element]")
 {
-  const auto e = lagrange(cell::type::tetrahedron, 4);
+  const FiniteElement<double> e = lagrange(cell::type::tetrahedron, 4);
   std::vector<std::int32_t> labels(e.dim());
   std::iota(labels.begin(), labels.end(), 0);
-  const auto& face = e.entity_dofs()[2][0];
+  const std::vector<int>& face = e.entity_dofs()[2][0];
   REQUIRE(face.size() == 3);
 
   // One rotation of face 0 sends its three interior nodes 0 -> 1 -> 2 -> 0.
   constexpr std::uint32_t cell_info = 1u << 1;
-  auto expected = labels;
+  std::vector<std::int32_t> expected = labels;
   expected[face[0]] = labels[face[2]];
   expected[face[1]] = labels[face[0]];
   expected[face[2]] = labels[face[1]];
 
-  auto actual = labels;
+  std::vector<std::int32_t> actual = labels;
   e.permute(actual, cell_info);
   CHECK(actual == expected);
   e.permute_inv(actual, cell_info);

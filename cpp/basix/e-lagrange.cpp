@@ -17,6 +17,7 @@
 #include <cassert>
 #include <concepts>
 #include <cstddef>
+#include <map>
 #include <span>
 #include <stdexcept>
 #include <tuple>
@@ -612,7 +613,7 @@ basix::element::create_lagrange(cell::type celltype, int degree,
 
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
   std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
-  typename FiniteElement<T>::entity_permutations_t permutations;
+  std::map<cell::type, std::vector<std::vector<std::size_t>>> permutations;
   if (degree == 0)
   {
     if (!discontinuous)

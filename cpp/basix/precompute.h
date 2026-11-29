@@ -65,7 +65,8 @@ to_permutation(md::mdspan<const T, md::dextents<std::size_t, 2>> A, T tol)
         return std::nullopt;
       if (near_one)
       {
-        // For a square matrix, one distinct column per row gives a bijection.
+        // One distinct column per row of a square matrix gives a bijection,
+        // so the extracted permutation has an inverse.
         if (perm[row] != n or used[col])
           return std::nullopt;
         perm[row] = col;

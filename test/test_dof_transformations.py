@@ -15,20 +15,15 @@ from .utils import cached_create_element, parametrize_over_elements
 @parametrize_over_elements(3)
 def test_if_permutations(cell_type, element_type, degree, element_args):
     e = cached_create_element(element_type, cell_type, degree, tuple(element_args))
-    for t in e.base_transformations():
-        used = set()
-        for row in t:
-            a = np.argmax(row)
-            if (
-                a in used
-                or not np.isclose(row[a], 1)
-                or not np.allclose(row[:a], 0)
-                or not np.allclose(row[a + 1 :], 0)
-            ):
-                assert not e.dof_transformations_are_permutations
-                return
-            used.add(a)
-    assert e.dof_transformations_are_permutations
+    # Every row and column of a permutation matrix sorts to [0, ..., 0, 1].
+    unit_row = np.zeros(e.dim)
+    unit_row[-1] = 1
+    expected = all(
+        np.allclose(np.sort(rows, axis=1), unit_row)
+        for t in e.base_transformations()
+        for rows in (t, t.T)
+    )
+    assert e.dof_transformations_are_permutations == expected
 
 
 @parametrize_over_elements(3)

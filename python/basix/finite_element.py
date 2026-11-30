@@ -761,14 +761,14 @@ def create_custom_element(
             the polynomial space for this element. Shape is
             ``(dim(finite element polyset), dim(Legendre
             polynomials))``.
-        x: Interpolation points indexed by (entity dimension, entity number,
-            point, coordinate). Supply one sequence per dimension from vertices
+        x: Interpolation points. Indices are ``(entity dimension, entity index,
+            point index, coordinate)``. Supply one sequence per dimension from vertices
             through the cell, with one array per entity in Basix numbering.
-            Trailing empty sequences are accepted up to four dimensions.
-        M: Interpolation matrices with the same nesting as `x`, indexed by
-            (entity dimension, entity number, DOF, value component, point,
-            derivative). Construction leaves both input sequences and their
-            arrays unchanged.
+            Trailing empty sequences are accepted up to four entries in total.
+        M: Interpolation matrices. Indices are ``(entity dimension, entity index,
+            dof, value component, point index, derivative)``. Use the same nesting
+            as ``x``. Construction leaves both input sequences and their arrays
+            unchanged.
         interpolation_nderivs: Number of derivatives that need to be
             used during interpolation.
         map_type: Type of map to be used to map values from the

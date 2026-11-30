@@ -256,6 +256,8 @@ def test_tabulation_storage(dtype):
     assert empty.dtype == dtype
     del element, points, other
     np.testing.assert_allclose(values, expected, atol=1e-6)
+
+
 def test_hash_dof_ordering():
     """Orderings with the same offsets at different positions hash differently."""
     P, quad = basix.ElementFamily.P, basix.CellType.quadrilateral

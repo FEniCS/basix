@@ -8,6 +8,7 @@
 #include <basix/element-families.h>
 #include <basix/finite-element.h>
 #include <basix/maps.h>
+#include <basix/moments.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>
 #include <basix/sobolev-spaces.h>
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <cstddef>
 #include <span>
+#include <stdexcept>
 #include <vector>
 
 using namespace basix;
@@ -266,4 +268,16 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
       CHECK(found);
     } while (std::ranges::next_permutation(p).found);
   }
+}
+
+TEST_CASE("Degree-31 triangular moments require symmetry on shared faces",
+          "[finite-element]")
+{
+  const auto V = lagrange(cell::type::triangle, 1);
+  CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::triangle,
+                                               polyset::type::standard, 1, 31));
+  CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
+                                                 polyset::type::standard, 1,
+                                                 31),
+                  std::runtime_error);
 }

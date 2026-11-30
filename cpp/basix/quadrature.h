@@ -57,20 +57,14 @@ std::array<std::vector<T>, 2> make_quadrature(const quadrature::type rule,
 /// @return Quadrature type that will be used by default.
 quadrature::type get_default_rule(cell::type celltype, int m);
 
-/// @brief Get a symmetric quadrature type for the given cell and order.
-///
-/// A rule is symmetric if every symmetry of the cell maps its points
-/// and weights onto themselves. Sub-entity moments in dual bases need
-/// this so that neighbouring cells evaluate shared dofs at the same
-/// points.
-///
-/// @note Symmetry is only guaranteed on the interval, the
-/// quadrilateral, and the triangle for `m <= 30`.
-///
-/// @param[in] celltype Cell type.
-/// @param[in] m Maximum degree of polynomial that this quadrature rule
-/// will integrate exactly.
-/// @return Quadrature type.
+/// @brief Get a quadrature rule invariant under the cell symmetries.
+/// Integral moments on shared entities use this rule so that changing
+/// the entity orientation preserves the quadrature points and weights.
+/// @param[in] celltype Interval, triangle or quadrilateral.
+/// @param[in] m Quadrature degree.
+/// @return Symmetric quadrature type.
+/// @throws std::runtime_error for unsupported cells or triangle degrees
+/// above 30.
 quadrature::type get_symmetric_rule(cell::type celltype, int m);
 
 /// @brief Get Gauss-Lobatto-Legendre (GLL) points on the interval [0,

@@ -4966,14 +4966,22 @@ quadrature::type quadrature::get_symmetric_rule(cell::type celltype, int m)
   case cell::type::quadrilateral:
     return type::gauss_jacobi;
   case cell::type::triangle:
+  {
     if (m <= 1)
+    {
       return type::zienkiewicz_taylor;
+    }
     if (m <= 6)
+    {
       return type::strang_fix;
+    }
     if (m <= 30)
+    {
       return type::xiao_gimbutas;
+    }
     throw std::runtime_error(
         "Symmetric triangle quadrature is only available through degree 30.");
+  }
   default:
     throw std::runtime_error(
         "Symmetric quadrature is only supported on intervals, triangles and "

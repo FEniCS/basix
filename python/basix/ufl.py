@@ -316,8 +316,8 @@ class _ElementBase(_AbstractFiniteElement):
 
     @property
     @_abstractmethod
-    def dtype(self) -> _npt.DTypeLike:
-        """Element float type."""
+    def dtype(self) -> np.dtype[np.generic]:
+        """NumPy dtype of the element."""
 
     def get_tensor_product_representation(
         self,
@@ -474,7 +474,7 @@ class _BasixElement(_ElementBase):
         return self._element.get_tensor_product_representation()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.floating]:
         return self._element.dtype
 
     @property
@@ -635,7 +635,7 @@ class _ComponentElement(_ElementBase):
             raise NotImplementedError()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._element.dtype
 
     @property
@@ -764,7 +764,7 @@ class _MixedElement(_ElementBase):
         return super().__hash__()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._sub_elements[0].dtype
 
     @property
@@ -1031,7 +1031,7 @@ class _BlockedElement(_ElementBase):
         return self._sub_element.basix_hash()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._sub_element.dtype
 
     @property
@@ -1263,7 +1263,7 @@ class _QuadratureElement(_ElementBase):
         super().__init__(repr, cell.name, (), degree, pullback=pullback)
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._points.dtype
 
     @property
@@ -1425,7 +1425,7 @@ class _RealElement(_ElementBase):
         return super().__hash__()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         raise NotImplementedError()
 
     def tabulate(

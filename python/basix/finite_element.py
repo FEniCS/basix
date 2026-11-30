@@ -680,7 +680,7 @@ class FiniteElement(Generic[T]):
         return self._e.dof_ordering
 
     @property
-    def dtype(self) -> npt.DTypeLike:
+    def dtype(self) -> np.dtype[T]:
         """Element float type."""
         return np.dtype(self._e.dtype)
 

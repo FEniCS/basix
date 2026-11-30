@@ -4960,12 +4960,25 @@ quadrature::type quadrature::get_default_rule(cell::type celltype, int m)
 //-----------------------------------------------------------------------------
 quadrature::type quadrature::get_symmetric_rule(cell::type celltype, int m)
 {
-  // Default degree-3 triangle rule (Gauss-Jacobi, 4 points) is not
-  // symmetric
-  if (celltype == cell::type::triangle and m == 3)
-    return type::strang_fix;
-  else
-    return get_default_rule(celltype, m);
+  switch (celltype)
+  {
+  case cell::type::interval:
+  case cell::type::quadrilateral:
+    return type::gauss_jacobi;
+  case cell::type::triangle:
+    if (m <= 1)
+      return type::zienkiewicz_taylor;
+    if (m <= 6)
+      return type::strang_fix;
+    if (m <= 30)
+      return type::xiao_gimbutas;
+    throw std::runtime_error(
+        "Symmetric triangle quadrature is only available through degree 30.");
+  default:
+    throw std::runtime_error(
+        "Symmetric quadrature is only supported on intervals, triangles and "
+        "quadrilaterals.");
+  }
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>

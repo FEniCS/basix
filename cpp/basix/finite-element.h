@@ -331,6 +331,62 @@ public:
                 element::dpc_variant dvariant,
                 std::vector<int> dof_ordering = {});
 
+  /// @brief Construct a finite element with base transformations given
+  /// as permutations.
+  ///
+  /// @param[in] family The element family
+  /// @param[in] cell_type The cell type
+  /// @param[in] poly_type The polyset type
+  /// @param[in] degree The degree of the element
+  /// @param[in] value_shape The value shape of the element
+  /// @param[in] wcoeffs Matrices for the kth value index containing the
+  /// expansion coefficients defining a polynomial basis spanning the
+  /// polynomial space for this element. Shape is (dim(finite element
+  /// polyset), dim(Legendre polynomials))
+  /// @param[in] x Interpolation points. Indices are (tdim, entity
+  /// index, point index, dim)
+  /// @param[in] M The interpolation matrices. Indices are (tdim, entity
+  /// index, dof, vs, point_index, derivative)
+  /// @param[in] interpolation_nderivs The number of derivatives that
+  /// need to be used during interpolation
+  /// @param[in] map_type The type of map to be used to map values from
+  /// the reference to a cell
+  /// @param[in] sobolev_space The underlying Sobolev space for the
+  /// element
+  /// @param[in] discontinuous Indicates whether or not this is the
+  /// discontinuous version of the element
+  /// @param[in] embedded_subdegree The highest degree n such that
+  /// a Lagrange (or vector Lagrange) element of degree n is a subspace
+  /// of this element
+  /// @param[in] embedded_superdegree The lowest degree n such that
+  /// this element's polynomial set is a subspace of a Lagrange (or
+  /// vector Lagrange) element of degree n
+  /// @param[in] lvariant The Lagrange variant of the element
+  /// @param[in] dvariant The DPC variant of the element
+  /// @param[in] dof_ordering DOF reordering: a mapping from the
+  /// reference order to a new permuted order
+  /// @param[in] permutations Base transformations of the DOFs of each
+  /// sub-entity type. Transformation `i` of sub-entity type `t` is the
+  /// matrix `P` with `P(r, permutations[t][i][r]) = 1` for each row `r`
+  /// and zeros elsewhere. Each sub-entity type of dimension 1 to tdim - 1
+  /// has one transformation if it is an interval (reflection) and two
+  /// otherwise (rotation, then reflection), each of size equal to the
+  /// number of DOFs on that sub-entity. If empty, the base
+  /// transformations are computed from `x` and `M`.
+  /// @throws std::runtime_error if `permutations` is not empty and does
+  /// not have this structure.
+  FiniteElement(
+      element::family family, cell::type cell_type, polyset::type poly_type,
+      int degree, const std::vector<std::size_t>& value_shape,
+      mdspan_t<const F, 2> wcoeffs,
+      const std::array<std::vector<mdspan_t<const F, 2>>, 4>& x,
+      const std::array<std::vector<mdspan_t<const F, 4>>, 4>& M,
+      int interpolation_nderivs, maps::type map_type,
+      sobolev::space sobolev_space, bool discontinuous, int embedded_subdegree,
+      int embedded_superdegree, element::lagrange_variant lvariant,
+      element::dpc_variant dvariant, std::vector<int> dof_ordering,
+      std::map<cell::type, std::vector<std::vector<std::size_t>>> permutations);
+
   /// Copy constructor
   FiniteElement(const FiniteElement& element) = default;
 
@@ -381,57 +437,6 @@ public:
     std::size_t ndofs = _coeffs.second[0];
     return {ndsize, num_points, ndofs, vs};
   }
-
-  /// @brief Compute basis values and derivatives at set of points.
-  ///
-  /// @note The version of tabulate() with the basis data as an out
-  /// argument should be preferred for repeated calls where performance
-  /// is critical.
-  ///
-  /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
-  /// @param[in] x The points at which to compute the basis functions.
-  /// The shape of x is (number of points, geometric dimension).
-  /// @return The basis functions (and derivatives). The shape is
-  /// (derivative, point, basis fn index, value index).
-  /// - The first index is the derivative, with higher derivatives are
-  /// stored in triangular (2D) or tetrahedral (3D) ordering, ie for
-  /// the (x,y) derivatives in 2D: (0,0), (1,0), (0,1), (2,0), (1,1),
-  /// (0,2), (3,0)... The function basix::indexing::idx can be used to find the
-  /// appropriate derivative.
-  /// - The second index is the point index
-  /// - The third index is the basis function index
-  /// - The fourth index is the basis function component. It has size
-  /// one for scalar basis functions.
-  std::pair<std::vector<F>, std::array<std::size_t, 4>>
-  tabulate(int nd, impl::mdspan_t<const F, 2> x) const;
-
-  /// @brief Compute basis values and derivatives at set of points.
-  ///
-  /// @note The version of tabulate() with the basis data as an out
-  /// argument should be preferred for repeated calls where performance
-  /// is critical
-  ///
-  /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
-  /// @param[in] x The points at which to compute the basis functions
-  /// (row-major storage).
-  /// @param[in] shape The shape `(number of points, geometric
-  /// dimension)` of the `x` array.
-  /// @return The basis functions (and derivatives). The shape is
-  /// (derivative, point, basis fn index, value index).
-  /// - The first index is the derivative, with higher derivatives are
-  /// stored in triangular (2D) or tetrahedral (3D) ordering, ie for
-  /// the (x,y) derivatives in 2D: (0,0), (1,0), (0,1), (2,0), (1,1),
-  /// (0,2), (3,0)... The function indexing::idx can be used to find the
-  /// appropriate derivative.
-  /// - The second index is the point index
-  /// - The third index is the basis function index
-  /// - The fourth index is the basis function component. It has size
-  /// one for scalar basis functions.
-  std::pair<std::vector<F>, std::array<std::size_t, 4>>
-  tabulate(int nd, std::span<const F> x,
-           std::array<std::size_t, 2> shape) const;
 
   /// @brief Compute basis values and derivatives at set of points.
   ///

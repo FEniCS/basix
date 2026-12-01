@@ -87,15 +87,22 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
 
       const std::size_t entity_ndofs
           = polyset::dim(ct, polyset::type::standard, degree + 1 - d);
+      const int q_deg = degree + (degree + 1 - d);
+      const quadrature::type rule
+          = d == tdim ? quadrature::type::Default
+                      : quadrature::get_symmetric_rule(ct, q_deg);
       const auto [_pts, wts] = quadrature::make_quadrature<T>(
-          quadrature::type::Default, ct, polyset::type::standard,
-          degree + (degree + 1 - d));
+          rule, ct, polyset::type::standard, q_deg);
       impl::mdspan_t<const T, 2> pts(_pts.data(), wts.size(),
                                      _pts.size() / wts.size());
 
       FiniteElement moment_space = create_lagrange<T>(
           ct, degree + 1 - d, element::lagrange_variant::legendre, true);
-      const auto [phib, phishape] = moment_space.tabulate(0, pts);
+      const auto phishape = moment_space.tabulate_shape(0, pts.extent(0));
+      std::vector<T> phib(phishape[0] * phishape[1] * phishape[2]
+                          * phishape[3]);
+      moment_space.tabulate(0, pts,
+                            impl::mdspan_t<T, 4>(phib.data(), phishape));
       impl::mdspan_t<const T, 4> moment_values(phib.data(), phishape);
 
       // Loop over entities of dimension dim

@@ -316,8 +316,8 @@ class _ElementBase(_AbstractFiniteElement):
 
     @property
     @_abstractmethod
-    def dtype(self) -> _npt.DTypeLike:
-        """Element float type."""
+    def dtype(self) -> np.dtype[np.generic]:
+        """NumPy dtype of the element."""
 
     def get_tensor_product_representation(
         self,
@@ -474,7 +474,7 @@ class _BasixElement(_ElementBase):
         return self._element.get_tensor_product_representation()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.floating]:
         return self._element.dtype
 
     @property
@@ -635,7 +635,7 @@ class _ComponentElement(_ElementBase):
             raise NotImplementedError()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._element.dtype
 
     @property
@@ -764,7 +764,7 @@ class _MixedElement(_ElementBase):
         return super().__hash__()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._sub_elements[0].dtype
 
     @property
@@ -1031,7 +1031,7 @@ class _BlockedElement(_ElementBase):
         return self._sub_element.basix_hash()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._sub_element.dtype
 
     @property
@@ -1263,7 +1263,7 @@ class _QuadratureElement(_ElementBase):
         super().__init__(repr, cell.name, (), degree, pullback=pullback)
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._points.dtype
 
     @property
@@ -1425,7 +1425,7 @@ class _RealElement(_ElementBase):
         return super().__hash__()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         raise NotImplementedError()
 
     def tabulate(
@@ -1764,8 +1764,8 @@ def custom_element(
     cell_type: _basix.CellType,
     reference_value_shape: list[int] | tuple[int, ...],
     wcoeffs: _npt.NDArray[np.floating],
-    x: list[list[_npt.NDArray[np.floating]]],
-    M: list[list[_npt.NDArray[np.floating]]],
+    x: _typing.Sequence[_typing.Sequence[_npt.NDArray[np.floating]]],
+    M: _typing.Sequence[_typing.Sequence[_npt.NDArray[np.floating]]],
     interpolation_nderivs: int,
     map_type: _basix.MapType,
     sobolev_space: _basix.SobolevSpace,
@@ -1783,11 +1783,15 @@ def custom_element(
         wcoeffs: Matrices for the kth value index containing the
             expansion coefficients defining a polynomial basis spanning
             the polynomial space for this element. Shape is
-            ``(dim(finite element polyset), dim(Legenre polynomials))``.
-        x: Interpolation points. Indices are ``(tdim, entity index,
-            point index, dim)``.
-        M: The interpolation matrices. Indices are ``(tdim, entity
-            index, dof, vs, point_index, derivative)``.
+            ``(dim(finite element polyset), dim(Legendre polynomials))``.
+        x: Interpolation points indexed by (entity dimension, entity number,
+            point, coordinate). Supply one sequence per dimension from vertices
+            through the cell, with one array per entity in Basix numbering.
+            Trailing empty sequences are accepted up to four dimensions.
+        M: Interpolation matrices with the same nesting as `x`, indexed by
+            (entity dimension, entity number, DOF, value component, point,
+            derivative). Construction leaves both input sequences and their
+            arrays unchanged.
         interpolation_nderivs: The number of derivatives that need to be
             used during interpolation.
         map_type: The type of map to be used to map values from the

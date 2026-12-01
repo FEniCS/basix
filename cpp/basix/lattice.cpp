@@ -1028,6 +1028,64 @@ lattice::create(cell::type celltype, int n, lattice::type type, bool exterior,
   }
 }
 //-----------------------------------------------------------------------------
+std::vector<std::vector<std::size_t>>
+lattice::interior_permutations(cell::type celltype, int n)
+{
+  switch (celltype)
+  {
+  case cell::type::interval:
+  {
+    if (n == 0)
+      return {{0}};
+    const std::size_t m = n > 1 ? n - 1 : 0;
+    std::vector<std::vector<std::size_t>> perms(1, std::vector<std::size_t>(m));
+    std::iota(perms[0].rbegin(), perms[0].rend(), std::size_t{0});
+    return perms;
+  }
+  case cell::type::triangle:
+  {
+    if (n == 0)
+      return {{0}, {0}};
+    // Interior point (i, j), 1 <= i, j and i + j < n; row j has
+    // n - 1 - j points
+    const std::size_t m = n > 2 ? (n - 1) * (n - 2) / 2 : 0;
+    std::vector<std::vector<std::size_t>> perms(2, std::vector<std::size_t>(m));
+    auto index = [n](int i, int j) -> std::size_t
+    { return (j - 1) * (2 * n - 2 - j) / 2 + i - 1; };
+    for (int j = 1; j < n - 1; ++j)
+    {
+      for (int i = 1; i < n - j; ++i)
+      {
+        perms[0][index(n - i - j, i)] = index(i, j);
+        perms[1][index(j, i)] = index(i, j);
+      }
+    }
+    return perms;
+  }
+  case cell::type::quadrilateral:
+  {
+    if (n == 0)
+      return {{0}, {0}};
+    const std::size_t m = n > 1 ? n - 1 : 0;
+    std::vector<std::vector<std::size_t>> perms(
+        2, std::vector<std::size_t>(m * m));
+    for (std::size_t j = 0; j < m; ++j)
+    {
+      for (std::size_t i = 0; i < m; ++i)
+      {
+        perms[0][i * m + m - 1 - j] = j * m + i;
+        perms[1][i * m + j] = j * m + i;
+      }
+    }
+    return perms;
+  }
+  default:
+    throw std::invalid_argument(
+        "Interior lattice permutations require an interval, triangle or "
+        "quadrilateral");
+  }
+}
+//-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS
 // Explicit instantiation for double and float
 template std::pair<std::vector<float>, std::array<std::size_t, 2>>

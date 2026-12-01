@@ -17,7 +17,7 @@
 // They are expanded from symmetry orbits and mapped to the reference
 // triangle. The rules are from Z. A. Worku, J. E. Hicken and
 // D. W. Zingg, "Very high-order symmetric positive-interior quadrature
-// rules on triangles and tetrahedra", arXiv:2409.02027 (2024).
+// rules on triangles and tetrahedra", DOI: 10.1016/j.cam.2025.116782 (2026).
 // SummationByParts.jl is distributed under the following license:
 //
 //   Copyright (c) 2015: Jason Hicken.

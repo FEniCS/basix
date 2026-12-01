@@ -745,6 +745,22 @@ def create_custom_element(
     """Create a custom finite element.
 
     Note:
+        Basix stores the supplied spanning basis and uses it in the dual
+        solve. A well-conditioned basis can improve the accuracy of this
+        solve. If the rows of ``W`` are linearly independent and you want
+        an orthonormal basis for their span, use::
+
+            Q, R = np.linalg.qr(W.T)
+            wcoeffs = Q.T.copy()
+
+        The DOFs defined by ``x`` and ``M`` must be unisolvent on the
+        space spanned by the rows of ``wcoeffs``. To check this, form
+        the square matrix whose entry ``A[i, j]`` is DOF j applied to
+        spanning polynomial i. Unisolvence is equivalent to this matrix
+        having full rank. After construction, ``element.dual_matrix``
+        exposes this matrix. A numerical check at NumPy's default rank
+        tolerance is ``np.linalg.matrix_rank(element.dual_matrix) == element.dim``.
+
         The DOF transformations are computed from a single
         representative sub-entity of each type and applied to every
         sub-entity of that type, so all sub-entities of the same type
@@ -756,14 +772,10 @@ def create_custom_element(
     Args:
         cell_type: Element cell type.
         value_shape: Value shape of the element.
-        wcoeffs: Matrices for the k-th value index containing the
-            expansion coefficients defining a polynomial basis spanning
-            the polynomial space for this element. Shape is
-            ``(dim(finite element polyset), dim(Legendre
-            polynomials))``.
-            Rows must be orthonormal and are stored as supplied. For a
-            full-row-rank matrix `W`, use `np.linalg.qr(W.T)[0].T.copy()`
-            to obtain an orthonormal basis for the same row space.
+        wcoeffs: Expansion coefficients of the spanning polynomials, with
+            shape ``(number of DOFs, value size * polyset dimension)``.
+            The rows are stored as supplied. Applying each DOF to each
+            spanning polynomial must give a square matrix of full rank.
         x: Interpolation points. Indices are ``(tdim, entity index,
             point index, dim)``.
         M: Interpolation matrices. Indices are ``(tdim, entity

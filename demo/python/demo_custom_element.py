@@ -85,9 +85,6 @@ f = _x * (1 - _x) * y * (1 - y)
 for i in range(9):
     wcoeffs[4, i] = sum(f * poly[i, :] * wts)
 
-# Orthonormalize the spanning rows before constructing the element.
-wcoeffs = np.linalg.qr(wcoeffs.T)[0].T.copy()
-
 # Interpolation
 # -------------
 #
@@ -173,6 +170,12 @@ element = basix.create_custom_element(
     PolysetType.standard,
 )
 
+# Each column of the dual matrix gives one DOF applied to all the spanning
+# polynomials. Full rank means the DOF values uniquely determine a polynomial
+# in this space. We can check the numerical rank at NumPy's default tolerance.
+
+assert np.linalg.matrix_rank(element.dual_matrix) == element.dim
+
 # We can now use this element in the same way we can use a built-in element. For example, we
 # can tabulate the element at a set of points. If the points we use are the same as the points
 # we used to define the DOFs, we see that each basis function is equal to 1 at one of these points,
@@ -224,9 +227,6 @@ y = pts[:, 1]
 for i in range(3):
     wcoeffs[2, i] = sum(_x * poly[i, :] * wts)
     wcoeffs[2, 3 + i] = sum(y * poly[i, :] * wts)
-
-# Orthonormalize the spanning rows before constructing the element.
-wcoeffs = np.linalg.qr(wcoeffs.T)[0].T.copy()
 
 # Interpolation
 # -------------

@@ -24,6 +24,15 @@ A Basix element can be created using the function
 The element can be tabulated using the function
 :meth:`basix.finite_element.FiniteElement.tabulate`.
 
+Changes in 0.12
+===============
+
+:func:`basix.create_custom_element` now stores the supplied ``wcoeffs``
+and uses those rows directly in the dual solve. Earlier versions
+orthogonalised the rows internally. If you relied on that step for a
+poorly conditioned spanning basis, orthogonalise the rows before calling
+the constructor. Its API documentation includes a NumPy QR example.
+
 
 Table of contents
 =================

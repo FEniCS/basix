@@ -966,23 +966,6 @@ FiniteElement<T> basix::create_custom_element(
                              + std::to_string(ndofs) + ")");
   }
 
-  // Check the upper triangle of the Gram matrix without changing the input.
-  const double tol
-      = 8 * std::numeric_limits<T>::epsilon()
-        + wcoeffs.extent(1) * std::numeric_limits<double>::epsilon();
-  for (std::size_t i = 0; i < ndofs; ++i)
-  {
-    for (std::size_t j = i; j < ndofs; ++j)
-    {
-      double dot = 0;
-      for (std::size_t k = 0; k < wcoeffs.extent(1); ++k)
-        dot += static_cast<double>(wcoeffs(i, k)) * wcoeffs(j, k);
-      const double expected = i == j ? 1.0 : 0.0;
-      if (!(std::abs(dot - expected) <= tol))
-        throw std::runtime_error("wcoeffs rows must be orthonormal");
-    }
-  }
-
   // Check that x has the right shape
   for (std::size_t i = 0; i < x.size(); ++i)
   {
@@ -1153,7 +1136,8 @@ FiniteElement<F>::FiniteElement(
   catch (const std::runtime_error&)
   {
     throw std::runtime_error(
-        "Dual matrix is singular, there is an error in your inputs");
+        "Singular dual matrix: the supplied DOFs do not uniquely determine a "
+        "polynomial in the supplied basis");
   }
   _coeffs.second = {_dual_matrix.second[1], wcoeffs.extent(1)};
 

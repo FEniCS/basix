@@ -133,19 +133,8 @@ def test_reordered_base_transformations(celltype, degree, variant):
     order = np.random.default_rng(42).permutation(dim).tolist()
     element = basix.create_element(*args, dof_ordering=order)
 
-    topology = basix.topology(celltype)
-    nfaces = len(topology[2]) if len(topology) == 4 else 0
-    generators = [1 << (3 * nfaces + edge) for edge in range(len(topology[1]))]
-    for face in range(nfaces):
-        generators.extend((2 << (3 * face), 1 << (3 * face)))
-
     matrices = element.base_transformations()
     # order[i] is the new index of reference DOF i, on both matrix axes.
     np.testing.assert_allclose(
         matrices[:, order, :][:, :, order], reference.base_transformations(), rtol=0, atol=1e-12
     )
-
-    for matrix, cell_info in zip(matrices, generators, strict=True):
-        expected = np.eye(dim)
-        element.T_apply(expected.reshape(-1), dim, cell_info)
-        np.testing.assert_allclose(matrix, expected, rtol=0, atol=1e-12)

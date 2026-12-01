@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <basix/cell.h>
+#include <basix/dof-transformations.h>
 #include <basix/element-families.h>
 #include <basix/finite-element.h>
 #include <basix/maps.h>
@@ -18,9 +19,13 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <map>
+#include <numeric>
 #include <ranges>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -35,6 +40,89 @@ FiniteElement<double> lagrange(cell::type celltype, int degree)
                                 element::dpc_variant::unset, false);
 }
 } // namespace
+
+TEST_CASE(
+    "Permutation classification rejects two rows selecting the same column",
+    "[finite-element]")
+{
+  const auto permutations = doftransforms::as_permutations<double>(
+      {{cell::type::interval, {{1, 0, 1, 0}, {1, 2, 2}}}}, 0.0);
+  CHECK_FALSE(permutations.has_value());
+}
+
+TEST_CASE("Equispaced Lagrange permutes face DOFs in lattice order",
+          "[finite-element]")
+{
+  const FiniteElement<double> e = lagrange(cell::type::tetrahedron, 4);
+  std::vector<std::int32_t> labels(e.dim());
+  std::iota(labels.begin(), labels.end(), 0);
+  const std::vector<int>& face = e.entity_dofs()[2][0];
+  REQUIRE(face.size() == 3);
+
+  // One rotation of face 0 sends its three interior nodes 0 -> 1 -> 2 -> 0.
+  constexpr std::uint32_t cell_info = 1u << 1;
+  std::vector<std::int32_t> expected = labels;
+  expected[face[0]] = labels[face[2]];
+  expected[face[1]] = labels[face[0]];
+  expected[face[2]] = labels[face[1]];
+
+  std::vector<std::int32_t> actual = labels;
+  e.permute(actual, cell_info);
+  CHECK(actual == expected);
+  e.permute_inv(actual, cell_info);
+  CHECK(actual == labels);
+}
+
+TEST_CASE("Supplied DOF permutations are checked against the element",
+          "[finite-element]")
+{
+  using mdspan2_t = md::mdspan<const double, md::dextents<std::size_t, 2>>;
+  using mdspan4_t = md::mdspan<const double, md::dextents<std::size_t, 4>>;
+  using perms_t = std::map<cell::type, std::vector<std::vector<std::size_t>>>;
+
+  // Degree 3 Lagrange on a triangle has two DOFs on each edge
+  const FiniteElement<double> e = lagrange(cell::type::triangle, 3);
+  std::array<std::vector<mdspan2_t>, 4> x;
+  std::array<std::vector<mdspan4_t>, 4> M;
+  for (std::size_t d = 0; d < 4; ++d)
+  {
+    for (const auto& [data, shape] : e.x()[d])
+      x[d].emplace_back(data.data(), shape);
+    for (const auto& [data, shape] : e.M()[d])
+      M[d].emplace_back(data.data(), shape);
+  }
+  const std::pair<std::vector<double>, std::array<std::size_t, 2>>& wcoeffs
+      = e.wcoeffs();
+
+  const auto create = [&x, &M, &wcoeffs](perms_t perms)
+  {
+    return FiniteElement<double>(
+        element::family::P, cell::type::triangle, polyset::type::standard, 3,
+        {}, mdspan2_t(wcoeffs.first.data(), wcoeffs.second), x, M, 0,
+        maps::type::identity, sobolev::space::H1, false, 3, 3,
+        element::lagrange_variant::equispaced, element::dpc_variant::unset, {},
+        std::move(perms));
+  };
+
+  const FiniteElement<double> f = create({{cell::type::interval, {{1, 0}}}});
+  CHECK(f.dof_transformations_are_permutations());
+  CHECK(f.entity_transformations() == e.entity_transformations());
+
+  // Too many transformations, wrong size, not a permutation, missing
+  // and extra sub-entity types
+  CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}, {1, 0}}}}),
+                  std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}), std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0, 0}}}}),
+                  std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0, 2}}}}),
+                  std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::triangle, {{}, {}}}}),
+                  std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}}},
+                          {cell::type::triangle, {{}, {}}}}),
+                  std::runtime_error);
+}
 
 TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")
 {

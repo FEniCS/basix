@@ -2,15 +2,99 @@
 // FEniCS Project
 // SPDX-License-Identifier:    MIT
 
+#include <array>
 #include <basix/cell.h>
+#include <basix/lattice.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <cstddef>
+#include <tuple>
 #include <vector>
 
 using namespace basix;
+
+TEST_CASE("Degree-zero lattice permutations fix the cell center", "[lattice]")
+{
+  auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
+                           cell::type::quadrilateral);
+  const auto perms = lattice::interior_permutations(celltype, 0);
+  REQUIRE(perms.size() == (celltype == cell::type::interval ? 1u : 2u));
+  for (const auto& perm : perms)
+    CHECK(perm == std::vector<std::size_t>{0});
+}
+
+TEST_CASE("Interior lattice permutations hold for every accepted lattice",
+          "[lattice]")
+{
+  using lattice::simplex_method;
+  using lattice::type;
+  auto [celltype, ltype, method] = GENERATE(
+      std::tuple{cell::type::interval, type::equispaced, simplex_method::none},
+      std::tuple{cell::type::interval, type::gll, simplex_method::none},
+      std::tuple{cell::type::interval, type::chebyshev, simplex_method::none},
+      std::tuple{cell::type::interval, type::gl, simplex_method::none},
+      std::tuple{cell::type::triangle, type::equispaced, simplex_method::none},
+      std::tuple{cell::type::triangle, type::equispaced, simplex_method::warp},
+      std::tuple{cell::type::triangle, type::equispaced, simplex_method::isaac},
+      std::tuple{cell::type::triangle, type::equispaced,
+                 simplex_method::centroid},
+      std::tuple{cell::type::triangle, type::gll, simplex_method::warp},
+      std::tuple{cell::type::triangle, type::gll, simplex_method::isaac},
+      std::tuple{cell::type::triangle, type::gll, simplex_method::centroid},
+      std::tuple{cell::type::triangle, type::chebyshev,
+                 simplex_method::centroid},
+      std::tuple{cell::type::triangle, type::gl, simplex_method::centroid},
+      std::tuple{cell::type::triangle, type::chebyshev_plus_endpoints,
+                 simplex_method::warp},
+      std::tuple{cell::type::triangle, type::gl_plus_endpoints,
+                 simplex_method::warp},
+      std::tuple{cell::type::quadrilateral, type::equispaced,
+                 simplex_method::none},
+      std::tuple{cell::type::quadrilateral, type::gll, simplex_method::none},
+      std::tuple{cell::type::quadrilateral, type::chebyshev,
+                 simplex_method::none},
+      std::tuple{cell::type::quadrilateral, type::gl, simplex_method::none});
+  auto n = GENERATE(5, 6);
+  CAPTURE(static_cast<int>(celltype), static_cast<int>(ltype),
+          static_cast<int>(method), n);
+
+  const auto [pts, shape]
+      = lattice::create<double>(celltype, n, ltype, false, method);
+  const std::size_t gdim = shape[1];
+  const std::vector<std::vector<std::size_t>> perms
+      = lattice::interior_permutations(celltype, n);
+
+  // Image of (x, y) under base transformation i
+  const auto image
+      = [celltype](std::size_t i, double x, double y) -> std::array<double, 2>
+  {
+    if (celltype == cell::type::interval)
+      return {1 - x, 0};
+    else if (i == 1)
+      return {y, x};
+    else if (celltype == cell::type::triangle)
+      return {1 - x - y, x};
+    else
+      return {1 - y, x};
+  };
+
+  for (std::size_t i = 0; i < perms.size(); ++i)
+  {
+    REQUIRE(perms[i].size() == shape[0]);
+    for (std::size_t row = 0; row < shape[0]; ++row)
+    {
+      // Point `row` is the image of point `perms[i][row]`
+      const std::size_t src = perms[i][row];
+      const std::array<double, 2> q
+          = image(i, pts[src * gdim], gdim == 2 ? pts[src * gdim + 1] : 0.0);
+      CAPTURE(i, row);
+      for (std::size_t k = 0; k < gdim; ++k)
+        CHECK(q[k] == Catch::Approx(pts[row * gdim + k]).margin(1e-12));
+    }
+  }
+}
 
 TEST_CASE("Cell topology is consistent with the sub-entity counts", "[cell]")
 {

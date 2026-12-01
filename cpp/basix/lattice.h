@@ -74,4 +74,20 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>>
 create(cell::type celltype, int n, lattice::type type, bool exterior,
        lattice::simplex_method simplex_method = lattice::simplex_method::none);
 
+/// @brief Permutations of the interior points of a lattice under the
+/// base transformations of the cell.
+///
+/// Holds for every lattice that create() accepts, as all order the
+/// points in the same way.
+///
+/// @param[in] celltype The cell type: interval, triangle or
+/// quadrilateral.
+/// @param[in] n Size in each direction, as for create().
+/// @return Permutations `p` of the points of `create(celltype, n, type,
+/// false)`, one per base transformation: reflection for an interval;
+/// rotation, then reflection, for a triangle or quadrilateral. Point
+/// `r` is the image of point `p[i][r]` under transformation `i`.
+std::vector<std::vector<std::size_t>> interior_permutations(cell::type celltype,
+                                                            int n);
+
 } // namespace basix::lattice

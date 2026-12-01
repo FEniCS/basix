@@ -413,6 +413,7 @@ T cell::volume(cell::type cell_type)
   switch (cell_type)
   {
   case cell::type::point:
+    return 1;
   case cell::type::interval:
     return 1;
   case cell::type::triangle:

@@ -282,11 +282,11 @@ TEST_CASE("Triangle cell moments accept quadrature degrees above the symmetric "
 {
   const FiniteElement<double> V = lagrange(cell::type::triangle, 1);
   CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::tetrahedron,
-                                               polyset::type::standard, 1, 50));
+                                               polyset::type::standard, 1, 84));
   CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::triangle,
-                                               polyset::type::standard, 1, 51));
+                                               polyset::type::standard, 1, 85));
   CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
                                                  polyset::type::standard, 1,
-                                                 51),
+                                                 85),
                   std::runtime_error);
 }

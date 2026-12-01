@@ -55335,12 +55335,16 @@ quadrature::type quadrature::get_symmetric_rule(cell::type celltype, int m)
     {
       return type::strang_fix;
     }
-    if (m <= 50)
+    if (m <= 30)
     {
       return type::xiao_gimbutas;
     }
+    if (m <= 84)
+    {
+      return type::worku_hicken_zingg;
+    }
     throw std::runtime_error(
-        "Symmetric triangle quadrature is only available through degree 50.");
+        "Symmetric triangle quadrature is only available through degree 84.");
   }
   default:
     throw std::runtime_error(

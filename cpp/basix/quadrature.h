@@ -65,7 +65,7 @@ quadrature::type get_default_rule(cell::type celltype, int m);
 /// @param[in] m Quadrature degree.
 /// @return Symmetric quadrature type.
 /// @throws std::runtime_error for unsupported cells or triangle degrees
-/// above 50.
+/// above 84.
 quadrature::type get_symmetric_rule(cell::type celltype, int m);
 
 /// @brief Get Gauss-Lobatto-Legendre (GLL) points on the interval [0,

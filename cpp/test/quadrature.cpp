@@ -149,10 +149,12 @@ TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
   const std::size_t tdim = cell::topological_dimension(celltype);
   for (int m = 0; m <= mmax; ++m)
   {
-    CAPTURE(m);
+    CAPTURE(static_cast<int>(celltype), m);
     auto [pts, wts] = quadrature::make_quadrature<double>(
         quadrature::get_symmetric_rule(celltype, m), celltype,
         polyset::type::standard, m);
+    REQUIRE(!wts.empty());
+    REQUIRE(pts.size() == wts.size() * tdim);
     for (const map_t& f : maps)
     {
       for (std::size_t i = 0; i < wts.size(); ++i)
@@ -167,6 +169,7 @@ TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
             d += std::abs(pts[j * tdim + k] - q[k]);
           found = d < 1e-12 and std::abs(wts[i] - wts[j]) < 1e-12;
         }
+        CAPTURE(i, q[0], q[1]);
         CHECK(found);
       }
     }

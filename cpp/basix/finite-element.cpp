@@ -68,6 +68,14 @@ constexpr int compute_value_size(maps::type map_type, int dim)
   }
 }
 //-----------------------------------------------------------------------------
+int num_transformations(cell::type cell_type)
+{
+  const int tdim = cell::topological_dimension(cell_type);
+  const int num_edges = tdim >= 2 ? cell::num_sub_entities(cell_type, 1) : 0;
+  const int num_faces = tdim == 3 ? cell::num_sub_entities(cell_type, 2) : 0;
+  return num_edges + 2 * num_faces;
+}
+//-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_dual_matrix(
     cell::type cell_type, polyset::type poly_type, mdspan_t<const T, 2> B,
@@ -1956,9 +1964,7 @@ template <std::floating_point F>
 std::pair<std::vector<F>, std::array<std::size_t, 3>>
 FiniteElement<F>::base_transformations() const
 {
-  const std::size_t num_edges = _cell_tdim >= 2 ? _edofs[1].size() : 0;
-  const std::size_t num_faces = _cell_tdim == 3 ? _edofs[2].size() : 0;
-  const std::size_t nt = num_edges + 2 * num_faces;
+  const std::size_t nt = num_transformations(this->cell_type());
   const std::size_t ndofs = this->dim();
 
   std::array<std::size_t, 3> shape = {nt, ndofs, ndofs};

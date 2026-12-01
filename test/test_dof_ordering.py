@@ -108,3 +108,24 @@ def test_legendre_interpolation(cell_type, degree, dof_ordering, dtype):
     )
     basis = el.tabulate(0, el.points)[0, :, :, 0]
     assert np.allclose(el.interpolation_matrix @ basis, np.eye(el.dim), atol=tol, rtol=0)
+
+
+@pytest.mark.parametrize(
+    "celltype,degree",
+    [(basix.CellType.triangle, 3), (basix.CellType.tetrahedron, 4)],
+)
+def test_reordered_base_transformations(celltype, degree):
+    args = (basix.ElementFamily.P, celltype, degree, basix.LagrangeVariant.equispaced)
+    dim = basix.create_element(*args).dim
+    element = basix.create_element(*args, dof_ordering=list(reversed(range(dim))))
+    labels = np.arange(dim, dtype=np.float64)
+    topology = basix.topology(celltype)
+    nfaces = len(topology[2]) if celltype == basix.CellType.tetrahedron else 0
+    generators = [1 << (3 * nfaces + edge) for edge in range(len(topology[1]))]
+    for face in range(nfaces):
+        generators.extend((2 << (3 * face), 1 << (3 * face)))
+
+    for matrix, cell_info in zip(element.base_transformations(), generators, strict=True):
+        expected = labels.copy()
+        element.T_apply(expected, 1, cell_info)
+        np.testing.assert_allclose(matrix @ labels, expected, rtol=0, atol=1e-12)

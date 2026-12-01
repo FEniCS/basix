@@ -4977,7 +4977,7 @@ quadrature::make_quadrature(quadrature::type rule, cell::type celltype,
                             polyset::type polytype, int m)
 {
   if (celltype == cell::type::point)
-    return {std::vector<T>{}, std::vector<T>{1}};
+    return {cell::geometry<T>(celltype), std::vector<T>{1}};
 
   switch (polytype)
   {

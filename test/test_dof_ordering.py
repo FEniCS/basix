@@ -147,21 +147,22 @@ def test_reordered_base_transformations(reordered_elements):
 
 
 def _base_transformation_cell_info(celltype):
-    """Yield one cell_info per base matrix: edge reversals, then face rotations and reflections."""
+    """Return edge reversals followed by the rotation and reflection for each face."""
     topology = basix.topology(celltype)
     num_faces = len(topology[2]) if len(topology) == 4 else 0
     num_edges = len(topology[1]) if len(topology) >= 3 else 0
 
     # Edge reversal bits follow the three-bit fields reserved for faces.
     first_edge_bit = 3 * num_faces
-    for edge in range(num_edges):
-        yield 1 << (first_edge_bit + edge)
+    orientations = [1 << (first_edge_bit + edge) for edge in range(num_edges)]
 
     # Each face field stores reflection in bit 0 and the rotation count in bits 1 and 2.
     for face in range(num_faces):
         first_face_bit = 3 * face
-        yield 2 << first_face_bit  # one rotation
-        yield 1 << first_face_bit  # one reflection
+        orientations.append(2 << first_face_bit)  # one rotation
+        orientations.append(1 << first_face_bit)  # one reflection
+
+    return orientations
 
 
 def test_reordered_base_transformations_match_runtime(reordered_elements):

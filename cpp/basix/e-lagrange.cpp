@@ -290,6 +290,38 @@ lattice_permutations(cell::type celltype, int degree, bool discontinuous)
   return perms;
 }
 //-----------------------------------------------------------------------------
+// Interior exponents are strictly positive in every barycentric coordinate.
+// Keep the row ordering of the tabulated Bernstein basis.
+std::vector<std::size_t> interior_bernstein_indices(cell::type entity,
+                                                    int degree)
+{
+  std::vector<std::size_t> indices;
+  if (entity == cell::type::interval)
+  {
+    for (int i = 1; i < degree; ++i)
+      indices.push_back(i);
+  }
+  else if (entity == cell::type::triangle)
+  {
+    std::size_t index = 0;
+    for (int i = 0; i <= degree; ++i)
+      for (int j = 0; j <= degree - i; ++j, ++index)
+        if (i > 0 and j > 0 and i + j < degree)
+          indices.push_back(index);
+  }
+  else
+  {
+    assert(entity == cell::type::tetrahedron);
+    std::size_t index = 0;
+    for (int i = 0; i <= degree; ++i)
+      for (int j = 0; j <= degree - i; ++j)
+        for (int k = 0; k <= degree - i - j; ++k, ++index)
+          if (i > 0 and j > 0 and k > 0 and i + j + k < degree)
+            indices.push_back(index);
+  }
+  return indices;
+}
+//-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::pair<std::array<std::vector<impl::mdarray_t<T, 2>>, 4>,
           std::array<std::vector<impl::mdarray_t<T, 4>>, 4>>
@@ -310,63 +342,9 @@ bernstein_interpolation_data(cell::type celltype, int degree)
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
   std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
 
-  const std::array<std::size_t, 4> nb
-      = {1,
-         static_cast<std::size_t>(polynomials::dim(
-             polynomials::type::bernstein, cell::type::interval, degree)),
-         static_cast<std::size_t>(polynomials::dim(
-             polynomials::type::bernstein, cell::type::triangle, degree)),
-         static_cast<std::size_t>(polynomials::dim(
-             polynomials::type::bernstein, cell::type::tetrahedron, degree))};
-
   constexpr std::array<cell::type, 4> ct
       = {cell::type::point, cell::type::interval, cell::type::triangle,
          cell::type::tetrahedron};
-
-  const std::array<std::size_t, 4> nb_interior
-      = {1, degree < 2 ? 0 : nb[1] - 2, degree < 3 ? 0 : nb[2] + 3 - 3 * nb[1],
-         degree < 4 ? 0 : nb[3] + 6 * nb[1] - 4 * nb[2] - 4};
-
-  std::array<std::vector<int>, 4> bernstein_bubbles;
-  bernstein_bubbles[0].push_back(0);
-  { // scope
-    int ib = 0;
-    for (int i = 0; i <= degree; ++i)
-    {
-      if (i > 0 and i < degree)
-      {
-        bernstein_bubbles[1].push_back(ib);
-      }
-      ++ib;
-    }
-  }
-  { // scope
-    int ib = 0;
-    for (int i = 0; i <= degree; ++i)
-    {
-      for (int j = 0; j <= degree - i; ++j)
-      {
-        if (i > 0 and j > 0 and i + j < degree)
-          bernstein_bubbles[2].push_back(ib);
-        ++ib;
-      }
-    }
-  }
-  { // scope
-    int ib = 0;
-    for (int i = 0; i <= degree; ++i)
-    {
-      for (int j = 0; j <= degree - i; ++j)
-      {
-        for (int k = 0; k <= degree - i - j; ++k)
-        {
-          if (i > 0 and j > 0 and k > 0 and i + j + k < degree)
-            bernstein_bubbles[3].push_back(ib);
-          ++ib;
-        }
-      }
-    }
-  }
 
   for (std::size_t v = 0; v < topology[0].size(); ++v)
   {
@@ -377,7 +355,10 @@ bernstein_interpolation_data(cell::type celltype, int degree)
 
   for (std::size_t d = 1; d <= tdim; ++d)
   {
-    if (nb_interior[d] == 0)
+    const std::vector<std::size_t> indices
+        = interior_bernstein_indices(ct[d], degree);
+    const std::size_t nbub = indices.size();
+    if (nbub == 0)
     {
       for (std::size_t e = 0; e < topology[d].size(); ++e)
       {
@@ -401,25 +382,26 @@ bernstein_interpolation_data(cell::type celltype, int degree)
           polynomials::type::bernstein, ct[d], degree, pts);
       impl::mdspan_t<const T, 2> bern(_bern.data(), bshape);
 
-      assert(phi.extent(0) == nb[d]);
+      const std::size_t nb = bern.extent(0);
+      assert(phi.extent(0) == nb);
       const std::size_t npts = pts.extent(0);
 
       // mat = phi * (wts * bern)^T, computed via BLAS (math::dot) rather
       // than a triple loop.
-      impl::mdarray_t<T, 2> mat(nb[d], nb[d]);
+      impl::mdarray_t<T, 2> mat(nb, nb);
       {
-        std::vector<T> Bb(wts.size() * nb[d]);
-        impl::mdspan_t<T, 2> B(Bb.data(), wts.size(), nb[d]);
+        std::vector<T> Bb(wts.size() * nb);
+        impl::mdspan_t<T, 2> B(Bb.data(), wts.size(), nb);
         for (std::size_t k = 0; k < wts.size(); ++k)
-          for (std::size_t j = 0; j < nb[d]; ++j)
+          for (std::size_t j = 0; j < nb; ++j)
             B(k, j) = wts[k] * bern(j, k);
         math::dot(phi, B, impl::mdspan_t<T, 2>(mat.data(), mat.extents()));
       }
 
       impl::mdarray_t<T, 2> minv(mat.extents());
       {
-        std::vector<T> id = math::eye<T>(nb[d]);
-        impl::mdspan_t<T, 2> _id(id.data(), nb[d], nb[d]);
+        std::vector<T> id = math::eye<T>(nb);
+        impl::mdspan_t<T, 2> _id(id.data(), nb, nb);
         impl::mdspan_t<T, 2> _mat(mat.data(), mat.extents());
         std::vector<T> minv_data = math::solve<T>(_mat, _id);
         std::ranges::copy(minv_data, minv.data());
@@ -429,13 +411,12 @@ bernstein_interpolation_data(cell::type celltype, int degree)
       // the same for every entity of that dimension (only the physical
       // point mapping x[d][e] differs), so compute it once here via
       // math::dot rather than once per entity with a per-point loop.
-      const std::size_t nbub = bernstein_bubbles[d].size();
       impl::mdarray_t<T, 2> moment(nbub, npts);
       {
-        impl::mdarray_t<T, 2> minv_bubbles(nbub, nb[d]);
+        impl::mdarray_t<T, 2> minv_bubbles(nbub, nb);
         for (std::size_t i = 0; i < nbub; ++i)
-          for (std::size_t k = 0; k < nb[d]; ++k)
-            minv_bubbles(i, k) = minv(bernstein_bubbles[d][i], k);
+          for (std::size_t k = 0; k < nb; ++k)
+            minv_bubbles(i, k) = minv(indices[i], k);
 
         math::dot(impl::mdspan_t<const T, 2>(minv_bubbles.data(),
                                              minv_bubbles.extents()),
@@ -447,7 +428,7 @@ bernstein_interpolation_data(cell::type celltype, int degree)
 
       M[d] = std::vector<impl::mdarray_t<T, 4>>(
           cell::num_sub_entities(celltype, d),
-          impl::mdarray_t<T, 4>(nb_interior[d], 1, npts, 1));
+          impl::mdarray_t<T, 4>(nbub, 1, npts, 1));
       for (std::size_t e = 0; e < topology[d].size(); ++e)
       {
         auto [_entity_x, shape] = cell::sub_entity_geometry<T>(celltype, d, e);

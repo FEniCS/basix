@@ -1039,8 +1039,7 @@ lattice::interior_permutations(cell::type celltype, int n)
       return {{0}};
     const std::size_t m = n > 1 ? n - 1 : 0;
     std::vector<std::vector<std::size_t>> perms(1, std::vector<std::size_t>(m));
-    for (std::size_t i = 0; i < m; ++i)
-      perms[0][m - 1 - i] = i;
+    std::iota(perms[0].rbegin(), perms[0].rend(), std::size_t{0});
     return perms;
   }
   case cell::type::triangle:

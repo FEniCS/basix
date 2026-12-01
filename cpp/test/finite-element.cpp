@@ -259,7 +259,8 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
   {
     std::array<double, 3> p{pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]};
     std::ranges::sort(p);
-    do
+    bool has_permutation = true;
+    while (has_permutation)
     {
       bool found = false;
       for (std::size_t j = 0; j < shape[0] and !found; ++j)
@@ -269,7 +270,8 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
                 < 1e-12;
       }
       CHECK(found);
-    } while (std::ranges::next_permutation(p).found);
+      has_permutation = std::ranges::next_permutation(p).found;
+    }
   }
 }
 

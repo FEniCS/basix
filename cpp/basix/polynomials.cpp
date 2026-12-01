@@ -12,6 +12,7 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -61,6 +62,24 @@ constexpr std::array<T, 3> jrc(int a, int n)
   return {an, bn, cn};
 }
 //-----------------------------------------------------------------------------
+// Advance to the next exponent tuple in Bernstein tabulation order.
+// Start with (degree, 0, ..., 0).
+void advance_bernstein_powers(std::span<int> powers)
+{
+  int remaining = powers[0];
+  for (std::size_t i = 1; i < powers.size(); ++i)
+  {
+    if (remaining > 0)
+    {
+      powers[0] = remaining - 1;
+      ++powers[i];
+      return;
+    }
+    remaining += powers[i];
+    powers[i] = 0;
+  }
+}
+//-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::pair<std::vector<T>, std::array<std::size_t, 2>>
 tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
@@ -107,14 +126,11 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
   std::vector<int> powers(lambdas.extent(0), 0);
   powers[0] = d;
 
-  int n = 0;
-  while (powers[0] >= 0)
+  for (std::size_t n = 0; n < pdim; ++n)
   {
-    {
-      const int p = choose(d, powers);
-      for (std::size_t j = 0; j < values.extent(1); ++j)
-        values(n, j) = p;
-    }
+    const int p = choose(d, powers);
+    for (std::size_t j = 0; j < values.extent(1); ++j)
+      values(n, j) = p;
 
     for (std::size_t l = 0; l < lambdas.extent(0); ++l)
     {
@@ -124,18 +140,7 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
         values(n, j) *= pl(j);
     }
 
-    powers[0] -= 1;
-    powers[1] += 1;
-    for (std::size_t i = 1; powers[0] < 0 and i + 1 < powers.size(); ++i)
-    {
-      powers[i] = 0;
-      powers[i + 1] += 1;
-      powers[0] = d;
-      for (std::size_t j = 1; j < powers.size(); ++j)
-        powers[0] -= powers[j];
-    }
-
-    ++n;
+    advance_bernstein_powers(powers);
   }
 
   return {std::move(values_b), shape};
@@ -285,6 +290,30 @@ void tabulate_lagrange_pyramid(
 }
 //-----------------------------------------------------------------------------
 } // namespace
+
+//-----------------------------------------------------------------------------
+std::vector<std::size_t>
+polynomials::impl::interior_bernstein_indices(cell::type entity, int degree)
+{
+  if (entity != cell::type::interval and entity != cell::type::triangle
+      and entity != cell::type::tetrahedron)
+  {
+    throw std::runtime_error("Interior Bernstein indices are only defined for "
+                             "intervals, triangles, and tetrahedra.");
+  }
+  std::vector<int> powers(cell::topological_dimension(entity) + 1, 0);
+  powers[0] = degree;
+  std::vector<std::size_t> indices;
+  const std::size_t dim
+      = polynomials::dim(polynomials::type::bernstein, entity, degree);
+  for (std::size_t index = 0; index < dim; ++index)
+  {
+    if (std::ranges::find(powers, 0) == powers.end())
+      indices.push_back(index);
+    advance_bernstein_powers(powers);
+  }
+  return indices;
+}
 
 //-----------------------------------------------------------------------------
 template <std::floating_point T>

@@ -34,6 +34,8 @@ def string_to_type(rule: str) -> QuadratureType:
         return QuadratureType.gauss_jacobi
     elif rule == "Xiao-Gimbutas":
         return QuadratureType.xiao_gimbutas
+    elif rule == "Worku-Hicken-Zingg":
+        return QuadratureType.worku_hicken_zingg
 
     return QuadratureType[rule]
 

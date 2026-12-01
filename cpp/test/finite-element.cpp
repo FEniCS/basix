@@ -3,10 +3,13 @@
 // SPDX-License-Identifier:    MIT
 
 #include <algorithm>
+#include <array>
 #include <basix/cell.h>
+#include <basix/dof-transformations.h>
 #include <basix/element-families.h>
 #include <basix/finite-element.h>
 #include <basix/maps.h>
+#include <basix/moments.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>
 #include <basix/sobolev-spaces.h>
@@ -14,8 +17,15 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <map>
+#include <numeric>
+#include <ranges>
 #include <span>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -31,6 +41,89 @@ FiniteElement<double> lagrange(cell::type celltype, int degree)
 }
 } // namespace
 
+TEST_CASE(
+    "Permutation classification rejects two rows selecting the same column",
+    "[finite-element]")
+{
+  const auto permutations = doftransforms::as_permutations<double>(
+      {{cell::type::interval, {{1, 0, 1, 0}, {1, 2, 2}}}}, 0.0);
+  CHECK_FALSE(permutations.has_value());
+}
+
+TEST_CASE("Equispaced Lagrange permutes face DOFs in lattice order",
+          "[finite-element]")
+{
+  const FiniteElement<double> e = lagrange(cell::type::tetrahedron, 4);
+  std::vector<std::int32_t> labels(e.dim());
+  std::iota(labels.begin(), labels.end(), 0);
+  const std::vector<int>& face = e.entity_dofs()[2][0];
+  REQUIRE(face.size() == 3);
+
+  // One rotation of face 0 sends its three interior nodes 0 -> 1 -> 2 -> 0.
+  constexpr std::uint32_t cell_info = 1u << 1;
+  std::vector<std::int32_t> expected = labels;
+  expected[face[0]] = labels[face[2]];
+  expected[face[1]] = labels[face[0]];
+  expected[face[2]] = labels[face[1]];
+
+  std::vector<std::int32_t> actual = labels;
+  e.permute(actual, cell_info);
+  CHECK(actual == expected);
+  e.permute_inv(actual, cell_info);
+  CHECK(actual == labels);
+}
+
+TEST_CASE("Supplied DOF permutations are checked against the element",
+          "[finite-element]")
+{
+  using mdspan2_t = md::mdspan<const double, md::dextents<std::size_t, 2>>;
+  using mdspan4_t = md::mdspan<const double, md::dextents<std::size_t, 4>>;
+  using perms_t = std::map<cell::type, std::vector<std::vector<std::size_t>>>;
+
+  // Degree 3 Lagrange on a triangle has two DOFs on each edge
+  const FiniteElement<double> e = lagrange(cell::type::triangle, 3);
+  std::array<std::vector<mdspan2_t>, 4> x;
+  std::array<std::vector<mdspan4_t>, 4> M;
+  for (std::size_t d = 0; d < 4; ++d)
+  {
+    for (const auto& [data, shape] : e.x()[d])
+      x[d].emplace_back(data.data(), shape);
+    for (const auto& [data, shape] : e.M()[d])
+      M[d].emplace_back(data.data(), shape);
+  }
+  const std::pair<std::vector<double>, std::array<std::size_t, 2>>& wcoeffs
+      = e.wcoeffs();
+
+  const auto create = [&x, &M, &wcoeffs](perms_t perms)
+  {
+    return FiniteElement<double>(
+        element::family::P, cell::type::triangle, polyset::type::standard, 3,
+        {}, mdspan2_t(wcoeffs.first.data(), wcoeffs.second), x, M, 0,
+        maps::type::identity, sobolev::space::H1, false, 3, 3,
+        element::lagrange_variant::equispaced, element::dpc_variant::unset, {},
+        std::move(perms));
+  };
+
+  const FiniteElement<double> f = create({{cell::type::interval, {{1, 0}}}});
+  CHECK(f.dof_transformations_are_permutations());
+  CHECK(f.entity_transformations() == e.entity_transformations());
+
+  // Too many transformations, wrong size, not a permutation, missing
+  // and extra sub-entity types
+  CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}, {1, 0}}}}),
+                  std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}), std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0, 0}}}}),
+                  std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0, 2}}}}),
+                  std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::triangle, {{}, {}}}}),
+                  std::runtime_error);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}}},
+                          {cell::type::triangle, {{}, {}}}}),
+                  std::runtime_error);
+}
+
 TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")
 {
   auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
@@ -44,8 +137,9 @@ TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")
       quadrature::type::Default, celltype, polyset::type::standard, 3);
   const std::size_t tdim = cell::topological_dimension(celltype);
 
-  auto [_T, shape]
-      = e.tabulate(1, std::span<const double>(pts), {wts.size(), tdim});
+  const auto shape = e.tabulate_shape(1, wts.size());
+  std::vector<double> _T(shape[0] * shape[1] * shape[2] * shape[3]);
+  e.tabulate(1, pts, {wts.size(), tdim}, _T);
   md::mdspan<const double, md::dextents<std::size_t, 4>> T(_T.data(), shape);
   REQUIRE(shape == e.tabulate_shape(1, wts.size()));
   REQUIRE(shape[2] == static_cast<std::size_t>(e.dim()));
@@ -83,7 +177,9 @@ TEST_CASE("The Lagrange basis is a Kronecker delta at the element points",
   const auto& [x, xshape] = e.points();
   REQUIRE(xshape[0] == static_cast<std::size_t>(e.dim()));
 
-  auto [_T, shape] = e.tabulate(0, std::span<const double>(x), xshape);
+  const auto shape = e.tabulate_shape(0, xshape[0]);
+  std::vector<double> _T(shape[0] * shape[1] * shape[2] * shape[3]);
+  e.tabulate(0, x, xshape, _T);
   md::mdspan<const double, md::dextents<std::size_t, 4>> T(_T.data(), shape);
   for (std::size_t p = 0; p < shape[1]; ++p)
     for (std::size_t i = 0; i < shape[2]; ++i)
@@ -225,4 +321,60 @@ TEST_CASE("Lagrange elements are H1 and embed degree-k polynomials",
   CHECK(!e.discontinuous());
   CHECK(e.embedded_subdegree() == degree);
   CHECK(e.embedded_superdegree() >= degree);
+}
+
+TEST_CASE("Face interpolation points are invariant under the face symmetries",
+          "[finite-element]")
+{
+  // Face 0 of the reference tetrahedron lies on x + y + z = 1, with
+  // barycentric coordinates (x, y, z). Its symmetries permute (x, y, z).
+  const element::family family = GENERATE(
+      element::family::RT, element::family::N1E, element::family::N2E,
+      element::family::BDM, element::family::Regge, element::family::HHJ);
+  const int degree = GENERATE(1, 2, 3, 4);
+  const bool tensor
+      = family == element::family::Regge or family == element::family::HHJ;
+  const bool dpc
+      = family == element::family::N2E or family == element::family::BDM;
+  const FiniteElement<double> e = create_element<double>(
+      family, cell::type::tetrahedron, degree,
+      tensor ? element::lagrange_variant::unset
+             : element::lagrange_variant::legendre,
+      dpc ? element::dpc_variant::legendre : element::dpc_variant::unset,
+      false);
+  const auto& [pts, shape] = e.x()[2][0];
+  const auto point_indices = std::views::iota(std::size_t{0}, shape[0]);
+  CAPTURE(static_cast<int>(family), degree);
+  for (std::size_t i : point_indices)
+  {
+    std::array<double, 3> p{pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]};
+    std::ranges::sort(p);
+    bool has_permutation = true;
+    while (has_permutation)
+    {
+      const auto matches_point = [&pts, &p](std::size_t j)
+      {
+        return std::abs(pts[j * 3] - p[0]) + std::abs(pts[j * 3 + 1] - p[1])
+                   + std::abs(pts[j * 3 + 2] - p[2])
+               < 1e-12;
+      };
+      CHECK(std::ranges::any_of(point_indices, matches_point));
+      has_permutation = std::ranges::next_permutation(p).found;
+    }
+  }
+}
+
+TEST_CASE("Triangle cell moments accept quadrature degrees above the symmetric "
+          "face limit",
+          "[finite-element]")
+{
+  const FiniteElement<double> V = lagrange(cell::type::triangle, 1);
+  CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::tetrahedron,
+                                               polyset::type::standard, 1, 84));
+  CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::triangle,
+                                               polyset::type::standard, 1, 85));
+  CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
+                                                 polyset::type::standard, 1,
+                                                 85),
+                  std::runtime_error);
 }

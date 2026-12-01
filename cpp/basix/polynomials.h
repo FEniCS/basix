@@ -50,4 +50,11 @@ tabulate(polynomials::type polytype, cell::type celltype, int d,
 /// polynomial degree `d`.
 int dim(polynomials::type polytype, cell::type cell, int d);
 
+namespace impl
+{
+/// Return Bernstein basis row indices with all barycentric exponents positive,
+/// in tabulation order.
+std::vector<std::size_t> interior_bernstein_indices(cell::type entity,
+                                                    int degree);
+} // namespace impl
 } // namespace basix::polynomials

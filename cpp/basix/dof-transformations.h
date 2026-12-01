@@ -74,10 +74,12 @@ as_permutations(
     T tol);
 
 /// @brief Entity DOF transformations of permutations.
-/// @param[in] perms For each cell type, one permutation per
-/// transformation, with `perm[row]` the column of the one in `row`.
-/// @return Entity transformations. For each cell type, the shape is
-/// (ntransformation, ndofs, ndofs).
+/// @param[in] perms Permutations for each sub-entity type. Transformation
+/// `i` of `type` is the matrix `P` with `P(row, perms[type][i][row]) = 1`
+/// and zeros elsewhere.
+/// @return Permutations for each sub-entity type, or `std::nullopt` if
+/// any matrix is not accepted. `(*result)[type][i][row]` is the column
+/// index of the largest entry in row `row` of transformation `i` of `type`.
 template <std::floating_point T>
 std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
 permutation_matrices(

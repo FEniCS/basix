@@ -1067,10 +1067,13 @@ def test_lattice_permutations_match_numerical(variant, family, celltype, degree)
     A custom element with the same data takes the numerical path, which
     is accurate at these degrees.
     """
-    try:
-        e = basix.create_element(family, celltype, degree, variant)
-    except RuntimeError as err:
-        pytest.skip(f"Not implemented: {err}")
+    if celltype == basix.CellType.pyramid and variant in (
+        basix.LagrangeVariant.gll_isaac,
+        basix.LagrangeVariant.gll_centroid,
+    ):
+        pytest.skip(f"{variant.name} is not implemented on pyramids")
+
+    e = basix.create_element(family, celltype, degree, variant)
     _assert_exact_permutations(e)
     poly_type = (
         basix.PolysetType.macroedge

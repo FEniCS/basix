@@ -9,6 +9,7 @@
 #include <basix/element-families.h>
 #include <basix/finite-element.h>
 #include <basix/maps.h>
+#include <basix/moments.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>
 #include <basix/sobolev-spaces.h>
@@ -16,10 +17,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <numeric>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -318,4 +321,60 @@ TEST_CASE("Lagrange elements are H1 and embed degree-k polynomials",
   CHECK(!e.discontinuous());
   CHECK(e.embedded_subdegree() == degree);
   CHECK(e.embedded_superdegree() >= degree);
+}
+
+TEST_CASE("Face interpolation points are invariant under the face symmetries",
+          "[finite-element]")
+{
+  // Face 0 of the reference tetrahedron lies on x + y + z = 1, with
+  // barycentric coordinates (x, y, z). Its symmetries permute (x, y, z).
+  const element::family family = GENERATE(
+      element::family::RT, element::family::N1E, element::family::N2E,
+      element::family::BDM, element::family::Regge, element::family::HHJ);
+  const int degree = GENERATE(1, 2, 3, 4);
+  const bool tensor
+      = family == element::family::Regge or family == element::family::HHJ;
+  const bool dpc
+      = family == element::family::N2E or family == element::family::BDM;
+  const FiniteElement<double> e = create_element<double>(
+      family, cell::type::tetrahedron, degree,
+      tensor ? element::lagrange_variant::unset
+             : element::lagrange_variant::legendre,
+      dpc ? element::dpc_variant::legendre : element::dpc_variant::unset,
+      false);
+  const auto& [pts, shape] = e.x()[2][0];
+  const auto point_indices = std::views::iota(std::size_t{0}, shape[0]);
+  CAPTURE(static_cast<int>(family), degree);
+  for (std::size_t i : point_indices)
+  {
+    std::array<double, 3> p{pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]};
+    std::ranges::sort(p);
+    bool has_permutation = true;
+    while (has_permutation)
+    {
+      const auto matches_point = [&pts, &p](std::size_t j)
+      {
+        return std::abs(pts[j * 3] - p[0]) + std::abs(pts[j * 3 + 1] - p[1])
+                   + std::abs(pts[j * 3 + 2] - p[2])
+               < 1e-12;
+      };
+      CHECK(std::ranges::any_of(point_indices, matches_point));
+      has_permutation = std::ranges::next_permutation(p).found;
+    }
+  }
+}
+
+TEST_CASE("Triangle cell moments accept quadrature degrees above the symmetric "
+          "face limit",
+          "[finite-element]")
+{
+  const FiniteElement<double> V = lagrange(cell::type::triangle, 1);
+  CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::tetrahedron,
+                                               polyset::type::standard, 1, 84));
+  CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::triangle,
+                                               polyset::type::standard, 1, 85));
+  CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
+                                                 polyset::type::standard, 1,
+                                                 85),
+                  std::runtime_error);
 }

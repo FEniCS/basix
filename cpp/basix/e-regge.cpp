@@ -87,9 +87,12 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
 
       const std::size_t entity_ndofs
           = polyset::dim(ct, polyset::type::standard, degree + 1 - d);
+      const int q_deg = degree + (degree + 1 - d);
+      const quadrature::type rule
+          = d == tdim ? quadrature::type::Default
+                      : quadrature::get_symmetric_rule(ct, q_deg);
       const auto [_pts, wts] = quadrature::make_quadrature<T>(
-          quadrature::type::Default, ct, polyset::type::standard,
-          degree + (degree + 1 - d));
+          rule, ct, polyset::type::standard, q_deg);
       impl::mdspan_t<const T, 2> pts(_pts.data(), wts.size(),
                                      _pts.size() / wts.size());
 

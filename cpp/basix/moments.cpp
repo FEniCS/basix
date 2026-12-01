@@ -120,8 +120,12 @@ moments::make_integral_moments(const FiniteElement<T>& V, cell::type celltype,
   const std::size_t num_entities = cell::num_sub_entities(celltype, entity_dim);
 
   // Get the quadrature points and weights
+  const quadrature::type rule
+      = sub_celltype == celltype
+            ? quadrature::type::Default
+            : quadrature::get_symmetric_rule(sub_celltype, q_deg);
   const auto [_pts, wts] = quadrature::make_quadrature<T>(
-      quadrature::type::Default, sub_celltype,
+      rule, sub_celltype,
       polyset::superset(sub_celltype, V.polyset_type(),
                         polyset::restriction(ptype, celltype, sub_celltype)),
       q_deg);
@@ -211,8 +215,12 @@ moments::make_dot_integral_moments(const FiniteElement<T>& V,
   const std::size_t entity_dim = cell::topological_dimension(sub_celltype);
   const std::size_t num_entities = cell::num_sub_entities(celltype, entity_dim);
 
+  const quadrature::type rule
+      = sub_celltype == celltype
+            ? quadrature::type::Default
+            : quadrature::get_symmetric_rule(sub_celltype, q_deg);
   const auto [_pts, wts] = quadrature::make_quadrature<T>(
-      quadrature::type::Default, sub_celltype,
+      rule, sub_celltype,
       polyset::superset(sub_celltype, V.polyset_type(),
                         polyset::restriction(ptype, celltype, sub_celltype)),
       q_deg);
@@ -297,8 +305,12 @@ moments::make_tangent_integral_moments(const FiniteElement<T>& V,
   if (entity_dim != 1)
     throw std::runtime_error("Tangent is only well-defined on an edge.");
 
+  const quadrature::type rule
+      = sub_celltype == celltype
+            ? quadrature::type::Default
+            : quadrature::get_symmetric_rule(sub_celltype, q_deg);
   const auto [_pts, wts] = quadrature::make_quadrature<T>(
-      quadrature::type::Default, cell::type::interval,
+      rule, sub_celltype,
       polyset::superset(sub_celltype, V.polyset_type(),
                         polyset::restriction(ptype, celltype, sub_celltype)),
       q_deg);
@@ -374,7 +386,7 @@ moments::make_normal_integral_moments(const FiniteElement<T>& V,
 
   // Compute quadrature points for evaluating integral
   const auto [_pts, wts] = quadrature::make_quadrature<T>(
-      quadrature::type::Default, sub_celltype,
+      quadrature::get_symmetric_rule(sub_celltype, q_deg), sub_celltype,
       polyset::superset(sub_celltype, V.polyset_type(),
                         polyset::restriction(ptype, celltype, sub_celltype)),
       q_deg);

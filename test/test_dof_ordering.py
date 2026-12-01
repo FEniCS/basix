@@ -124,7 +124,8 @@ def test_legendre_interpolation(cell_type, degree, dof_ordering, dtype):
 )
 def test_reordered_base_transformations(celltype, degree, variant):
     args = (basix.ElementFamily.P, celltype, degree, variant)
-    dim = basix.create_element(*args).dim
+    reference = basix.create_element(*args)
+    dim = reference.dim
     order = np.random.default_rng(42).permutation(dim).tolist()
     element = basix.create_element(*args, dof_ordering=order)
     topology = basix.topology(celltype)
@@ -133,7 +134,12 @@ def test_reordered_base_transformations(celltype, degree, variant):
     for face in range(nfaces):
         generators.extend((2 << (3 * face), 1 << (3 * face)))
 
-    for matrix, cell_info in zip(element.base_transformations(), generators, strict=True):
+    matrices = element.base_transformations()
+    # order[i] is the new index of reference DOF i, on both matrix axes.
+    np.testing.assert_allclose(
+        matrices[:, order, :][:, :, order], reference.base_transformations(), rtol=0, atol=1e-12
+    )
+    for matrix, cell_info in zip(matrices, generators, strict=True):
         expected = np.eye(dim)
         element.T_apply(expected.reshape(-1), dim, cell_info)
         np.testing.assert_allclose(matrix, expected, rtol=0, atol=1e-12)

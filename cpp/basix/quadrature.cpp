@@ -10451,7 +10451,10 @@ std::array<std::vector<T>, 2> make_xiao_gimbutas_quadrature(cell::type celltype,
       return {std::move(x), std::move(w)};
     }
     else
-      throw std::runtime_error("Xiao-Gimbutas not implemented for this order.");
+    {
+      throw std::invalid_argument(
+          "Xiao-Gimbutas not implemented for this order.");
+    }
   }
   else if (celltype == cell::type::tetrahedron)
   {
@@ -12053,11 +12056,14 @@ std::array<std::vector<T>, 2> make_xiao_gimbutas_quadrature(cell::type celltype,
       return {std::move(x), std::move(w)};
     }
     else
-      throw std::runtime_error("Xiao-Gimbutas not implemented for this order.");
+    {
+      throw std::invalid_argument(
+          "Xiao-Gimbutas not implemented for this order.");
+    }
   }
   else
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Xiao-Gimbutas is only implemented for triangles.");
   }
 }

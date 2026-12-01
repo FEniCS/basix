@@ -135,7 +135,7 @@ TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
                  std::vector<map_t>{[](double x, double)
                                     { return std::array{1 - x, 0.0}; }}},
       std::tuple{
-          cell::type::triangle, 30,
+          cell::type::triangle, 50,
           std::vector<map_t>{
               [](double x, double y) { return std::array{y, x}; },
               [](double x, double y) { return std::array{1 - x - y, y}; },

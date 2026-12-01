@@ -270,14 +270,16 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
   }
 }
 
-TEST_CASE("Degree-31 triangular moments require symmetry on shared faces",
+TEST_CASE("Degree-51 triangular moments require symmetry on shared faces",
           "[finite-element]")
 {
   const auto V = lagrange(cell::type::triangle, 1);
+  CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::tetrahedron,
+                                               polyset::type::standard, 1, 50));
   CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::triangle,
-                                               polyset::type::standard, 1, 31));
+                                               polyset::type::standard, 1, 51));
   CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
                                                  polyset::type::standard, 1,
-                                                 31),
+                                                 51),
                   std::runtime_error);
 }

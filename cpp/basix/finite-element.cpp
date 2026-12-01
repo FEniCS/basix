@@ -1992,57 +1992,25 @@ FiniteElement<F>::base_transformations() const
     for (std::size_t j = 0; j < ndofs; ++j)
       bt(i, j, j) = 1.0;
 
-  std::size_t dofstart = 0;
-  if (_cell_tdim > 0)
+  std::size_t transform_n = 0;
+  for (std::size_t d = 1; d < _cell_tdim; ++d)
   {
-    for (auto& edofs0 : _edofs[0])
-      dofstart += edofs0.size();
-  }
-
-  int transform_n = 0;
-  if (_cell_tdim > 1)
-  {
-    // Base transformations for edges
+    for (std::size_t e = 0; e < _edofs[d].size(); ++e)
     {
-      auto& tmp_data = _entity_transformations.at(cell::type::interval);
-      mdspan_t<const F, 3> tmp(tmp_data.first.data(), tmp_data.second);
-      for (auto& e : _edofs[1])
+      const std::vector<int>& dofs = _edofs[d][e];
+      const auto& [data, extents]
+          = _entity_transformations.at(_cell_subentity_types[d][e]);
+      mdspan_t<const F, 3> transforms(data.data(), extents);
+      for (std::size_t t = 0; t < transforms.extent(0); ++t)
       {
-        std::size_t entity_ndofs = e.size();
-        for (std::size_t i = 0; i < entity_ndofs; ++i)
-          for (std::size_t j = 0; j < entity_ndofs; ++j)
-            bt(transform_n, i + dofstart, j + dofstart) = tmp(0, i, j);
-
+        for (std::size_t i = 0; i < dofs.size(); ++i)
+          for (std::size_t j = 0; j < dofs.size(); ++j)
+            bt(transform_n, dofs[i], dofs[j]) = transforms(t, i, j);
         ++transform_n;
-        dofstart += entity_ndofs;
-      }
-    }
-
-    if (_cell_tdim > 2)
-    {
-      for (std::size_t f = 0; f < _edofs[2].size(); ++f)
-      {
-        if (std::size_t entity_ndofs = _edofs[2][f].size(); entity_ndofs > 0)
-        {
-          auto& tmp_data
-              = _entity_transformations.at(_cell_subentity_types[2][f]);
-          mdspan_t<const F, 3> tmp(tmp_data.first.data(), tmp_data.second);
-
-          for (std::size_t i = 0; i < entity_ndofs; ++i)
-            for (std::size_t j = 0; j < entity_ndofs; ++j)
-              bt(transform_n, i + dofstart, j + dofstart) = tmp(0, i, j);
-          ++transform_n;
-
-          for (std::size_t i = 0; i < entity_ndofs; ++i)
-            for (std::size_t j = 0; j < entity_ndofs; ++j)
-              bt(transform_n, i + dofstart, j + dofstart) = tmp(1, i, j);
-          ++transform_n;
-
-          dofstart += entity_ndofs;
-        }
       }
     }
   }
+  assert(transform_n == nt);
 
   return {std::move(bt_b), shape};
 }

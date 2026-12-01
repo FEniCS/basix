@@ -1743,16 +1743,10 @@ def enriched_element(
         )
         row += e.dim
 
-    # The summands share a polynomial coordinate system. Their combined
-    # rows must be independent for the enrichment to be a direct sum.
-    _, singular_values, basis = np.linalg.svd(wcoeffs, full_matrices=False)
-    tol = max(wcoeffs.shape) * np.finfo(dtype).eps * singular_values[0]
-    if len(singular_values) < dim or singular_values[-1] <= tol:
-        raise ValueError("Enrichment requires linearly independent polynomial spaces")
     return custom_element(
         ct,
         list(vshape),
-        basis,
+        wcoeffs,
         x,
         M,
         nderivs,

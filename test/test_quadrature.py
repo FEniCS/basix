@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import functools
+import math
 
 import numpy as np
 import pytest
@@ -84,6 +85,21 @@ def test_xiao_gimbutas_tri(m, scheme):
     for pt, wt in zip(Qpts, Qwts):
         s += wt * f.subs([(x, pt[0]), (y, pt[1])])
     assert np.isclose(float(q), float(s))
+
+
+@pytest.mark.parametrize("m", range(31, 51))
+def test_xiao_gimbutas_tri_high_degree(m):
+    """High-degree rules are exact on all monomials, with positive weights and interior points."""
+    pts, wts = basix.make_quadrature(
+        basix.CellType.triangle, m, rule=basix.QuadratureType.xiao_gimbutas
+    )
+    assert np.all(wts > 0)
+    assert np.all(pts > 0) and np.all(pts.sum(axis=1) < 1)
+    for a in range(m + 1):
+        for b in range(m + 1 - a):
+            exact = math.factorial(a) * math.factorial(b) / math.factorial(a + b + 2)
+            approx = np.sum(wts * pts[:, 0] ** a * pts[:, 1] ** b)
+            assert np.isclose(approx, exact, rtol=1e-12, atol=0)
 
 
 @pytest.mark.parametrize("m", range(1, 16))

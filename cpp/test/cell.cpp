@@ -141,10 +141,10 @@ TEST_CASE("Cell topology is consistent with the sub-entity counts", "[cell]")
 
 TEST_CASE("Cell geometry has one point per vertex", "[cell]")
 {
-  auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
-                           cell::type::tetrahedron, cell::type::quadrilateral,
-                           cell::type::hexahedron, cell::type::prism,
-                           cell::type::pyramid);
+  auto celltype = GENERATE(cell::type::point, cell::type::interval,
+                           cell::type::triangle, cell::type::tetrahedron,
+                           cell::type::quadrilateral, cell::type::hexahedron,
+                           cell::type::prism, cell::type::pyramid);
   const std::size_t tdim = cell::topological_dimension(celltype);
   auto [x, shape] = cell::geometry<double>(celltype);
   CHECK(shape[0]
@@ -181,6 +181,7 @@ TEST_CASE("Cell geometry has one point per vertex", "[cell]")
 
 TEST_CASE("Reference cell volumes", "[cell]")
 {
+  CHECK(cell::volume<double>(cell::type::point) == 1.0);
   CHECK(cell::volume<double>(cell::type::interval) == Catch::Approx(1.0));
   CHECK(cell::volume<double>(cell::type::triangle) == Catch::Approx(0.5));
   CHECK(cell::volume<double>(cell::type::tetrahedron)

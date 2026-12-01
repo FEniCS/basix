@@ -45,7 +45,8 @@ std::array<std::vector<T>, 2> gauss_jacobi_rule(T a, int m);
 /// will integrate exactly.
 /// @return Points and weights. The points are flattened row-major with
 /// shape `(num_points, gdim)`; the weights array has length
-/// `num_points`.
+/// `num_points`. On the point cell, the unique point has no coordinates
+/// and has weight one under zero-dimensional Lebesgue measure.
 template <std::floating_point T>
 std::array<std::vector<T>, 2> make_quadrature(const quadrature::type rule,
                                               cell::type celltype,

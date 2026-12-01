@@ -1248,13 +1248,8 @@ FiniteElement<F>::FiniteElement(
   _dof_transformations_are_permutations = perms.has_value();
   _dof_transformations_are_identity
       = perms
-        and std::ranges::all_of(
-            *perms | std::views::values | std::views::join,
-            [](const std::vector<std::size_t>& p)
-            {
-              return std::ranges::equal(
-                  p, std::views::iota(std::size_t(0), p.size()));
-            });
+        and std::ranges::all_of(*perms | std::views::values | std::views::join,
+                                std::ranges::is_sorted);
 
   const std::size_t nderivs
       = polyset::nderivs(cell_type, interpolation_nderivs);

@@ -18,6 +18,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <cstddef>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -254,22 +255,22 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
       dpc ? element::dpc_variant::legendre : element::dpc_variant::unset,
       false);
   const auto& [pts, shape] = e.x()[2][0];
+  const auto point_indices = std::views::iota(std::size_t{0}, shape[0]);
   CAPTURE(static_cast<int>(family), degree);
-  for (std::size_t i = 0; i < shape[0]; ++i)
+  for (std::size_t i : point_indices)
   {
     std::array<double, 3> p{pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]};
     std::ranges::sort(p);
     bool has_permutation = true;
     while (has_permutation)
     {
-      bool found = false;
-      for (std::size_t j = 0; j < shape[0] and !found; ++j)
+      const auto matches_point = [&pts, &p](std::size_t j)
       {
-        found = std::abs(pts[j * 3] - p[0]) + std::abs(pts[j * 3 + 1] - p[1])
-                    + std::abs(pts[j * 3 + 2] - p[2])
-                < 1e-12;
-      }
-      CHECK(found);
+        return std::abs(pts[j * 3] - p[0]) + std::abs(pts[j * 3 + 1] - p[1])
+                   + std::abs(pts[j * 3 + 2] - p[2])
+               < 1e-12;
+      };
+      CHECK(std::ranges::any_of(point_indices, matches_point));
       has_permutation = std::ranges::next_permutation(p).found;
     }
   }

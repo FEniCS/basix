@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <functional>
 #include <numeric>
+#include <ranges>
 #include <tuple>
 #include <vector>
 
@@ -155,22 +156,23 @@ TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
         polyset::type::standard, m);
     REQUIRE(!wts.empty());
     REQUIRE(pts.size() == wts.size() * tdim);
+    const auto point_indices = std::views::iota(std::size_t{0}, wts.size());
     for (const map_t& f : maps)
     {
-      for (std::size_t i = 0; i < wts.size(); ++i)
+      for (std::size_t i : point_indices)
       {
         const std::array<double, 2> q
             = f(pts[i * tdim], tdim == 2 ? pts[i * tdim + 1] : 0.0);
-        bool found = false;
-        for (std::size_t j = 0; j < wts.size() and !found; ++j)
+        const auto matches_point_and_weight
+            = [&pts, &wts, &q, tdim, i](std::size_t j)
         {
           double d = 0.0;
           for (std::size_t k = 0; k < tdim; ++k)
             d += std::abs(pts[j * tdim + k] - q[k]);
-          found = d < 1e-12 and std::abs(wts[i] - wts[j]) < 1e-12;
-        }
+          return d < 1e-12 and std::abs(wts[i] - wts[j]) < 1e-12;
+        };
         CAPTURE(i, q[0], q[1]);
-        CHECK(found);
+        CHECK(std::ranges::any_of(point_indices, matches_point_and_weight));
       }
     }
   }

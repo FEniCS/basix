@@ -1388,3 +1388,32 @@ def test_legendre_dpc_variant(celltype, degree):
                     computed_values = [np.dot(v, coeffs) for v in values]
                     actual_values = pts[:, 0] ** px * pts[:, 1] ** py * pts[:, 2] ** pz
                     assert np.allclose(computed_values, actual_values)
+
+
+@pytest.mark.parametrize(
+    "celltype,variant,degree",
+    [
+        (basix.CellType.pyramid, basix.LagrangeVariant.gll_warped, 6),
+        (basix.CellType.tetrahedron, basix.LagrangeVariant.bernstein, 6),
+    ],
+)
+def test_face_permutations_preserve_basis_traces(celltype, variant, degree):
+    element = basix.create_element(basix.ElementFamily.P, celltype, degree, variant)
+    geometry = basix.geometry(celltype)
+    face_types = basix.cell.subentity_types(celltype)[2]
+    transformations = element.entity_transformations()
+    points = np.array([[0.17, 0.26], [0.35, 0.42], [0.73, 0.08]])
+    u, v = points.T
+
+    for face, vertices in enumerate(basix.topology(celltype)[2]):
+        face_type = face_types[face]
+        origin, p1, p2 = geometry[vertices[:3]]
+        axes = np.stack((p1 - origin, p2 - origin))
+        dofs = element.entity_dofs[2][face]
+        trace = element.tabulate(0, origin + points @ axes)[0, :, :, 0][:, dofs]
+
+        rotated_u = 1 - u - v if face_type == basix.CellType.triangle else 1 - v
+        images = (np.column_stack((rotated_u, u)), points[:, ::-1])
+        for matrix, image in zip(transformations[face_type.name], images, strict=True):
+            mapped_trace = element.tabulate(0, origin + image @ axes)[0, :, :, 0][:, dofs]
+            np.testing.assert_allclose(mapped_trace @ matrix, trace, rtol=0, atol=1e-12)

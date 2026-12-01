@@ -224,6 +224,42 @@ prepare_entity_permutations(std::span<std::vector<std::size_t>> permutations)
   return inverses;
 }
 //-----------------------------------------------------------------------------
+// Check that `permutations` has, for each sub-entity type in
+// `entity_ndofs` and no other, one permutation for an interval and two
+// otherwise, each a permutation of the DOFs on that sub-entity.
+void check_permutations(
+    const std::map<cell::type, std::size_t>& entity_ndofs,
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>&
+        permutations)
+{
+  if (permutations.size() != entity_ndofs.size())
+  {
+    throw std::runtime_error(
+        "Permutations must be given for each sub-entity type of the cell.");
+  }
+  for (const auto& [type, ndofs] : entity_ndofs)
+  {
+    auto it = permutations.find(type);
+    const std::size_t ntransformations = type == cell::type::interval ? 1 : 2;
+    if (it == permutations.end() or it->second.size() != ntransformations)
+    {
+      throw std::runtime_error(
+          "Expected " + std::to_string(ntransformations)
+          + " permutations for each sub-entity type of dimension "
+          + std::to_string(cell::topological_dimension(type)) + ".");
+    }
+    for (std::vector<std::size_t> perm : it->second)
+    {
+      std::ranges::sort(perm);
+      if (!std::ranges::equal(perm, std::views::iota(std::size_t{0}, ndofs)))
+      {
+        throw std::runtime_error("Each permutation must permute the DOFs "
+                                 "of its sub-entity.");
+      }
+    }
+  }
+}
+//-----------------------------------------------------------------------------
 } // namespace
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -1257,6 +1293,17 @@ FiniteElement<F>::FiniteElement(
   }
   else
   {
+    std::map<cell::type, std::size_t> entity_ndofs;
+    for (std::size_t d = 1; d < _cell_tdim; ++d)
+    {
+      for (std::size_t e = 0; e < M[d].size(); ++e)
+      {
+        entity_ndofs.try_emplace(_cell_subentity_types[d][e],
+                                 M[d][e].extent(0));
+      }
+    }
+    check_permutations(entity_ndofs, permutations);
+
     _entity_transformations
         = doftransforms::permutation_matrices<F>(permutations);
     perms = std::move(permutations);

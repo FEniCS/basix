@@ -77,15 +77,16 @@ create(cell::type celltype, int n, lattice::type type, bool exterior,
 /// @brief Permutations of the interior points of a lattice under the
 /// base transformations of the cell.
 ///
-/// Holds for every lattice::type and lattice::simplex_method, as all
-/// order the points in the same way.
+/// Holds for every lattice that create() accepts, as all order the
+/// points in the same way.
 ///
-/// @param celltype The cell type: interval, triangle or quadrilateral.
-/// @param n Size in each direction, as for create().
-/// @return One permutation of the points of `create(celltype, n, type,
-/// false)` per base transformation: reflection for an interval;
-/// rotation, then reflection, for a triangle or quadrilateral.
-/// `perm[row]` is the point that `row` is taken from.
+/// @param[in] celltype The cell type: interval, triangle or
+/// quadrilateral.
+/// @param[in] n Size in each direction, as for create().
+/// @return Permutations `p` of the points of `create(celltype, n, type,
+/// false)`, one per base transformation: reflection for an interval;
+/// rotation, then reflection, for a triangle or quadrilateral. Point
+/// `r` is the image of point `p[i][r]` under transformation `i`.
 std::vector<std::vector<std::size_t>> interior_permutations(cell::type celltype,
                                                             int n);
 

@@ -1032,6 +1032,7 @@ def test_equispaced_transform_is_permutation(family, celltype, degree, dtype):
         basix.LagrangeVariant.gll_warped,
         basix.LagrangeVariant.gll_isaac,
         basix.LagrangeVariant.gll_centroid,
+        basix.LagrangeVariant.bernstein,
     ],
 )
 @pytest.mark.parametrize(
@@ -1058,6 +1059,11 @@ def test_lattice_permutations_match_numerical(variant, family, celltype, degree)
         basix.LagrangeVariant.gll_centroid,
     ):
         pytest.skip(f"{variant.name} is not implemented on pyramids")
+    if variant == basix.LagrangeVariant.bernstein and (
+        family != basix.ElementFamily.P
+        or celltype not in (basix.CellType.triangle, basix.CellType.tetrahedron)
+    ):
+        pytest.skip("bernstein is only implemented for P on simplices")
 
     e = basix.create_element(family, celltype, degree, variant)
     c = basix.create_custom_element(

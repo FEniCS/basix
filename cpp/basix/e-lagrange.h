@@ -21,12 +21,10 @@ namespace basix::element
 /// @param[in] dof_ordering A mapping from the reference DOF order to a
 /// new permuted order (empty for the default ordering)
 /// @return A finite element
-/// @note `dof_ordering` defaults to empty. The default is given at the
-/// first declaration, in finite-element.h.
 template <std::floating_point T>
 FiniteElement<T> create_lagrange(cell::type celltype, int degree,
                                  lagrange_variant variant, bool discontinuous,
-                                 const std::vector<int>& dof_ordering);
+                                 const std::vector<int>& dof_ordering = {});
 
 /// @brief Create an iso macro element on cell with given degree
 /// @param[in] celltype The element cell type

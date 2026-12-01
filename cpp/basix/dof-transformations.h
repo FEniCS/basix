@@ -62,9 +62,10 @@ compute_entity_transformations(
 /// @param[in] transformations Entity transformations, as returned by
 /// compute_entity_transformations().
 /// @param[in] tol Tolerance.
-/// @return For each cell type, one permutation per transformation, with
-/// `perm[row]` the column of the maximum of `row`. `std::nullopt` if
-/// any matrix is not accepted.
+/// @return Permutations for each sub-entity type, or `std::nullopt` if
+/// any matrix is not accepted. `(*result)[t][i][r]` is the column index
+/// of the largest entry in row `r` of transformation `i` of sub-entity
+/// type `t`.
 template <std::floating_point T>
 std::optional<std::map<cell::type, std::vector<std::vector<std::size_t>>>>
 as_permutations(
@@ -75,11 +76,10 @@ as_permutations(
 
 /// @brief Entity DOF transformations of permutations.
 /// @param[in] perms Permutations for each sub-entity type. Transformation
-/// `i` of `type` is the matrix `P` with `P(row, perms[type][i][row]) = 1`
-/// and zeros elsewhere.
-/// @return Permutations for each sub-entity type, or `std::nullopt` if
-/// any matrix is not accepted. `(*result)[type][i][row]` is the column
-/// index of the largest entry in row `row` of transformation `i` of `type`.
+/// `i` of sub-entity type `t` is the matrix `P` with
+/// `P(r, perms[t][i][r]) = 1` for each row `r` and zeros elsewhere.
+/// @return Entity transformations. For each sub-entity type, the shape
+/// is (ntransformations, ndofs, ndofs).
 template <std::floating_point T>
 std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
 permutation_matrices(

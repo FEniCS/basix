@@ -30,60 +30,6 @@ namespace md = md::MDSPAN_IMPL_PROPOSED_NAMESPACE;
 namespace
 {
 //----------------------------------------------------------------------------
-// Entity-interior nodes follow lattice::create order (first coordinate
-// fastest). perm[row] is the source node for that row.
-std::vector<std::vector<std::size_t>>
-equispaced_permutations(cell::type entity, int degree, std::size_t ndofs)
-{
-  switch (entity)
-  {
-  case cell::type::interval:
-  {
-    std::vector<std::vector<std::size_t>> perms(
-        1, std::vector<std::size_t>(ndofs));
-    for (std::size_t i = 0; i < ndofs; ++i)
-      perms[0][ndofs - 1 - i] = i;
-    return perms;
-  }
-  case cell::type::triangle:
-  {
-    std::vector<std::vector<std::size_t>> perms(
-        2, std::vector<std::size_t>(ndofs));
-    // Row j of the triangular lattice has degree - 1 - j points.
-    const auto index = [degree](int i, int j)
-    { return (j - 1) * (2 * degree - 2 - j) / 2 + i - 1; };
-    for (int j = 1; j < degree - 1; ++j)
-    {
-      for (int i = 1; i < degree - j; ++i)
-      {
-        const int col = index(i, j);
-        perms[0][index(degree - i - j, i)] = col;
-        perms[1][index(j, i)] = col;
-      }
-    }
-    return perms;
-  }
-  case cell::type::quadrilateral:
-  {
-    std::vector<std::vector<std::size_t>> perms(
-        2, std::vector<std::size_t>(ndofs));
-    const std::size_t n = degree - 1;
-    for (std::size_t j = 0; j < n; ++j)
-    {
-      for (std::size_t i = 0; i < n; ++i)
-      {
-        perms[0][i * n + n - 1 - j] = j * n + i;
-        perms[1][i * n + j] = j * n + i;
-      }
-    }
-    return perms;
-  }
-  default:
-    throw std::invalid_argument("Equispaced entity permutations require an "
-                                "interval, triangle or quadrilateral");
-  }
-}
-//-----------------------------------------------------------------------------
 std::tuple<lattice::type, lattice::simplex_method, bool>
 variant_to_lattice(cell::type celltype, element::lagrange_variant variant)
 {
@@ -685,11 +631,10 @@ basix::element::create_lagrange(cell::type celltype, int degree,
           cell::type ct = cell::sub_entity_type(celltype, dim, e);
           const auto [pt, shape] = lattice::create<T>(ct, degree, lattice_type,
                                                       false, simplex_method);
-          if (variant == lagrange_variant::equispaced and !discontinuous
-              and !permutations.contains(ct))
+          if (!discontinuous and !permutations.contains(ct))
           {
             permutations.emplace(ct,
-                                 equispaced_permutations(ct, degree, shape[0]));
+                                 lattice::interior_permutations(ct, degree));
           }
           impl::mdspan_t<const T, 2> lattice(pt.data(), shape);
           std::span<const T> x0(entity_x.data(), entity_x_shape[1]);
@@ -787,6 +732,7 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
 
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
   std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::map<cell::type, std::vector<std::vector<std::size_t>>> permutations;
   if (degree == 0)
   {
     if (!discontinuous)
@@ -845,6 +791,11 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
           cell::type ct = cell::sub_entity_type(celltype, dim, e);
           const auto [pt, shape] = lattice::create<T>(
               ct, 2 * degree, lattice_type, false, simplex_method);
+          if (!discontinuous and !permutations.contains(ct))
+          {
+            permutations.emplace(
+                ct, lattice::interior_permutations(ct, 2 * degree));
+          }
           impl::mdspan_t<const T, 2> lattice(pt.data(), shape);
           std::span<const T> x0(entity_x.data(), entity_x_shape[1]);
           impl::mdspan_t<const T, 2> entity_x_view(entity_x.data(),
@@ -889,7 +840,7 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
       family::iso, celltype, polyset::type::macroedge, degree, {},
       impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs), xview,
       Mview, 0, maps::type::identity, space, discontinuous, degree, degree,
-      variant, dpc_variant::unset);
+      variant, dpc_variant::unset, {}, std::move(permutations));
 }
 //-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS

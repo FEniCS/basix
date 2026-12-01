@@ -12,6 +12,7 @@
 #include <concepts>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -51,5 +52,35 @@ compute_entity_transformations(
         M,
     md::mdspan<const T, md::dextents<std::size_t, 2>> coeffs, int degree,
     std::size_t vs, maps::type map_type, polyset::type ptype);
+
+/// @brief Permutations represented by entity DOF transformations.
+///
+/// A matrix is accepted if each row's minimum, maximum and sum are
+/// within `tol` of 0, 1 and 1, and no two rows have their maximum in
+/// the same column.
+///
+/// @param[in] transformations Entity transformations, as returned by
+/// compute_entity_transformations().
+/// @param[in] tol Tolerance.
+/// @return For each cell type, one permutation per transformation, with
+/// `perm[row]` the column of the maximum of `row`. `std::nullopt` if
+/// any matrix is not accepted.
+template <std::floating_point T>
+std::optional<std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+as_permutations(
+    const std::map<cell::type,
+                   std::pair<std::vector<T>, std::array<std::size_t, 3>>>&
+        transformations,
+    T tol);
+
+/// @brief Entity DOF transformations of permutations.
+/// @param[in] perms For each cell type, one permutation per
+/// transformation, with `perm[row]` the column of the one in `row`.
+/// @return Entity transformations. For each cell type, the shape is
+/// (ntransformation, ndofs, ndofs).
+template <std::floating_point T>
+std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
+permutation_matrices(
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>& perms);
 
 } // namespace basix::doftransforms

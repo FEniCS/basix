@@ -107,6 +107,8 @@ namespace element
 template <std::floating_point T>
 FiniteElement<T> create_lagrange(cell::type, int, lagrange_variant, bool,
                                  const std::vector<int>& = {});
+template <std::floating_point T>
+FiniteElement<T> create_iso(cell::type, int, lagrange_variant, bool);
 
 /// Typedef for mdspan
 template <typename T, std::size_t d>
@@ -1426,7 +1428,20 @@ private:
   friend FiniteElement<T>
   element::create_lagrange(cell::type, int, element::lagrange_variant, bool,
                            const std::vector<int>&);
+  template <std::floating_point T>
+  friend FiniteElement<T> element::create_iso(cell::type, int,
+                                              element::lagrange_variant, bool);
 
+  /// @brief Constructor with base transformations supplied as
+  /// permutations.
+  ///
+  /// Parameters other than `permutations` are as for the public
+  /// constructor.
+  ///
+  /// @param[in] permutations Permutations of the DOFs of each sub-entity
+  /// type, one per base transformation, with `perm[row]` the DOF that
+  /// `row` is taken from. If empty, the base transformations are
+  /// computed numerically.
   FiniteElement(
       element::family family, cell::type cell_type, polyset::type poly_type,
       int degree, const std::vector<std::size_t>& value_shape,

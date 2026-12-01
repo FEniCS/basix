@@ -29,6 +29,7 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -1198,9 +1199,6 @@ FiniteElement<F>::FiniteElement(
         "Number of entity dofs does not match total number of dofs");
   }
 
-  _dof_transformations_are_permutations = true;
-  _dof_transformations_are_identity = true;
-
   // The DOF transformations are computed once per sub-entity type, from a
   // single representative sub-entity, and then applied to every
   // sub-entity of that type. All sub-entities of a given type must
@@ -1226,95 +1224,37 @@ FiniteElement<F>::FiniteElement(
     }
   }
 
-  if (!permutations.empty())
-  {
-    for (const auto& [type, perms] : permutations)
-    {
-      const std::size_t n = perms.front().size();
-      const std::array<std::size_t, 3> shape{perms.size(), n, n};
-      std::vector<F> data(perms.size() * n * n, 0);
-      mdspan_t<F, 3> matrices(data.data(), shape);
-      for (std::size_t i = 0; i < perms.size(); ++i)
-      {
-        for (std::size_t row = 0; row < n; ++row)
-        {
-          const std::size_t col = perms[i][row];
-          matrices(i, row, col) = 1;
-          if (row != col)
-            _dof_transformations_are_identity = false;
-        }
-      }
-      _entity_transformations.emplace(type, std::pair(std::move(data), shape));
-    }
-  }
-  else
+  // Supplied permutations are exact; computed transformations are
+  // permutations only to within a tolerance
+  std::optional<std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+      perms;
+  if (permutations.empty())
   {
     _entity_transformations = doftransforms::compute_entity_transformations(
         cell_type, x, M,
         mdspan_t<const F, 2>(_coeffs.first.data(), _coeffs.second),
         embedded_superdegree, value_size, map_type, poly_type);
-
-    // Check if base transformations are all permutations
-    for (const auto& [ctype, trans_data] : _entity_transformations)
-    {
-      mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
-      for (std::size_t i = 0;
-           _dof_transformations_are_permutations and i < trans.extent(0); ++i)
-      {
-        for (std::size_t row = 0; row < trans.extent(1); ++row)
-        {
-          F rmin(0), rmax(0), rtot(0);
-          for (std::size_t k = 0; k < trans.extent(2); ++k)
-          {
-            F r = trans(i, row, k);
-            rmin = std::min(r, rmin);
-            rmax = std::max(r, rmax);
-            rtot += r;
-          }
-
-          const F eps
-              = 10 * degree * degree * std::numeric_limits<F>::epsilon();
-          if ((trans.extent(2) != 1 and std::abs(rmin) > eps)
-              or std::abs(rmax - 1.0) > eps or std::abs(rtot - 1.0) > eps)
-          {
-            _dof_transformations_are_permutations = false;
-            _dof_transformations_are_identity = false;
-            break;
-          }
-
-          if (std::abs(trans(i, row, row) - 1) > eps)
-            _dof_transformations_are_identity = false;
-        }
-      }
-      if (!_dof_transformations_are_permutations)
-        break;
-    }
-
-    if (_dof_transformations_are_permutations
-        and !_dof_transformations_are_identity)
-    {
-      for (const auto& [ctype, trans_data] : _entity_transformations)
-      {
-        mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
-        for (std::size_t i = 0; i < trans.extent(0); ++i)
-        {
-          std::vector<std::size_t>& perm
-              = permutations[ctype].emplace_back(trans.extent(1));
-          for (std::size_t row = 0; row < trans.extent(1); ++row)
-          {
-            for (std::size_t col = 0; col < trans.extent(1); ++col)
-            {
-              if (trans(i, row, col) > 0.5)
-              {
-                perm[row] = col;
-                break;
-              }
-            }
-          }
-        }
-      }
-    }
+    perms = doftransforms::as_permutations<F>(
+        _entity_transformations,
+        10 * degree * degree * std::numeric_limits<F>::epsilon());
   }
+  else
+  {
+    _entity_transformations
+        = doftransforms::permutation_matrices<F>(permutations);
+    perms = std::move(permutations);
+  }
+
+  _dof_transformations_are_permutations = perms.has_value();
+  _dof_transformations_are_identity
+      = perms
+        and std::ranges::all_of(
+            *perms | std::views::values | std::views::join,
+            [](const std::vector<std::size_t>& p)
+            {
+              return std::ranges::equal(
+                  p, std::views::iota(std::size_t(0), p.size()));
+            });
 
   const std::size_t nderivs
       = polyset::nderivs(cell_type, interpolation_nderivs);
@@ -1449,10 +1389,10 @@ FiniteElement<F>::FiniteElement(
   {
     if (_dof_transformations_are_permutations)
     {
-      for (auto& [type, perms] : permutations)
+      for (auto& [type, type_perms] : *perms)
       {
         std::vector<std::vector<std::size_t>>& inverses = _eperm_inv[type];
-        for (std::vector<std::size_t>& perm : perms)
+        for (std::vector<std::size_t>& perm : type_perms)
         {
           std::vector<std::size_t>& inverse
               = inverses.emplace_back(perm.size());
@@ -1462,7 +1402,7 @@ FiniteElement<F>::FiniteElement(
           precompute::prepare_permutation(inverse);
         }
       }
-      _eperm = std::move(permutations);
+      _eperm = std::move(*perms);
     }
     else
     {

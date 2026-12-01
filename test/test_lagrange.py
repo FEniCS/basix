@@ -999,6 +999,104 @@ def test_equispaced_pyramid_orientations(dtype):
             np.testing.assert_array_equal(matrix, expected)
 
 
+def _assert_exact_permutations(e):
+    assert e.dof_transformations_are_permutations
+    for t in e.entity_transformations().values():
+        assert np.all((t == 0) | (t == 1))
+        assert np.all(t.sum(axis=1) == 1) and np.all(t.sum(axis=2) == 1)
+
+
+@pytest.mark.parametrize(
+    "family,celltype,degree",
+    [
+        (basix.ElementFamily.P, basix.CellType.triangle, 16),
+        (basix.ElementFamily.P, basix.CellType.quadrilateral, 16),
+        (basix.ElementFamily.P, basix.CellType.tetrahedron, 14),
+        (basix.ElementFamily.P, basix.CellType.hexahedron, 12),
+        (basix.ElementFamily.P, basix.CellType.prism, 12),
+        (basix.ElementFamily.P, basix.CellType.pyramid, 12),
+        (basix.ElementFamily.iso, basix.CellType.quadrilateral, 16),
+        (basix.ElementFamily.iso, basix.CellType.hexahedron, 7),
+    ],
+)
+def test_equispaced_transform_is_permutation(family, celltype, degree):
+    """High-degree equispaced transformations are exact permutations in any dtype."""
+    transformations = []
+    for dtype in [np.float32, np.float64]:
+        e = basix.create_element(
+            family, celltype, degree, basix.LagrangeVariant.equispaced, dtype=dtype
+        )
+        _assert_exact_permutations(e)
+        t = e.entity_transformations()
+
+        # Reversing an edge reverses the order of its DOFs
+        n = len(e.entity_dofs[1][0])
+        np.testing.assert_array_equal(t["interval"][0], np.eye(n)[::-1])
+        transformations.append(t)
+
+    t32, t64 = transformations
+    for key in t64:
+        np.testing.assert_array_equal(t32[key], t64[key])
+
+
+@pytest.mark.parametrize(
+    "variant",
+    [
+        basix.LagrangeVariant.equispaced,
+        basix.LagrangeVariant.gll_warped,
+        basix.LagrangeVariant.gll_isaac,
+        basix.LagrangeVariant.gll_centroid,
+    ],
+)
+@pytest.mark.parametrize(
+    "family,celltype,degree",
+    [
+        (basix.ElementFamily.P, basix.CellType.triangle, 8),
+        (basix.ElementFamily.P, basix.CellType.quadrilateral, 8),
+        (basix.ElementFamily.P, basix.CellType.tetrahedron, 7),
+        (basix.ElementFamily.P, basix.CellType.hexahedron, 5),
+        (basix.ElementFamily.P, basix.CellType.prism, 5),
+        (basix.ElementFamily.P, basix.CellType.pyramid, 5),
+        (basix.ElementFamily.iso, basix.CellType.quadrilateral, 4),
+        (basix.ElementFamily.iso, basix.CellType.hexahedron, 3),
+    ],
+)
+def test_lattice_permutations_match_numerical(variant, family, celltype, degree):
+    """Lattice permutations equal the numerically computed transformations.
+
+    A custom element with the same data takes the numerical path, which
+    is accurate at these degrees.
+    """
+    try:
+        e = basix.create_element(family, celltype, degree, variant)
+    except RuntimeError as err:
+        pytest.skip(f"Not implemented: {err}")
+    _assert_exact_permutations(e)
+    poly_type = (
+        basix.PolysetType.macroedge
+        if family == basix.ElementFamily.iso
+        else basix.PolysetType.standard
+    )
+    c = basix.create_custom_element(
+        celltype,
+        [],
+        e.wcoeffs,
+        e.x,
+        e.M,
+        0,
+        basix.MapType.identity,
+        basix.SobolevSpace.H1,
+        False,
+        e.embedded_subdegree,
+        e.embedded_superdegree,
+        poly_type,
+    )
+    assert c.dof_transformations_are_permutations
+    tc = c.entity_transformations()
+    for key, t in e.entity_transformations().items():
+        np.testing.assert_array_equal(t, np.rint(tc[key]))
+
+
 @pytest.mark.parametrize("degree", [1, 2, 3, 4])
 @pytest.mark.parametrize(
     "celltype",

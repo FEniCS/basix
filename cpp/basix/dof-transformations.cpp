@@ -9,11 +9,13 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <functional>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <tuple>
@@ -534,6 +536,74 @@ doftransforms::compute_entity_transformations(
   return out;
 }
 //-----------------------------------------------------------------------------
+template <std::floating_point T>
+std::optional<std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+doftransforms::as_permutations(
+    const std::map<cell::type,
+                   std::pair<std::vector<T>, std::array<std::size_t, 3>>>&
+        transformations,
+    T tol)
+{
+  std::map<cell::type, std::vector<std::vector<std::size_t>>> perms;
+  for (const auto& [type, data] : transformations)
+  {
+    mdspan_t<const T, 3> trans(data.first.data(), data.second);
+    std::vector<std::vector<std::size_t>>& type_perms = perms[type];
+    for (std::size_t i = 0; i < trans.extent(0); ++i)
+    {
+      std::vector<std::size_t>& perm = type_perms.emplace_back(trans.extent(1));
+      std::vector<bool> used(trans.extent(2), false);
+      for (std::size_t row = 0; row < trans.extent(1); ++row)
+      {
+        T rmin(0), rmax(0), rtot(0);
+        std::size_t col = 0;
+        for (std::size_t k = 0; k < trans.extent(2); ++k)
+        {
+          const T r = trans(i, row, k);
+          rmin = std::min(r, rmin);
+          if (r > rmax)
+          {
+            rmax = r;
+            col = k;
+          }
+          rtot += r;
+        }
+
+        if ((trans.extent(2) != 1 and std::abs(rmin) > tol)
+            or std::abs(rmax - 1) > tol or std::abs(rtot - 1) > tol
+            or used[col])
+        {
+          return std::nullopt;
+        }
+        used[col] = true;
+        perm[row] = col;
+      }
+    }
+  }
+  return perms;
+}
+//-----------------------------------------------------------------------------
+template <std::floating_point T>
+std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
+doftransforms::permutation_matrices(
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>& perms)
+{
+  std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
+      transformations;
+  for (const auto& [type, type_perms] : perms)
+  {
+    const std::size_t n = type_perms.empty() ? 0 : type_perms.front().size();
+    const std::array<std::size_t, 3> shape{type_perms.size(), n, n};
+    std::vector<T> data(shape[0] * n * n, 0);
+    mdspan_t<T, 3> matrices(data.data(), shape);
+    for (std::size_t i = 0; i < type_perms.size(); ++i)
+      for (std::size_t row = 0; row < n; ++row)
+        matrices(i, row, type_perms[i][row]) = 1;
+    transformations.emplace(type, std::pair(std::move(data), shape));
+  }
+  return transformations;
+}
+//-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS
 template std::map<cell::type,
                   std::pair<std::vector<float>, std::array<std::size_t, 3>>>
@@ -557,5 +627,27 @@ doftransforms::compute_entity_transformations(
         std::vector<md::mdspan<const double, md::dextents<std::size_t, 4>>>, 4>,
     md::mdspan<const double, md::dextents<std::size_t, 2>>, int, std::size_t,
     maps::type, polyset::type);
+
+template std::optional<
+    std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+doftransforms::as_permutations(
+    const std::map<cell::type,
+                   std::pair<std::vector<float>, std::array<std::size_t, 3>>>&,
+    float);
+template std::optional<
+    std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+doftransforms::as_permutations(
+    const std::map<cell::type,
+                   std::pair<std::vector<double>, std::array<std::size_t, 3>>>&,
+    double);
+
+template std::map<cell::type,
+                  std::pair<std::vector<float>, std::array<std::size_t, 3>>>
+doftransforms::permutation_matrices(
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>&);
+template std::map<cell::type,
+                  std::pair<std::vector<double>, std::array<std::size_t, 3>>>
+doftransforms::permutation_matrices(
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>&);
 /// @endcond
 //-----------------------------------------------------------------------------

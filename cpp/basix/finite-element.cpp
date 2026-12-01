@@ -1011,17 +1011,6 @@ FiniteElement<T> basix::create_custom_element(
                              + std::to_string(ndofs) + ")");
   }
 
-  std::vector<T> wcoeffs_ortho_b(wcoeffs.extent(0) * wcoeffs.extent(1));
-  { // scope
-    mdspan_t<T, 2> wcoeffs_ortho(wcoeffs_ortho_b.data(), wcoeffs.extent(0),
-                                 wcoeffs.extent(1));
-    std::copy(wcoeffs.data_handle(), wcoeffs.data_handle() + wcoeffs.size(),
-              wcoeffs_ortho_b.begin());
-    basix::math::orthogonalise(wcoeffs_ortho);
-  }
-  mdspan_t<const T, 2> wcoeffs_ortho(wcoeffs_ortho_b.data(), wcoeffs.extent(0),
-                                     wcoeffs.extent(1));
-
   // Check that x has the right shape
   for (std::size_t i = 0; i < x.size(); ++i)
   {
@@ -1084,7 +1073,7 @@ FiniteElement<T> basix::create_custom_element(
   // constructor below, which also checks for singularity.
   return basix::FiniteElement<T>(
       element::family::custom, cell_type, poly_type, embedded_superdegree,
-      value_shape, wcoeffs_ortho, x, M, interpolation_nderivs, map_type,
+      value_shape, wcoeffs, x, M, interpolation_nderivs, map_type,
       sobolev_space, discontinuous, embedded_subdegree, embedded_superdegree,
       element::lagrange_variant::unset, element::dpc_variant::unset);
 }
@@ -1211,7 +1200,8 @@ FiniteElement<F>::FiniteElement(
   catch (const std::runtime_error&)
   {
     throw std::runtime_error(
-        "Dual matrix is singular, there is an error in your inputs");
+        "Singular dual matrix: the supplied DOFs do not uniquely determine a "
+        "polynomial in the supplied basis");
   }
   _coeffs.second = {_dual_matrix.second[1], wcoeffs.extent(1)};
 

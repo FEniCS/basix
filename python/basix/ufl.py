@@ -1689,7 +1689,7 @@ def enriched_element(
             if e.map_type != map_type:
                 raise ValueError("Enriched elements on different map types not supported.")
 
-    dtype = elements[0].dtype
+    dtype = elements[0].basix_element.dtype
     hcd = min(e.embedded_subdegree for e in elements)
     hd = max(e.embedded_superdegree for e in elements)
     ss = _basix.sobolev_spaces.intersection([e.basix_sobolev_space for e in elements])
@@ -1777,13 +1777,16 @@ def custom_element(
 ) -> _ElementBase:
     """Create a UFL compatible custom Basix element.
 
+    See :func:`basix.create_custom_element` for guidance on conditioning
+    the spanning basis and checking unisolvence.
+
     Args:
         cell_type: The cell type
         reference_value_shape: The reference value shape of the element
-        wcoeffs: Matrices for the kth value index containing the
-            expansion coefficients defining a polynomial basis spanning
-            the polynomial space for this element. Shape is
-            ``(dim(finite element polyset), dim(Legenre polynomials))``.
+        wcoeffs: Expansion coefficients of the spanning polynomials, with
+            shape ``(number of DOFs, value size * polyset dimension)``.
+            The rows are stored as supplied. Applying each DOF to each
+            spanning polynomial must give a square matrix of full rank.
         x: Interpolation points. Indices are ``(tdim, entity index,
             point index, dim)``.
         M: The interpolation matrices. Indices are ``(tdim, entity

@@ -92,8 +92,44 @@ def test_tensor_element_hash(inputs):
 )
 def test_enriched_element(elements):
     e = basix.ufl.enriched_element(elements)
-    # Check that element is hashable
     hash(e)
+    assert e.dim == sum(element.dim for element in elements)
+
+
+def test_enrichment_preserves_rescaled_bubble():
+    p1 = basix.ufl.element("Lagrange", "triangle", 1, dtype=np.float32)
+    bubble = basix.ufl.element("Bubble", "triangle", 3, dtype=np.float32)
+    reference = basix.ufl.enriched_element([p1, bubble])
+    b = bubble.basix_element
+    scaled_rows = 1e-8 * b.wcoeffs
+    scaled = basix.ufl.custom_element(
+        b.cell_type,
+        b.value_shape,
+        scaled_rows,
+        b.x,
+        b.M,
+        b.interpolation_nderivs,
+        b.map_type,
+        b.sobolev_space,
+        b.discontinuous,
+        b.embedded_subdegree,
+        b.embedded_superdegree,
+        b.polyset_type,
+        dtype=b.dtype,
+    )
+    enriched = basix.ufl.enriched_element([p1, scaled])
+    assert reference.dim == enriched.dim == 4
+    np.testing.assert_array_equal(enriched.basix_element.wcoeffs[-1:], scaled_rows)
+    points = np.array([[0.2, 0.3], [0.5, 0.25]], dtype=np.float32)
+    np.testing.assert_allclose(
+        enriched.tabulate(0, points), reference.tabulate(0, points), atol=1e-6
+    )
+
+
+def test_enrichment_rejects_dependent_spaces():
+    p1 = basix.ufl.element("Lagrange", "triangle", 1)
+    with pytest.raises(RuntimeError, match="Singular dual matrix"):
+        basix.ufl.enriched_element([p1, p1])
 
 
 @pytest.mark.parametrize(

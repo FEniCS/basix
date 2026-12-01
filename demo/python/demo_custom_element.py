@@ -170,6 +170,12 @@ element = basix.create_custom_element(
     PolysetType.standard,
 )
 
+# Each column of the dual matrix gives one DOF applied to all the spanning
+# polynomials. Full rank means the DOF values uniquely determine a polynomial
+# in this space. We can check the numerical rank at NumPy's default tolerance.
+
+assert np.linalg.matrix_rank(element.dual_matrix) == element.dim
+
 # We can now use this element in the same way we can use a built-in element. For example, we
 # can tabulate the element at a set of points. If the points we use are the same as the points
 # we used to define the DOFs, we see that each basis function is equal to 1 at one of these points,

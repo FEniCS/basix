@@ -386,30 +386,21 @@ basix::tp_factors(element::family family, cell::type cell, int degree,
     return std::nullopt;
   }
 
-  switch (family)
+  if (family != element::family::P)
+    return std::nullopt;
+
+  FiniteElement<T> sub_element
+      = create_element<T>(element::family::P, cell::type::interval, degree,
+                          lvariant, dvariant, true);
+  switch (cell)
   {
-  case element::family::P:
-  {
-    FiniteElement<T> sub_element
-        = create_element<T>(element::family::P, cell::type::interval, degree,
-                            lvariant, dvariant, true);
-    switch (cell)
-    {
-    case cell::type::quadrilateral:
-      return {{{sub_element, sub_element}}};
-    case cell::type::hexahedron:
-      return {{{sub_element, sub_element, sub_element}}};
-    default:
-      return std::nullopt;
-    }
-    break;
-  }
+  case cell::type::quadrilateral:
+    return {{{sub_element, sub_element}}};
+  case cell::type::hexahedron:
+    return {{{sub_element, sub_element, sub_element}}};
   default:
     return std::nullopt;
   }
-  // C++ 23:
-  // std::unreachable()
-  return std::nullopt;
 }
 //-----------------------------------------------------------------------------
 template std::optional<std::vector<std::vector<basix::FiniteElement<float>>>>
@@ -1884,28 +1875,6 @@ std::size_t FiniteElement<F>::hash() const
     combine_hashes(h, std::hash<int>{}(degree()));
 
   return h;
-}
-//-----------------------------------------------------------------------------
-template <std::floating_point F>
-std::pair<std::vector<F>, std::array<std::size_t, 4>>
-FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x) const
-{
-  std::array<std::size_t, 4> shape = tabulate_shape(nd, x.extent(0));
-  std::vector<F> data(shape[0] * shape[1] * shape[2] * shape[3]);
-  tabulate(nd, x, mdspan_t<F, 4>(data.data(), shape));
-  return {std::move(data), shape};
-}
-//-----------------------------------------------------------------------------
-template <std::floating_point F>
-std::pair<std::vector<F>, std::array<std::size_t, 4>>
-FiniteElement<F>::tabulate(int nd, std::span<const F> x,
-                           std::array<std::size_t, 2> shape) const
-{
-  std::array<std::size_t, 4> phishape = tabulate_shape(nd, shape[0]);
-  std::vector<F> datab(phishape[0] * phishape[1] * phishape[2] * phishape[3]);
-  tabulate(nd, mdspan_t<const F, 2>(x.data(), shape[0], shape[1]),
-           mdspan_t<F, 4>(datab.data(), phishape));
-  return {std::move(datab), phishape};
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point F>

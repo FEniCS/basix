@@ -13,6 +13,7 @@
 #include <catch2/generators/catch_generators_range.hpp>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numeric>
 #include <tuple>
 #include <vector>
@@ -129,7 +130,7 @@ TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
 {
   // Each symmetry maps a point (x, y) of the reference cell to a point
   // of the same cell.
-  using map_t = std::array<double, 2> (*)(double, double);
+  using map_t = std::function<std::array<double, 2>(double, double)>;
   auto [celltype, mmax, maps] = GENERATE(
       std::tuple{cell::type::interval, 40,
                  std::vector<map_t>{[](double x, double)
@@ -152,7 +153,7 @@ TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
     auto [pts, wts] = quadrature::make_quadrature<double>(
         quadrature::get_symmetric_rule(celltype, m), celltype,
         polyset::type::standard, m);
-    for (map_t f : maps)
+    for (const map_t& f : maps)
     {
       for (std::size_t i = 0; i < wts.size(); ++i)
       {

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier:    MIT
 
 #include "e-lagrange.h"
+#include "cell.h"
 #include "lattice.h"
 #include "maps.h"
 #include "math.h"
@@ -17,6 +18,7 @@
 #include <cassert>
 #include <concepts>
 #include <cstddef>
+#include <map>
 #include <span>
 #include <stdexcept>
 #include <tuple>
@@ -268,10 +270,30 @@ FiniteElement<T> create_legendre(cell::type celltype, int degree,
       element::dpc_variant::unset, std::move(dof_ordering));
 }
 //-----------------------------------------------------------------------------
+std::map<cell::type, std::vector<std::vector<std::size_t>>>
+lattice_permutations(cell::type celltype, int degree, bool discontinuous)
+{
+  std::map<cell::type, std::vector<std::vector<std::size_t>>> perms;
+  if (discontinuous)
+    return perms;
+
+  const auto types = cell::subentity_types(celltype);
+  for (std::size_t d = 1; d + 1 < types.size(); ++d)
+  {
+    for (cell::type entity : types[d])
+    {
+      auto [it, inserted] = perms.try_emplace(entity);
+      if (inserted)
+        it->second = lattice::interior_permutations(entity, degree);
+    }
+  }
+  return perms;
+}
+//-----------------------------------------------------------------------------
 template <std::floating_point T>
-FiniteElement<T> create_bernstein(cell::type celltype, int degree,
-                                  bool discontinuous,
-                                  std::vector<int> dof_ordering)
+std::pair<std::array<std::vector<impl::mdarray_t<T, 2>>, 4>,
+          std::array<std::vector<impl::mdarray_t<T, 4>>, 4>>
+bernstein_interpolation_data(cell::type celltype, int degree)
 {
   assert(degree > 0);
   if (celltype != cell::type::interval and celltype != cell::type::triangle
@@ -288,63 +310,9 @@ FiniteElement<T> create_bernstein(cell::type celltype, int degree,
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
   std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
 
-  const std::array<std::size_t, 4> nb
-      = {1,
-         static_cast<std::size_t>(polynomials::dim(
-             polynomials::type::bernstein, cell::type::interval, degree)),
-         static_cast<std::size_t>(polynomials::dim(
-             polynomials::type::bernstein, cell::type::triangle, degree)),
-         static_cast<std::size_t>(polynomials::dim(
-             polynomials::type::bernstein, cell::type::tetrahedron, degree))};
-
   constexpr std::array<cell::type, 4> ct
       = {cell::type::point, cell::type::interval, cell::type::triangle,
          cell::type::tetrahedron};
-
-  const std::array<std::size_t, 4> nb_interior
-      = {1, degree < 2 ? 0 : nb[1] - 2, degree < 3 ? 0 : nb[2] + 3 - 3 * nb[1],
-         degree < 4 ? 0 : nb[3] + 6 * nb[1] - 4 * nb[2] - 4};
-
-  std::array<std::vector<int>, 4> bernstein_bubbles;
-  bernstein_bubbles[0].push_back(0);
-  { // scope
-    int ib = 0;
-    for (int i = 0; i <= degree; ++i)
-    {
-      if (i > 0 and i < degree)
-      {
-        bernstein_bubbles[1].push_back(ib);
-      }
-      ++ib;
-    }
-  }
-  { // scope
-    int ib = 0;
-    for (int i = 0; i <= degree; ++i)
-    {
-      for (int j = 0; j <= degree - i; ++j)
-      {
-        if (i > 0 and j > 0 and i + j < degree)
-          bernstein_bubbles[2].push_back(ib);
-        ++ib;
-      }
-    }
-  }
-  { // scope
-    int ib = 0;
-    for (int i = 0; i <= degree; ++i)
-    {
-      for (int j = 0; j <= degree - i; ++j)
-      {
-        for (int k = 0; k <= degree - i - j; ++k)
-        {
-          if (i > 0 and j > 0 and k > 0 and i + j + k < degree)
-            bernstein_bubbles[3].push_back(ib);
-          ++ib;
-        }
-      }
-    }
-  }
 
   for (std::size_t v = 0; v < topology[0].size(); ++v)
   {
@@ -355,7 +323,10 @@ FiniteElement<T> create_bernstein(cell::type celltype, int degree,
 
   for (std::size_t d = 1; d <= tdim; ++d)
   {
-    if (nb_interior[d] == 0)
+    const std::vector<std::size_t> indices
+        = polynomials::impl::interior_bernstein_indices(ct[d], degree);
+    const std::size_t nbub = indices.size();
+    if (nbub == 0)
     {
       for (std::size_t e = 0; e < topology[d].size(); ++e)
       {
@@ -381,25 +352,26 @@ FiniteElement<T> create_bernstein(cell::type celltype, int degree,
           polynomials::type::bernstein, ct[d], degree, pts);
       impl::mdspan_t<const T, 2> bern(_bern.data(), bshape);
 
-      assert(phi.extent(0) == nb[d]);
+      const std::size_t nb = bern.extent(0);
+      assert(phi.extent(0) == nb);
       const std::size_t npts = pts.extent(0);
 
       // mat = phi * (wts * bern)^T, computed via BLAS (math::dot) rather
       // than a triple loop.
-      impl::mdarray_t<T, 2> mat(nb[d], nb[d]);
+      impl::mdarray_t<T, 2> mat(nb, nb);
       {
-        std::vector<T> Bb(wts.size() * nb[d]);
-        impl::mdspan_t<T, 2> B(Bb.data(), wts.size(), nb[d]);
+        std::vector<T> Bb(wts.size() * nb);
+        impl::mdspan_t<T, 2> B(Bb.data(), wts.size(), nb);
         for (std::size_t k = 0; k < wts.size(); ++k)
-          for (std::size_t j = 0; j < nb[d]; ++j)
+          for (std::size_t j = 0; j < nb; ++j)
             B(k, j) = wts[k] * bern(j, k);
         math::dot(phi, B, impl::mdspan_t<T, 2>(mat.data(), mat.extents()));
       }
 
       impl::mdarray_t<T, 2> minv(mat.extents());
       {
-        std::vector<T> id = math::eye<T>(nb[d]);
-        impl::mdspan_t<T, 2> _id(id.data(), nb[d], nb[d]);
+        std::vector<T> id = math::eye<T>(nb);
+        impl::mdspan_t<T, 2> _id(id.data(), nb, nb);
         impl::mdspan_t<T, 2> _mat(mat.data(), mat.extents());
         std::vector<T> minv_data = math::solve<T>(_mat, _id);
         std::ranges::copy(minv_data, minv.data());
@@ -409,13 +381,12 @@ FiniteElement<T> create_bernstein(cell::type celltype, int degree,
       // the same for every entity of that dimension (only the physical
       // point mapping x[d][e] differs), so compute it once here via
       // math::dot rather than once per entity with a per-point loop.
-      const std::size_t nbub = bernstein_bubbles[d].size();
       impl::mdarray_t<T, 2> moment(nbub, npts);
       {
-        impl::mdarray_t<T, 2> minv_bubbles(nbub, nb[d]);
+        impl::mdarray_t<T, 2> minv_bubbles(nbub, nb);
         for (std::size_t i = 0; i < nbub; ++i)
-          for (std::size_t k = 0; k < nb[d]; ++k)
-            minv_bubbles(i, k) = minv(bernstein_bubbles[d][i], k);
+          for (std::size_t k = 0; k < nb; ++k)
+            minv_bubbles(i, k) = minv(indices[i], k);
 
         math::dot(impl::mdspan_t<const T, 2>(minv_bubbles.data(),
                                              minv_bubbles.extents()),
@@ -427,7 +398,7 @@ FiniteElement<T> create_bernstein(cell::type celltype, int degree,
 
       M[d] = std::vector<impl::mdarray_t<T, 4>>(
           cell::num_sub_entities(celltype, d),
-          impl::mdarray_t<T, 4>(nb_interior[d], 1, npts, 1));
+          impl::mdarray_t<T, 4>(nbub, 1, npts, 1));
       for (std::size_t e = 0; e < topology[d].size(); ++e)
       {
         auto [_entity_x, shape] = cell::sub_entity_geometry<T>(celltype, d, e);
@@ -452,16 +423,7 @@ FiniteElement<T> create_bernstein(cell::type celltype, int degree,
     }
   }
 
-  sobolev::space space
-      = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
-  const std::size_t ndofs
-      = polyset::dim(celltype, polyset::type::standard, degree);
-  return FiniteElement<T>(
-      element::family::P, celltype, polyset::type::standard, degree, {},
-      impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
-      impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity, space,
-      discontinuous, degree, degree, element::lagrange_variant::bernstein,
-      element::dpc_variant::unset, std::move(dof_ordering));
+  return {std::move(x), std::move(M)};
 }
 //-----------------------------------------------------------------------------
 } // namespace
@@ -498,7 +460,21 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     if (degree == 0)
       variant = lagrange_variant::unset;
     else
-      return create_bernstein<T>(celltype, degree, discontinuous, dof_ordering);
+    {
+      auto [x, M] = bernstein_interpolation_data<T>(celltype, degree);
+      const std::size_t ndofs
+          = polyset::dim(celltype, polyset::type::standard, degree);
+      const sobolev::space space
+          = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
+      // The barycentric exponents of the interior moments follow the
+      // ordering of the interior simplex lattice.
+      return FiniteElement<T>(
+          family::P, celltype, polyset::type::standard, degree, {},
+          impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
+          impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
+          space, discontinuous, degree, degree, variant, dpc_variant::unset,
+          dof_ordering, lattice_permutations(celltype, degree, discontinuous));
+    }
   }
 
   if (variant == lagrange_variant::unset)
@@ -672,10 +648,11 @@ basix::element::create_lagrange(cell::type celltype, int degree,
   sobolev::space space
       = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
 
-  return FiniteElement<T>(family::P, celltype, polyset::type::standard, degree,
-                          {}, wcoeffs, xview, Mview, 0, maps::type::identity,
-                          space, discontinuous, degree, degree, variant,
-                          dpc_variant::unset, dof_ordering);
+  return FiniteElement<T>(
+      family::P, celltype, polyset::type::standard, degree, {}, wcoeffs, xview,
+      Mview, 0, maps::type::identity, space, discontinuous, degree, degree,
+      variant, dpc_variant::unset, dof_ordering,
+      lattice_permutations(celltype, degree, discontinuous));
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -829,7 +806,8 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
       family::iso, celltype, polyset::type::macroedge, degree, {},
       impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs), xview,
       Mview, 0, maps::type::identity, space, discontinuous, degree, degree,
-      variant, dpc_variant::unset);
+      variant, dpc_variant::unset, {},
+      lattice_permutations(celltype, 2 * degree, discontinuous));
 }
 //-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS

@@ -276,7 +276,8 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
   }
 }
 
-TEST_CASE("Degree-51 triangular moments require symmetry on shared faces",
+TEST_CASE("Triangle cell moments accept quadrature degrees above the symmetric "
+          "face limit",
           "[finite-element]")
 {
   const FiniteElement<double> V = lagrange(cell::type::triangle, 1);

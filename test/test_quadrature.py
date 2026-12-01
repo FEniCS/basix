@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import functools
+import itertools
 import math
 
 import numpy as np
@@ -100,6 +101,37 @@ def test_xiao_gimbutas_tri_high_degree(m):
             exact = math.factorial(a) * math.factorial(b) / math.factorial(a + b + 2)
             approx = np.sum(wts * pts[:, 0] ** a * pts[:, 1] ** b)
             assert np.isclose(approx, exact, rtol=1e-12, atol=0)
+
+
+@pytest.mark.parametrize("m", range(1, 85))
+def test_worku_hicken_zingg_tri(m):
+    """Rules are exact on all monomials, positive-interior and invariant under the symmetries."""
+    pts, wts = basix.make_quadrature(
+        basix.CellType.triangle, m, rule=basix.QuadratureType.worku_hicken_zingg
+    )
+    assert np.all(wts > 0)
+    assert np.all(pts > 0) and np.all(pts.sum(axis=1) < 1)
+    for a in range(m + 1):
+        for b in range(m + 1 - a):
+            exact = math.factorial(a) * math.factorial(b) / math.factorial(a + b + 2)
+            approx = np.sum(wts * pts[:, 0] ** a * pts[:, 1] ** b)
+            assert np.isclose(approx, exact, rtol=1e-12, atol=0)
+
+    # Each vertex permutation maps every point onto a point of equal weight
+    bary = np.column_stack([1 - pts.sum(axis=1), pts])
+    for perm in itertools.permutations(range(3)):
+        images = bary[:, perm][:, 1:]
+        dist = np.linalg.norm(images[:, np.newaxis, :] - pts[np.newaxis, :, :], axis=2)
+        nearest = np.argmin(dist, axis=1)
+        assert np.all(dist[np.arange(len(wts)), nearest] < 1e-14)
+        assert np.allclose(wts[nearest], wts, rtol=1e-14, atol=0)
+
+
+def test_worku_hicken_zingg_tri_degree_limit():
+    with pytest.raises(RuntimeError):
+        basix.make_quadrature(
+            basix.CellType.triangle, 85, rule=basix.QuadratureType.worku_hicken_zingg
+        )
 
 
 @pytest.mark.parametrize("m", range(1, 16))

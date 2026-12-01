@@ -21,6 +21,7 @@ enum class type
   gauss_jacobi = 1,
   gll = 2,
   xiao_gimbutas = 3,
+  worku_hicken_zingg = 4,
   zienkiewicz_taylor = 20,
   keast = 21,
   strang_fix = 22,

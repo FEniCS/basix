@@ -731,8 +731,8 @@ def create_custom_element(
     cell_type: CellType,
     value_shape: Sequence[int],
     wcoeffs: npt.NDArray[T],
-    x: list[list[npt.NDArray[T]]],
-    M: list[list[npt.NDArray[T]]],
+    x: Sequence[Sequence[npt.NDArray[T]]],
+    M: Sequence[Sequence[npt.NDArray[T]]],
     interpolation_nderivs: int,
     map_type: "MapType",
     sobolev_space: SobolevSpace,
@@ -761,10 +761,14 @@ def create_custom_element(
             the polynomial space for this element. Shape is
             ``(dim(finite element polyset), dim(Legendre
             polynomials))``.
-        x: Interpolation points. Indices are ``(tdim, entity index,
-            point index, dim)``.
-        M: Interpolation matrices. Indices are ``(tdim, entity
-            index, dof, vs, point_index, derivative)``.
+        x: Interpolation points. Indices are ``(entity dimension, entity index,
+            point index, coordinate)``. Supply one sequence per dimension from vertices
+            through the cell, with one array per entity in Basix numbering.
+            Trailing empty sequences are accepted up to four entries in total.
+        M: Interpolation matrices. Indices are ``(entity dimension, entity index,
+            dof, value component, point index, derivative)``. Use the same nesting
+            as ``x``. Construction leaves both input sequences and their arrays
+            unchanged.
         interpolation_nderivs: Number of derivatives that need to be
             used during interpolation.
         map_type: Type of map to be used to map values from the
@@ -783,20 +787,17 @@ def create_custom_element(
     Returns:
         A custom finite element.
     """
+    tdim = len(topology(cell_type)) - 1
     if len(x) != len(M):
         raise ValueError("x and M must have the same length")
-    # Allow (eg) only three lists to be included when creating a 2D cell
-    while len(x) < 4:
-        x.append([])
-        M.append([])
-
+    if not tdim + 1 <= len(x) <= 4:
+        raise ValueError(f"x and M need dimensions 0 through {tdim}, with at most four entries")
     if wcoeffs.dtype != dtype:
         wcoeffs = wcoeffs.astype(dtype)
         x = [[j.astype(dtype) for j in i] for i in x]
         M = [[j.astype(dtype) for j in i] for i in M]
 
     # Check shape of x
-    tdim = len(topology(cell_type)) - 1
     for i in x:
         for j in i:
             if j.shape[1] != tdim:

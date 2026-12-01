@@ -619,3 +619,42 @@ def test_mismatched_entity_dofs():
             2,
             basix.PolysetType.standard,
         )
+
+
+@pytest.mark.parametrize("container", [list, tuple])
+@pytest.mark.parametrize("padded", [False, True])
+def test_interpolation_data_nesting(container, padded):
+    p1 = cached_create_element(basix.ElementFamily.P, CellType.interval, 1)
+    count = 4 if padded else 2
+    x = container(container(row) for row in p1.x[:count])
+    M = container(container(row) for row in p1.M[:count])
+    original_x = [list(row) for row in x]
+    original_M = [list(row) for row in M]
+    element = basix.create_custom_element(
+        p1.cell_type,
+        (),
+        p1.wcoeffs,
+        x,
+        M,
+        0,
+        p1.map_type,
+        p1.sobolev_space,
+        False,
+        1,
+        1,
+        p1.polyset_type,
+    )
+    for supplied, original, stored in ((x, original_x, element.x), (M, original_M, element.M)):
+        for row, before, result in zip(supplied, original, stored[:count], strict=True):
+            for array, previous, rebuilt in zip(row, before, result, strict=True):
+                assert array is previous
+                np.testing.assert_array_equal(array, rebuilt)
+
+
+@pytest.mark.parametrize("count", [1, 5])
+def test_invalid_interpolation_data_nesting(count):
+    x = [[] for _ in range(count)]
+    M = [[] for _ in range(count)]
+    with pytest.raises(ValueError, match="dimensions 0 through 2"):
+        create_lagrange1_quad(x=x, M=M)
+    assert len(x) == len(M) == count

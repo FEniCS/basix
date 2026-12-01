@@ -469,13 +469,13 @@ void declare_float(nanobind::module_& m, const std::string& type)
          int embedded_subdegree, int embedded_superdegree,
          basix::polyset::type poly_type) -> FiniteElement<T>
       {
-        if (x.size() != 4)
+        if (x.size() > 4)
           throw std::runtime_error("x has the wrong size");
-        if (M.size() != 4)
+        if (M.size() > 4)
           throw std::runtime_error("M has the wrong size");
 
         std::array<std::vector<mdspan_t<const T, 2>>, 4> _x;
-        for (int i = 0; i < 4; ++i)
+        for (std::size_t i = 0; i < x.size(); ++i)
         {
           for (std::size_t j = 0; j < x[i].size(); ++j)
           {
@@ -485,7 +485,7 @@ void declare_float(nanobind::module_& m, const std::string& type)
         }
 
         std::array<std::vector<basix::impl::mdspan_t<const T, 4>>, 4> _M;
-        for (int i = 0; i < 4; ++i)
+        for (std::size_t i = 0; i < M.size(); ++i)
         {
           for (std::size_t j = 0; j < M[i].size(); ++j)
           {

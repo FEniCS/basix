@@ -234,6 +234,11 @@ target_compile_definitions(
 if(MSVC)
   # M_PI etc. are not not in the standard-compliant MSVC headers.
   target_compile_definitions(basix PUBLIC _USE_MATH_DEFINES)
+  # The quadrature tables exceed the default COFF section limit (C1128).
+  set_source_files_properties(
+    basix/quadrature.cpp
+    PROPERTIES COMPILE_OPTIONS /bigobj
+  )
 endif()
 
 install(

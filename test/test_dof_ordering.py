@@ -110,9 +110,8 @@ def test_legendre_interpolation(cell_type, degree, dof_ordering, dtype):
     assert np.allclose(el.interpolation_matrix @ basis, np.eye(el.dim), atol=tol, rtol=0)
 
 
-@pytest.mark.parametrize(
-    "celltype,degree,variant",
-    [
+@pytest.fixture(
+    params=[
         # Degree 3 gives two interior DOFs per edge and four per quadrilateral face.
         # Triangular faces need degree 4 for a rotation to move an interior DOF.
         (basix.CellType.triangle, 3, basix.LagrangeVariant.equispaced),
@@ -124,8 +123,10 @@ def test_legendre_interpolation(cell_type, degree, dof_ordering, dtype):
         (basix.CellType.prism, 4, basix.LagrangeVariant.equispaced),
         (basix.CellType.pyramid, 4, basix.LagrangeVariant.equispaced),
     ],
+    ids=lambda case: f"{case[0].name}-{case[1]}-{case[2].name}",
 )
-def test_reordered_base_transformations(celltype, degree, variant):
+def reordered_elements(request):
+    celltype, degree, variant = request.param
     args = (basix.ElementFamily.P, celltype, degree, variant)
     reference = basix.create_element(*args)
     dim = reference.dim
@@ -133,8 +134,42 @@ def test_reordered_base_transformations(celltype, degree, variant):
     order = np.random.default_rng(42).permutation(dim).tolist()
     element = basix.create_element(*args, dof_ordering=order)
 
+    return reference, order, element
+
+
+def test_reordered_base_transformations(reordered_elements):
+    reference, order, element = reordered_elements
     matrices = element.base_transformations()
     # order[i] is the new index of reference DOF i, on both matrix axes.
     np.testing.assert_allclose(
         matrices[:, order, :][:, :, order], reference.base_transformations(), rtol=0, atol=1e-12
     )
+
+
+def _base_transformation_cell_info(celltype):
+    """Yield one cell_info per base matrix: edge reversals, then face rotations and reflections."""
+    topology = basix.topology(celltype)
+    num_faces = len(topology[2]) if len(topology) == 4 else 0
+    num_edges = len(topology[1]) if len(topology) >= 3 else 0
+
+    # Edge reversal bits follow the three-bit fields reserved for faces.
+    first_edge_bit = 3 * num_faces
+    for edge in range(num_edges):
+        yield 1 << (first_edge_bit + edge)
+
+    # Each face field stores reflection in bit 0 and the rotation count in bits 1 and 2.
+    for face in range(num_faces):
+        first_face_bit = 3 * face
+        yield 2 << first_face_bit  # one rotation
+        yield 1 << first_face_bit  # one reflection
+
+
+def test_reordered_base_transformations_match_runtime(reordered_elements):
+    _, _, element = reordered_elements
+    matrices = element.base_transformations()
+    orientations = _base_transformation_cell_info(element.cell_type)
+
+    for matrix, cell_info in zip(matrices, orientations, strict=True):
+        expected = np.eye(element.dim)
+        element.T_apply(expected.ravel(), element.dim, cell_info)
+        np.testing.assert_allclose(matrix, expected, rtol=0, atol=1e-12)

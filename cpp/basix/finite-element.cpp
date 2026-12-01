@@ -68,12 +68,29 @@ constexpr int compute_value_size(maps::type map_type, int dim)
   }
 }
 //-----------------------------------------------------------------------------
-int num_transformations(cell::type cell_type)
+constexpr int num_transformations(cell::type cell_type)
 {
-  const int tdim = cell::topological_dimension(cell_type);
-  const int num_edges = tdim >= 2 ? cell::num_sub_entities(cell_type, 1) : 0;
-  const int num_faces = tdim == 3 ? cell::num_sub_entities(cell_type, 2) : 0;
-  return num_edges + 2 * num_faces;
+  switch (cell_type)
+  {
+  case cell::type::point:
+    return 0;
+  case cell::type::interval:
+    return 0;
+  case cell::type::triangle:
+    return 3;
+  case cell::type::quadrilateral:
+    return 4;
+  case cell::type::tetrahedron:
+    return 14;
+  case cell::type::hexahedron:
+    return 24;
+  case cell::type::prism:
+    return 19;
+  case cell::type::pyramid:
+    return 18;
+  default:
+    throw std::runtime_error("Cell type not yet supported");
+  }
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>

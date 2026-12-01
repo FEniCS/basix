@@ -239,20 +239,20 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
 {
   // Face 0 of the reference tetrahedron lies on x + y + z = 1, with
   // barycentric coordinates (x, y, z). Its symmetries permute (x, y, z).
-  auto family = GENERATE(element::family::RT, element::family::N1E,
-                         element::family::N2E, element::family::BDM,
-                         element::family::Regge, element::family::HHJ);
-  auto degree = GENERATE(1, 2, 3, 4);
+  const element::family family = GENERATE(
+      element::family::RT, element::family::N1E, element::family::N2E,
+      element::family::BDM, element::family::Regge, element::family::HHJ);
+  const int degree = GENERATE(1, 2, 3, 4);
   const bool tensor
       = family == element::family::Regge or family == element::family::HHJ;
   const bool dpc
       = family == element::family::N2E or family == element::family::BDM;
-  auto e = create_element<double>(family, cell::type::tetrahedron, degree,
-                                  tensor ? element::lagrange_variant::unset
-                                         : element::lagrange_variant::legendre,
-                                  dpc ? element::dpc_variant::legendre
-                                      : element::dpc_variant::unset,
-                                  false);
+  const FiniteElement<double> e = create_element<double>(
+      family, cell::type::tetrahedron, degree,
+      tensor ? element::lagrange_variant::unset
+             : element::lagrange_variant::legendre,
+      dpc ? element::dpc_variant::legendre : element::dpc_variant::unset,
+      false);
   const auto& [pts, shape] = e.x()[2][0];
   CAPTURE(static_cast<int>(family), degree);
   for (std::size_t i = 0; i < shape[0]; ++i)
@@ -276,7 +276,7 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
 TEST_CASE("Degree-51 triangular moments require symmetry on shared faces",
           "[finite-element]")
 {
-  const auto V = lagrange(cell::type::triangle, 1);
+  const FiniteElement<double> V = lagrange(cell::type::triangle, 1);
   CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::tetrahedron,
                                                polyset::type::standard, 1, 50));
   CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::triangle,

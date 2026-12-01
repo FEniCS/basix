@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <basix/cell.h>
+#include <basix/dof-transformations.h>
 #include <basix/element-families.h>
 #include <basix/finite-element.h>
 #include <basix/maps.h>
@@ -32,6 +33,15 @@ FiniteElement<double> lagrange(cell::type celltype, int degree)
                                 element::dpc_variant::unset, false);
 }
 } // namespace
+
+TEST_CASE(
+    "Permutation classification rejects two rows selecting the same column",
+    "[finite-element]")
+{
+  const auto permutations = doftransforms::as_permutations<double>(
+      {{cell::type::interval, {{1, 0, 1, 0}, {1, 2, 2}}}}, 0.0);
+  CHECK_FALSE(permutations.has_value());
+}
 
 TEST_CASE("Equispaced Lagrange permutes face DOFs in lattice order",
           "[finite-element]")

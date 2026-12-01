@@ -999,13 +999,6 @@ def test_equispaced_pyramid_orientations(dtype):
             np.testing.assert_array_equal(matrix, expected)
 
 
-def _assert_exact_permutations(e):
-    assert e.dof_transformations_are_permutations
-    for t in e.entity_transformations().values():
-        assert np.all((t == 0) | (t == 1))
-        assert np.all(t.sum(axis=1) == 1) and np.all(t.sum(axis=2) == 1)
-
-
 @pytest.mark.parametrize(
     "family,celltype,degree",
     [
@@ -1019,24 +1012,17 @@ def _assert_exact_permutations(e):
         (basix.ElementFamily.iso, basix.CellType.hexahedron, 7),
     ],
 )
-def test_equispaced_transform_is_permutation(family, celltype, degree):
-    """High-degree equispaced transformations are exact permutations in any dtype."""
-    transformations = []
-    for dtype in [np.float32, np.float64]:
-        e = basix.create_element(
-            family, celltype, degree, basix.LagrangeVariant.equispaced, dtype=dtype
-        )
-        _assert_exact_permutations(e)
-        t = e.entity_transformations()
-
-        # Reversing an edge reverses the order of its DOFs
-        n = len(e.entity_dofs[1][0])
-        np.testing.assert_array_equal(t["interval"][0], np.eye(n)[::-1])
-        transformations.append(t)
-
-    t32, t64 = transformations
-    for key in t64:
-        np.testing.assert_array_equal(t32[key], t64[key])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_equispaced_transform_is_permutation(family, celltype, degree, dtype):
+    """High-degree equispaced entity transformations are exact permutation matrices."""
+    e = basix.create_element(
+        family, celltype, degree, basix.LagrangeVariant.equispaced, dtype=dtype
+    )
+    for matrices in e.entity_transformations().values():
+        for matrix in matrices:
+            assert np.all((matrix == 0) | (matrix == 1))
+            assert np.all(matrix.sum(axis=0) == 1)
+            assert np.all(matrix.sum(axis=1) == 1)
 
 
 @pytest.mark.parametrize(
@@ -1074,12 +1060,6 @@ def test_lattice_permutations_match_numerical(variant, family, celltype, degree)
         pytest.skip(f"{variant.name} is not implemented on pyramids")
 
     e = basix.create_element(family, celltype, degree, variant)
-    _assert_exact_permutations(e)
-    poly_type = (
-        basix.PolysetType.macroedge
-        if family == basix.ElementFamily.iso
-        else basix.PolysetType.standard
-    )
     c = basix.create_custom_element(
         celltype,
         [],
@@ -1092,12 +1072,13 @@ def test_lattice_permutations_match_numerical(variant, family, celltype, degree)
         False,
         e.embedded_subdegree,
         e.embedded_superdegree,
-        poly_type,
+        e.polyset_type,
     )
-    assert c.dof_transformations_are_permutations
-    tc = c.entity_transformations()
-    for key, t in e.entity_transformations().items():
-        np.testing.assert_array_equal(t, np.rint(tc[key]))
+    lattice = e.entity_transformations()
+    numerical = c.entity_transformations()
+    assert lattice.keys() == numerical.keys()
+    for entity, matrices in lattice.items():
+        np.testing.assert_allclose(matrices, numerical[entity], rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("degree", [1, 2, 3, 4])

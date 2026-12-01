@@ -3,6 +3,7 @@
 // SPDX-License-Identifier:    MIT
 
 #include "e-lagrange.h"
+#include "cell.h"
 #include "lattice.h"
 #include "maps.h"
 #include "math.h"
@@ -269,10 +270,30 @@ FiniteElement<T> create_legendre(cell::type celltype, int degree,
       element::dpc_variant::unset, std::move(dof_ordering));
 }
 //-----------------------------------------------------------------------------
+std::map<cell::type, std::vector<std::vector<std::size_t>>>
+lattice_permutations(cell::type celltype, int degree, bool discontinuous)
+{
+  std::map<cell::type, std::vector<std::vector<std::size_t>>> perms;
+  if (discontinuous)
+    return perms;
+
+  const auto types = cell::subentity_types(celltype);
+  for (std::size_t d = 1; d + 1 < types.size(); ++d)
+  {
+    for (cell::type entity : types[d])
+    {
+      auto [it, inserted] = perms.try_emplace(entity);
+      if (inserted)
+        it->second = lattice::interior_permutations(entity, degree);
+    }
+  }
+  return perms;
+}
+//-----------------------------------------------------------------------------
 template <std::floating_point T>
-FiniteElement<T> create_bernstein(cell::type celltype, int degree,
-                                  bool discontinuous,
-                                  std::vector<int> dof_ordering)
+std::pair<std::array<std::vector<impl::mdarray_t<T, 2>>, 4>,
+          std::array<std::vector<impl::mdarray_t<T, 4>>, 4>>
+bernstein_interpolation_data(cell::type celltype, int degree)
 {
   assert(degree > 0);
   if (celltype != cell::type::interval and celltype != cell::type::triangle
@@ -451,16 +472,7 @@ FiniteElement<T> create_bernstein(cell::type celltype, int degree,
     }
   }
 
-  sobolev::space space
-      = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
-  const std::size_t ndofs
-      = polyset::dim(celltype, polyset::type::standard, degree);
-  return FiniteElement<T>(
-      element::family::P, celltype, polyset::type::standard, degree, {},
-      impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
-      impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity, space,
-      discontinuous, degree, degree, element::lagrange_variant::bernstein,
-      element::dpc_variant::unset, std::move(dof_ordering));
+  return {std::move(x), std::move(M)};
 }
 //-----------------------------------------------------------------------------
 } // namespace
@@ -497,7 +509,21 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     if (degree == 0)
       variant = lagrange_variant::unset;
     else
-      return create_bernstein<T>(celltype, degree, discontinuous, dof_ordering);
+    {
+      auto [x, M] = bernstein_interpolation_data<T>(celltype, degree);
+      const std::size_t ndofs
+          = polyset::dim(celltype, polyset::type::standard, degree);
+      const sobolev::space space
+          = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
+      // The barycentric exponents of the interior moments follow the
+      // ordering of the interior simplex lattice.
+      return FiniteElement<T>(
+          family::P, celltype, polyset::type::standard, degree, {},
+          impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
+          impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
+          space, discontinuous, degree, degree, variant, dpc_variant::unset,
+          dof_ordering, lattice_permutations(celltype, degree, discontinuous));
+    }
   }
 
   if (variant == lagrange_variant::unset)
@@ -570,7 +596,6 @@ basix::element::create_lagrange(cell::type celltype, int degree,
 
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
   std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
-  std::map<cell::type, std::vector<std::vector<std::size_t>>> permutations;
   if (degree == 0)
   {
     if (!discontinuous)
@@ -631,11 +656,6 @@ basix::element::create_lagrange(cell::type celltype, int degree,
           cell::type ct = cell::sub_entity_type(celltype, dim, e);
           const auto [pt, shape] = lattice::create<T>(ct, degree, lattice_type,
                                                       false, simplex_method);
-          if (!discontinuous and !permutations.contains(ct))
-          {
-            permutations.emplace(ct,
-                                 lattice::interior_permutations(ct, degree));
-          }
           impl::mdspan_t<const T, 2> lattice(pt.data(), shape);
           std::span<const T> x0(entity_x.data(), entity_x_shape[1]);
           impl::mdspan_t<const T, 2> entity_x_view(entity_x.data(),
@@ -680,7 +700,8 @@ basix::element::create_lagrange(cell::type celltype, int degree,
   return FiniteElement<T>(
       family::P, celltype, polyset::type::standard, degree, {}, wcoeffs, xview,
       Mview, 0, maps::type::identity, space, discontinuous, degree, degree,
-      variant, dpc_variant::unset, dof_ordering, std::move(permutations));
+      variant, dpc_variant::unset, dof_ordering,
+      lattice_permutations(celltype, degree, discontinuous));
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -732,7 +753,6 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
 
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
   std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
-  std::map<cell::type, std::vector<std::vector<std::size_t>>> permutations;
   if (degree == 0)
   {
     if (!discontinuous)
@@ -791,11 +811,6 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
           cell::type ct = cell::sub_entity_type(celltype, dim, e);
           const auto [pt, shape] = lattice::create<T>(
               ct, 2 * degree, lattice_type, false, simplex_method);
-          if (!discontinuous and !permutations.contains(ct))
-          {
-            permutations.emplace(
-                ct, lattice::interior_permutations(ct, 2 * degree));
-          }
           impl::mdspan_t<const T, 2> lattice(pt.data(), shape);
           std::span<const T> x0(entity_x.data(), entity_x_shape[1]);
           impl::mdspan_t<const T, 2> entity_x_view(entity_x.data(),
@@ -840,7 +855,8 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
       family::iso, celltype, polyset::type::macroedge, degree, {},
       impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs), xview,
       Mview, 0, maps::type::identity, space, discontinuous, degree, degree,
-      variant, dpc_variant::unset, {}, std::move(permutations));
+      variant, dpc_variant::unset, {},
+      lattice_permutations(celltype, 2 * degree, discontinuous));
 }
 //-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS

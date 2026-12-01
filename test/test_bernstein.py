@@ -199,3 +199,35 @@ def test_basis_is_polynomials(celltype, degree):
             raise AssertionError
 
     assert len(remaining) == 0
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_triangle_edge_reversal(dtype):
+    degree = 12
+    element = basix.create_element(
+        basix.ElementFamily.P,
+        basix.CellType.triangle,
+        degree,
+        basix.LagrangeVariant.bernstein,
+        dtype=dtype,
+    )
+    assert element.dof_transformations_are_permutations
+    (reversal,) = element.entity_transformations()["interval"]
+    np.testing.assert_array_equal(reversal, np.eye(degree - 1)[::-1])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_tetrahedron_face_symmetries(dtype):
+    element = basix.create_element(
+        basix.ElementFamily.P,
+        basix.CellType.tetrahedron,
+        4,
+        basix.LagrangeVariant.bernstein,
+        dtype=dtype,
+    )
+    assert element.dof_transformations_are_permutations
+    rotation, reflection = element.entity_transformations()["triangle"]
+    # The interior exponent triples are (2,1,1), (1,2,1), (1,1,2).
+    # Rotation cycles the doubled exponent; reflection exchanges the last two.
+    np.testing.assert_array_equal(rotation, [[0, 0, 1], [1, 0, 0], [0, 1, 0]])
+    np.testing.assert_array_equal(reflection, [[1, 0, 0], [0, 0, 1], [0, 1, 0]])

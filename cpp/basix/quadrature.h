@@ -58,6 +58,16 @@ std::array<std::vector<T>, 2> make_quadrature(const quadrature::type rule,
 /// @return Quadrature type that will be used by default.
 quadrature::type get_default_rule(cell::type celltype, int m);
 
+/// @brief Get a quadrature rule invariant under the cell symmetries.
+/// Integral moments on shared entities use this rule so that changing
+/// the entity orientation preserves the quadrature points and weights.
+/// @param[in] celltype Interval, triangle or quadrilateral.
+/// @param[in] m Quadrature degree.
+/// @return Symmetric quadrature type.
+/// @throws std::runtime_error for unsupported cells or triangle degrees
+/// above 84.
+quadrature::type get_symmetric_rule(cell::type celltype, int m);
+
 /// @brief Get Gauss-Lobatto-Legendre (GLL) points on the interval [0,
 /// 1].
 /// @tparam T The floating point type.

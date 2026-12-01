@@ -3,6 +3,7 @@
 // SPDX-License-Identifier:    MIT
 
 #include <basix/cell.h>
+#include <basix/lattice.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -11,6 +12,16 @@
 #include <vector>
 
 using namespace basix;
+
+TEST_CASE("Degree-zero lattice permutations fix the cell center", "[lattice]")
+{
+  auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
+                           cell::type::quadrilateral);
+  const auto perms = lattice::interior_permutations(celltype, 0);
+  REQUIRE(perms.size() == (celltype == cell::type::interval ? 1u : 2u));
+  for (const auto& perm : perms)
+    CHECK(perm == std::vector<std::size_t>{0});
+}
 
 TEST_CASE("Cell topology is consistent with the sub-entity counts", "[cell]")
 {

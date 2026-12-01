@@ -207,6 +207,23 @@ void combine_array_hash(
     combine_hashes(h, std::hash<F>{}(v));
 }
 //-----------------------------------------------------------------------------
+// Prepare the forward permutations in place and return their prepared inverses.
+std::vector<std::vector<std::size_t>>
+prepare_entity_permutations(std::span<std::vector<std::size_t>> permutations)
+{
+  std::vector<std::vector<std::size_t>> inverses;
+  inverses.reserve(permutations.size());
+  for (std::vector<std::size_t>& perm : permutations)
+  {
+    std::vector<std::size_t>& inverse = inverses.emplace_back(perm.size());
+    for (std::size_t row = 0; row < perm.size(); ++row)
+      inverse[perm[row]] = row;
+    precompute::prepare_permutation(perm);
+    precompute::prepare_permutation(inverse);
+  }
+  return inverses;
+}
+//-----------------------------------------------------------------------------
 } // namespace
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -1385,18 +1402,7 @@ FiniteElement<F>::FiniteElement(
     if (_dof_transformations_are_permutations)
     {
       for (auto& [type, type_perms] : *perms)
-      {
-        std::vector<std::vector<std::size_t>>& inverses = _eperm_inv[type];
-        for (std::vector<std::size_t>& perm : type_perms)
-        {
-          std::vector<std::size_t>& inverse
-              = inverses.emplace_back(perm.size());
-          for (std::size_t row = 0; row < perm.size(); ++row)
-            inverse[perm[row]] = row;
-          precompute::prepare_permutation(perm);
-          precompute::prepare_permutation(inverse);
-        }
-      }
+        _eperm_inv.emplace(type, prepare_entity_permutations(type_perms));
       _eperm = std::move(*perms);
     }
     else

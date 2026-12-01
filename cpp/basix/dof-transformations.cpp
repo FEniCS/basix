@@ -496,6 +496,41 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_transformation(
 
   return {std::move(transformb), {transform.extent(0), transform.extent(1)}};
 }
+//-----------------------------------------------------------------------------
+template <std::floating_point T>
+std::optional<std::vector<std::size_t>>
+as_permutation(mdspan_t<const T, 2> matrix, T tol)
+{
+  std::vector<std::size_t> perm(matrix.extent(0));
+  std::vector<bool> used(matrix.extent(1), false);
+  for (std::size_t row = 0; row < matrix.extent(0); ++row)
+  {
+    T minimum = 0;
+    T maximum = 0;
+    T sum = 0;
+    std::size_t col = 0;
+    for (std::size_t k = 0; k < matrix.extent(1); ++k)
+    {
+      const T r = matrix(row, k);
+      minimum = std::min(r, minimum);
+      if (r > maximum)
+      {
+        maximum = r;
+        col = k;
+      }
+      sum += r;
+    }
+
+    if ((matrix.extent(1) != 1 and std::abs(minimum) > tol)
+        or std::abs(maximum - 1) > tol or std::abs(sum - 1) > tol or used[col])
+    {
+      return std::nullopt;
+    }
+    used[col] = true;
+    perm[row] = col;
+  }
+  return perm;
+}
 } // namespace
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -551,33 +586,11 @@ doftransforms::as_permutations(
     std::vector<std::vector<std::size_t>>& type_perms = perms[type];
     for (std::size_t i = 0; i < trans.extent(0); ++i)
     {
-      std::vector<std::size_t>& perm = type_perms.emplace_back(trans.extent(1));
-      std::vector<bool> used(trans.extent(2), false);
-      for (std::size_t row = 0; row < trans.extent(1); ++row)
-      {
-        T rmin(0), rmax(0), rtot(0);
-        std::size_t col = 0;
-        for (std::size_t k = 0; k < trans.extent(2); ++k)
-        {
-          const T r = trans(i, row, k);
-          rmin = std::min(r, rmin);
-          if (r > rmax)
-          {
-            rmax = r;
-            col = k;
-          }
-          rtot += r;
-        }
-
-        if ((trans.extent(2) != 1 and std::abs(rmin) > tol)
-            or std::abs(rmax - 1) > tol or std::abs(rtot - 1) > tol
-            or used[col])
-        {
-          return std::nullopt;
-        }
-        used[col] = true;
-        perm[row] = col;
-      }
+      auto perm = as_permutation(
+          md::submdspan(trans, i, md::full_extent, md::full_extent), tol);
+      if (!perm)
+        return std::nullopt;
+      type_perms.push_back(std::move(*perm));
     }
   }
   return perms;

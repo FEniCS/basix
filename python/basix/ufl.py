@@ -1783,7 +1783,7 @@ def custom_element(
         wcoeffs: Matrices for the kth value index containing the
             expansion coefficients defining a polynomial basis spanning
             the polynomial space for this element. Shape is
-            ``(dim(finite element polyset), dim(Legenre polynomials))``.
+            ``(dim(finite element polyset), dim(Legendre polynomials))``.
         x: Interpolation points indexed by (entity dimension, entity number,
             point, coordinate). Supply one sequence per dimension from vertices
             through the cell, with one array per entity in Basix numbering.

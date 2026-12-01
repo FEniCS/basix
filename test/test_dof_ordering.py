@@ -113,6 +113,8 @@ def test_legendre_interpolation(cell_type, degree, dof_ordering, dtype):
 @pytest.mark.parametrize(
     "celltype,degree,variant",
     [
+        # Degree 3 gives two interior DOFs per edge and four per quadrilateral face.
+        # Triangular faces need degree 4 for a rotation to move an interior DOF.
         (basix.CellType.triangle, 3, basix.LagrangeVariant.equispaced),
         (basix.CellType.quadrilateral, 3, basix.LagrangeVariant.gll_warped),
         (basix.CellType.tetrahedron, 4, basix.LagrangeVariant.equispaced),

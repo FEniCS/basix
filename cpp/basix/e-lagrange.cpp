@@ -309,15 +309,19 @@ std::vector<std::size_t> interior_bernstein_indices(cell::type entity,
         if (i > 0 and j > 0 and i + j < degree)
           indices.push_back(index);
   }
-  else
+  else if (entity == cell::type::tetrahedron)
   {
-    assert(entity == cell::type::tetrahedron);
     std::size_t index = 0;
     for (int i = 0; i <= degree; ++i)
       for (int j = 0; j <= degree - i; ++j)
         for (int k = 0; k <= degree - i - j; ++k, ++index)
           if (i > 0 and j > 0 and k > 0 and i + j + k < degree)
             indices.push_back(index);
+  }
+  else
+  {
+    throw std::runtime_error("Interior Bernstein indices are only defined for "
+                             "intervals, triangles, and tetrahedra.");
   }
   return indices;
 }

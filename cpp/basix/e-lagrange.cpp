@@ -290,42 +290,6 @@ lattice_permutations(cell::type celltype, int degree, bool discontinuous)
   return perms;
 }
 //-----------------------------------------------------------------------------
-// Interior exponents are strictly positive in every barycentric coordinate.
-// Keep the row ordering of the tabulated Bernstein basis.
-std::vector<std::size_t> interior_bernstein_indices(cell::type entity,
-                                                    int degree)
-{
-  std::vector<std::size_t> indices;
-  if (entity == cell::type::interval)
-  {
-    for (int i = 1; i < degree; ++i)
-      indices.push_back(i);
-  }
-  else if (entity == cell::type::triangle)
-  {
-    std::size_t index = 0;
-    for (int i = 0; i <= degree; ++i)
-      for (int j = 0; j <= degree - i; ++j, ++index)
-        if (i > 0 and j > 0 and i + j < degree)
-          indices.push_back(index);
-  }
-  else if (entity == cell::type::tetrahedron)
-  {
-    std::size_t index = 0;
-    for (int i = 0; i <= degree; ++i)
-      for (int j = 0; j <= degree - i; ++j)
-        for (int k = 0; k <= degree - i - j; ++k, ++index)
-          if (i > 0 and j > 0 and k > 0 and i + j + k < degree)
-            indices.push_back(index);
-  }
-  else
-  {
-    throw std::runtime_error("Interior Bernstein indices are only defined for "
-                             "intervals, triangles, and tetrahedra.");
-  }
-  return indices;
-}
-//-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::pair<std::array<std::vector<impl::mdarray_t<T, 2>>, 4>,
           std::array<std::vector<impl::mdarray_t<T, 4>>, 4>>
@@ -360,7 +324,7 @@ bernstein_interpolation_data(cell::type celltype, int degree)
   for (std::size_t d = 1; d <= tdim; ++d)
   {
     const std::vector<std::size_t> indices
-        = interior_bernstein_indices(ct[d], degree);
+        = polynomials::impl::interior_bernstein_indices(ct[d], degree);
     const std::size_t nbub = indices.size();
     if (nbub == 0)
     {

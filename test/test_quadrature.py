@@ -1,9 +1,8 @@
-# Copyright (c) 2020-2026 Chris Richardson, Jørgen S. Dokken
+# Copyright (c) 2020 Chris Richardson
 # FEniCS Project
 # SPDX-License-Identifier: MIT
 
 import functools
-import math
 
 import numpy as np
 import pytest
@@ -246,31 +245,3 @@ def test_gauss_jacobi_rule(alpha, degree):
 
     expected = 1 / (alpha + degree + 1)
     assert np.isclose(integral, expected)
-
-
-@pytest.mark.parametrize("m", [2, 5, 10, 31, 40, 50])
-def test_gauss_jacobi_symmetric_triangle(m):
-    """The averaged Gauss-Jacobi rule is exact to degree m, with positive weights."""
-    pts, wts = basix.make_quadrature(
-        basix.CellType.triangle, m, rule=basix.QuadratureType.gauss_jacobi_symmetric
-    )
-    gj_pts, _ = basix.make_quadrature(
-        basix.CellType.triangle, m, rule=basix.QuadratureType.gauss_jacobi
-    )
-    assert len(wts) == 3 * len(gj_pts)
-    assert np.all(wts > 0)
-    assert np.all(pts > 0) and np.all(pts.sum(axis=1) < 1)
-    for a in range(m + 1):
-        for b in range(m + 1 - a):
-            exact = math.factorial(a) * math.factorial(b) / math.factorial(a + b + 2)
-            approx = np.sum(wts * pts[:, 0] ** a * pts[:, 1] ** b)
-            assert np.isclose(approx, exact, rtol=1e-11, atol=0)
-
-
-@pytest.mark.parametrize("cell", [basix.CellType.interval, basix.CellType.quadrilateral])
-def test_gauss_jacobi_symmetric_tensor(cell):
-    """On the interval and quadrilateral the rule is Gauss-Jacobi."""
-    pts, wts = basix.make_quadrature(cell, 7, rule=basix.QuadratureType.gauss_jacobi_symmetric)
-    gj_pts, gj_wts = basix.make_quadrature(cell, 7, rule=basix.QuadratureType.gauss_jacobi)
-    np.testing.assert_array_equal(pts, gj_pts)
-    np.testing.assert_array_equal(wts, gj_wts)

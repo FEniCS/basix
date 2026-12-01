@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstddef>
 #include <span>
+#include <stdexcept>
 #include <vector>
 
 using namespace basix;
@@ -31,32 +32,6 @@ FiniteElement<double> lagrange(cell::type celltype, int degree)
   return create_element<double>(element::family::P, celltype, degree,
                                 element::lagrange_variant::equispaced,
                                 element::dpc_variant::unset, false);
-}
-
-/// Check that points on face 0 of the reference tetrahedron are mapped
-/// onto themselves by the face symmetries
-/// @param[in] pts Points (row-major, shape `(npoints, 3)`).
-void check_face_0_symmetric(std::span<const double> pts)
-{
-  // Face 0 lies on x + y + z = 1, with barycentric coordinates (x, y,
-  // z). Its symmetries permute (x, y, z).
-  const std::size_t npts = pts.size() / 3;
-  for (std::size_t i = 0; i < npts; ++i)
-  {
-    std::array<double, 3> p{pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]};
-    std::ranges::sort(p);
-    do
-    {
-      bool found = false;
-      for (std::size_t j = 0; j < npts and !found; ++j)
-      {
-        found = std::abs(pts[j * 3] - p[0]) + std::abs(pts[j * 3 + 1] - p[1])
-                    + std::abs(pts[j * 3 + 2] - p[2])
-                < 1e-12;
-      }
-      CHECK(found);
-    } while (std::ranges::next_permutation(p).found);
-  }
 }
 } // namespace
 
@@ -259,6 +234,8 @@ TEST_CASE("Lagrange elements are H1 and embed degree-k polynomials",
 TEST_CASE("Face interpolation points are invariant under the face symmetries",
           "[finite-element]")
 {
+  // Face 0 of the reference tetrahedron lies on x + y + z = 1, with
+  // barycentric coordinates (x, y, z). Its symmetries permute (x, y, z).
   auto family = GENERATE(element::family::RT, element::family::N1E,
                          element::family::N2E, element::family::BDM,
                          element::family::Regge, element::family::HHJ);
@@ -273,21 +250,34 @@ TEST_CASE("Face interpolation points are invariant under the face symmetries",
                                   dpc ? element::dpc_variant::legendre
                                       : element::dpc_variant::unset,
                                   false);
+  const auto& [pts, shape] = e.x()[2][0];
   CAPTURE(static_cast<int>(family), degree);
-  check_face_0_symmetric(e.x()[2][0].first);
+  for (std::size_t i = 0; i < shape[0]; ++i)
+  {
+    std::array<double, 3> p{pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]};
+    std::ranges::sort(p);
+    do
+    {
+      bool found = false;
+      for (std::size_t j = 0; j < shape[0] and !found; ++j)
+      {
+        found = std::abs(pts[j * 3] - p[0]) + std::abs(pts[j * 3 + 1] - p[1])
+                    + std::abs(pts[j * 3 + 2] - p[2])
+                < 1e-12;
+      }
+      CHECK(found);
+    } while (std::ranges::next_permutation(p).found);
+  }
 }
 
-TEST_CASE("Face moments above degree 30 are invariant under the face "
-          "symmetries",
+TEST_CASE("Degree-31 triangular moments require symmetry on shared faces",
           "[finite-element]")
 {
-  const FiniteElement<double> V = lagrange(cell::type::triangle, 1);
-  for (int q_deg : {31, 40})
-  {
-    CAPTURE(q_deg);
-    const auto [x, xshape, M, Mshape] = moments::make_integral_moments(
-        V, cell::type::tetrahedron, polyset::type::standard, 1, q_deg);
-    REQUIRE(xshape[1] == 3);
-    check_face_0_symmetric(x[0]);
-  }
+  const auto V = lagrange(cell::type::triangle, 1);
+  CHECK_NOTHROW(moments::make_integral_moments(V, cell::type::triangle,
+                                               polyset::type::standard, 1, 31));
+  CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
+                                                 polyset::type::standard, 1,
+                                                 31),
+                  std::runtime_error);
 }

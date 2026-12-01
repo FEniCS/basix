@@ -21,8 +21,6 @@ enum class type
   gauss_jacobi = 1,
   gll = 2,
   xiao_gimbutas = 3,
-  gauss_jacobi_symmetric = 4, ///< Gauss-Jacobi averaged over the cell
-                              ///< symmetries
   zienkiewicz_taylor = 20,
   keast = 21,
   strang_fix = 22,
@@ -65,7 +63,8 @@ quadrature::type get_default_rule(cell::type celltype, int m);
 /// @param[in] celltype Interval, triangle or quadrilateral.
 /// @param[in] m Quadrature degree.
 /// @return Symmetric quadrature type.
-/// @throws std::runtime_error for unsupported cells.
+/// @throws std::runtime_error for unsupported cells or triangle degrees
+/// above 30.
 quadrature::type get_symmetric_rule(cell::type celltype, int m);
 
 /// @brief Get Gauss-Lobatto-Legendre (GLL) points on the interval [0,

@@ -12,7 +12,6 @@
 #include <concepts>
 #include <cstddef>
 #include <iterator>
-#include <limits>
 #include <numeric>
 #include <span>
 #include <stdexcept>
@@ -472,79 +471,7 @@ std::array<std::vector<T>, 2> make_gauss_jacobi_quadrature(cell::type celltype,
     throw std::runtime_error("Unsupported celltype for make_quadrature");
   }
 }
-//-----------------------------------------------------------------------------
-/// @brief Gauss-Jacobi rule averaged over the symmetries of the cell.
-///
-/// On a triangle, the Gauss-Jacobi rule is mapped by each of the six
-/// vertex permutations, the weights are divided by six, and coincident
-/// points are merged. Each permutation is an affine map of the triangle
-/// onto itself with unit Jacobian determinant, so the averaged rule is
-/// exact to the same degree, with positive weights and interior points.
-/// On the interval and quadrilateral, the Gauss-Jacobi rule is already
-/// symmetric.
-///
-/// @param[in] celltype Interval, triangle or quadrilateral.
-/// @param[in] m Maximum degree of polynomial that the rule integrates
-/// exactly.
-/// @return Points (row-major, shape `(npoints, tdim)`) and weights.
-template <std::floating_point T>
-std::array<std::vector<T>, 2>
-make_symmetric_gauss_jacobi_quadrature(cell::type celltype, std::size_t m)
-{
-  if (celltype == cell::type::interval or celltype == cell::type::quadrilateral)
-  {
-    return make_gauss_jacobi_quadrature<T>(celltype, m);
-  }
-  if (celltype != cell::type::triangle)
-  {
-    throw std::invalid_argument("Symmetric Gauss-Jacobi quadrature requires an "
-                                "interval, triangle or quadrilateral.");
-  }
 
-  const auto [pts, wts]
-      = make_gauss_jacobi_quadrature<T>(cell::type::triangle, m);
-
-  // Image (x, y, weight) of each point under each vertex permutation,
-  // acting on the barycentric coordinates (1 - x - y, x, y)
-  constexpr std::array<std::array<std::size_t, 3>, 6> perms
-      = {{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}};
-  std::vector<std::array<T, 3>> images;
-  images.reserve(perms.size() * wts.size());
-  for (std::size_t i = 0; i < wts.size(); ++i)
-  {
-    const std::array<T, 3> b
-        = {1 - pts[2 * i] - pts[2 * i + 1], pts[2 * i], pts[2 * i + 1]};
-    for (const std::array<std::size_t, 3>& p : perms)
-      images.push_back({b[p[1]], b[p[2]], wts[i] / perms.size()});
-  }
-
-  // Merge images that coincide up to rounding. Distinct points are
-  // O(1/m^2) apart.
-  const T tol = 100 * std::numeric_limits<T>::epsilon();
-  std::ranges::sort(images, {}, [](const std::array<T, 3>& q) { return q[0]; });
-  std::vector<bool> merged(images.size(), false);
-  std::vector<T> x, w;
-  for (std::size_t i = 0; i < images.size(); ++i)
-  {
-    if (merged[i])
-      continue;
-
-    T wi = images[i][2];
-    for (std::size_t j = i + 1;
-         j < images.size() and images[j][0] - images[i][0] <= tol; ++j)
-    {
-      if (!merged[j] and std::abs(images[j][1] - images[i][1]) <= tol)
-      {
-        wi += images[j][2];
-        merged[j] = true;
-      }
-    }
-    x.insert(x.end(), {images[i][0], images[i][1]});
-    w.push_back(wi);
-  }
-
-  return {std::move(x), std::move(w)};
-}
 //-----------------------------------------------------------------------------
 
 /// The Gauss-Lobatto-Legendre quadrature rules on the interval using
@@ -5052,7 +4979,8 @@ quadrature::type quadrature::get_symmetric_rule(cell::type celltype, int m)
     {
       return type::xiao_gimbutas;
     }
-    return type::gauss_jacobi_symmetric;
+    throw std::runtime_error(
+        "Symmetric triangle quadrature is only available through degree 30.");
   }
   default:
     throw std::runtime_error(
@@ -5089,8 +5017,6 @@ quadrature::make_quadrature(quadrature::type rule, cell::type celltype,
                                 polytype, m);
     case quadrature::type::gauss_jacobi:
       return make_gauss_jacobi_quadrature<T>(celltype, m);
-    case quadrature::type::gauss_jacobi_symmetric:
-      return make_symmetric_gauss_jacobi_quadrature<T>(celltype, m);
     case quadrature::type::gll:
       return make_gll_quadrature<T>(celltype, m);
     case quadrature::type::xiao_gimbutas:

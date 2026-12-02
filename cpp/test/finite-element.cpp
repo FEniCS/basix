@@ -111,17 +111,17 @@ TEST_CASE("Supplied DOF permutations are checked against the element",
   // Too many transformations, wrong size, not a permutation, missing
   // and extra sub-entity types
   CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}, {1, 0}}}}),
-                  std::runtime_error);
-  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}), std::runtime_error);
+                  std::invalid_argument);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}), std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{0, 0}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{0, 2}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::triangle, {{}, {}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}}},
                           {cell::type::triangle, {{}, {}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
 }
 
 TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")

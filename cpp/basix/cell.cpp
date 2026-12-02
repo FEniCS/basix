@@ -52,7 +52,7 @@ cell::geometry(cell::type celltype)
              0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0},
             {8, 3}};
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -142,7 +142,7 @@ std::vector<std::vector<std::vector<int>>> cell::topology(cell::type celltype)
     return t;
   }
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -294,7 +294,7 @@ cell::sub_entity_connectivity(cell::type celltype)
     return t;
   }
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -319,7 +319,7 @@ int cell::topological_dimension(cell::type cell_type)
   case cell::type::pyramid:
     return 3;
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -330,11 +330,11 @@ cell::sub_entity_geometry(cell::type celltype, int dim, int index)
   const std::vector<std::vector<std::vector<int>>> cell_topology
       = cell::topology(celltype);
   if (dim < 0 or dim >= (int)cell_topology.size())
-    throw std::runtime_error("Invalid dimension for sub-entity");
+    throw std::invalid_argument("Invalid dimension for sub-entity");
 
   const std::vector<std::vector<int>>& t = cell_topology[dim];
   if (index < 0 or index >= (int)t.size())
-    throw std::runtime_error("Invalid entity index");
+    throw std::invalid_argument("Invalid entity index");
 
   const auto [cell_geometry, shape] = cell::geometry<T>(celltype);
   mdspan_t<const T, 2> geometry(cell_geometry.data(), shape);
@@ -379,7 +379,7 @@ int cell::num_sub_entities(cell::type celltype, int dim)
   case cell::type::pyramid:
     return pyramid[dim];
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //----------------------------------------------------------------------------
@@ -429,7 +429,7 @@ T cell::volume(cell::type cell_type)
   case cell::type::pyramid:
     return 1.0 / 3.0;
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -507,7 +507,7 @@ cell::facet_normals(cell::type cell_type)
     return {normal, shape};
   }
   default:
-    throw std::runtime_error("Wrong topological dimension");
+    throw std::invalid_argument("Wrong topological dimension");
   }
 }
 //-----------------------------------------------------------------------------
@@ -560,7 +560,7 @@ cell::scaled_facet_normals(cell::type cell_type)
     return {normal, shape};
   }
   default:
-    throw std::runtime_error("Wrong topological dimension");
+    throw std::invalid_argument("Wrong topological dimension");
   }
 }
 //-----------------------------------------------------------------------------
@@ -668,7 +668,7 @@ std::vector<std::vector<cell::type>> cell::subentity_types(cell::type cell_type)
              cell::type::triangle, cell::type::triangle, cell::type::triangle},
             {cell::type::pyramid}};
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -679,7 +679,7 @@ cell::entity_jacobians(cell::type cell_type, std::size_t e_dim)
   std::size_t tdim = cell::topological_dimension(cell_type);
   if ((e_dim >= tdim))
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Entity jacobians supported for entity of dimension "
         + std::to_string(e_dim) + "for cell of dimension "
         + std::to_string(tdim));
@@ -710,7 +710,7 @@ cell::facet_jacobians(cell::type cell_type)
   std::size_t tdim = cell::topological_dimension(cell_type);
   if (tdim != 2 and tdim != 3)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Facet jacobians not supported for this cell type.");
   }
 
@@ -724,7 +724,7 @@ cell::edge_jacobians(cell::type cell_type)
   std::size_t tdim = cell::topological_dimension(cell_type);
   if (tdim != 3)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Edge jacobians not supported for this cell type.");
   }
   return entity_jacobians<T>(cell_type, 1);

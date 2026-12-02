@@ -28,11 +28,11 @@ FiniteElement<T> basix::element::create_hermite(cell::type celltype, int degree,
   if (celltype != cell::type::interval and celltype != cell::type::triangle
       and celltype != cell::type::tetrahedron)
   {
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 
   if (degree != 3)
-    throw std::runtime_error("Hermite element must have degree 3");
+    throw std::invalid_argument("Hermite element must have degree 3");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
   const std::size_t ndofs

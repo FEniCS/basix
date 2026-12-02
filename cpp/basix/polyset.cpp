@@ -924,7 +924,7 @@ void tabulate_polyset_triangle_macroedge_derivs(
   }
   else
   {
-    throw std::runtime_error("Only degree 0 to 2 macro polysets are currently "
+    throw std::invalid_argument("Only degree 0 to 2 macro polysets are currently "
                              "implemented on a triangle.");
   }
 }
@@ -1257,7 +1257,7 @@ void tabulate_polyset_tetrahedron_macroedge_derivs(
   }
   else
   {
-    throw std::runtime_error("Only degree 0 and 1 macro polysets are currently "
+    throw std::invalid_argument("Only degree 0 and 1 macro polysets are currently "
                              "implemented on a tetrahedron.");
   }
 }
@@ -2966,7 +2966,7 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
       tabulate_polyset_hex_derivs(P, d, n, x);
       return;
     default:
-      throw std::runtime_error("Polynomial set: unsupported cell type");
+      throw std::invalid_argument("Polynomial set: unsupported cell type");
     }
   case polyset::type::macroedge:
     switch (celltype)
@@ -2990,10 +2990,10 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
       tabulate_polyset_hexahedron_macroedge_derivs(P, d, n, x);
       return;
     default:
-      throw std::runtime_error("Polynomial set: unsupported cell type");
+      throw std::invalid_argument("Polynomial set: unsupported cell type");
     }
   default:
-    throw std::runtime_error("Polynomial set: unsupported polynomial type.");
+    throw std::invalid_argument("Polynomial set: unsupported polynomial type.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -3103,7 +3103,7 @@ polyset::type polyset::superset(cell::type, polyset::type type1,
     return type2;
   if (type2 == polyset::type::standard)
     return type1;
-  throw std::runtime_error("Unsupported superset of polynomial sets.");
+  throw std::invalid_argument("Unsupported superset of polynomial sets.");
 }
 //-----------------------------------------------------------------------------
 polyset::type polyset::restriction(polyset::type ptype, cell::type cell,
@@ -3113,6 +3113,6 @@ polyset::type polyset::restriction(polyset::type ptype, cell::type cell,
     return polyset::type::standard;
   if (cell == restriction_cell)
     return ptype;
-  throw std::runtime_error("Unsupported restriction of polynomial sets.");
+  throw std::invalid_argument("Unsupported restriction of polynomial sets.");
 }
 //-----------------------------------------------------------------------------

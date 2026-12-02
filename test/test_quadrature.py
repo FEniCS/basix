@@ -137,7 +137,7 @@ def test_worku_hicken_zingg_tri(m):
 
 
 def test_worku_hicken_zingg_tri_degree_limit():
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError):
         basix.make_quadrature(
             basix.CellType.triangle, 85, rule=basix.QuadratureType.worku_hicken_zingg
         )

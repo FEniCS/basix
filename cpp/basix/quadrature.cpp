@@ -507,7 +507,7 @@ std::array<std::vector<T>, 2> make_gauss_jacobi_quadrature(cell::type celltype,
   case cell::type::tetrahedron:
     return make_quadrature_tetrahedron_collapsed<T>(np);
   default:
-    throw std::runtime_error("Unsupported celltype for make_quadrature");
+    throw std::invalid_argument("Unsupported celltype for make_quadrature");
   }
 }
 
@@ -522,7 +522,7 @@ std::array<std::vector<T>, 2> compute_gll_rule(int m)
 {
   if (m < 2)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Gauss-Lobatto-Legendre quadrature invalid for fewer than 2 points");
   }
 
@@ -603,15 +603,15 @@ std::array<std::vector<T>, 2> make_gll_quadrature(cell::type celltype,
     return {std::move(pts), std::move(wts)};
   }
   case cell::type::prism:
-    throw std::runtime_error("Prism not yet supported");
+    throw std::invalid_argument("Prism not yet supported");
   case cell::type::pyramid:
-    throw std::runtime_error("Pyramid not yet supported");
+    throw std::invalid_argument("Pyramid not yet supported");
   case cell::type::triangle:
-    throw std::runtime_error("Triangle not yet supported");
+    throw std::invalid_argument("Triangle not yet supported");
   case cell::type::tetrahedron:
-    throw std::runtime_error("Tetrahedron not yet supported");
+    throw std::invalid_argument("Tetrahedron not yet supported");
   default:
-    throw std::runtime_error("Unsupported celltype for make_quadrature");
+    throw std::invalid_argument("Unsupported celltype for make_quadrature");
   }
 }
 //-----------------------------------------------------------------------------
@@ -691,10 +691,10 @@ std::array<std::vector<T>, 2> make_strang_fix_quadrature(cell::type celltype,
       return {std::move(x), std::move(w)};
     }
     else
-      throw std::runtime_error("Strang-Fix not implemented for this order.");
+      throw std::invalid_argument("Strang-Fix not implemented for this order.");
   }
 
-  throw std::runtime_error("Strang-Fix not implemented for this cell type.");
+  throw std::invalid_argument("Strang-Fix not implemented for this cell type.");
 }
 //-------------------------------------------------------------------------------------------------------
 template <std::floating_point T>
@@ -710,7 +710,7 @@ make_zienkiewicz_taylor_quadrature(cell::type celltype, std::size_t m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Zienkiewicz-Taylor not implemented for this order.");
     }
   }
@@ -747,12 +747,12 @@ make_zienkiewicz_taylor_quadrature(cell::type celltype, std::size_t m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Zienkiewicz-Taylor not implemented for this order.");
     }
   }
 
-  throw std::runtime_error(
+  throw std::invalid_argument(
       "Zienkiewicz-Taylor not implemented for this cell type.");
 }
 //-----------------------------------------------------------------------------
@@ -986,10 +986,10 @@ std::array<std::vector<T>, 2> make_keast_quadrature(cell::type celltype,
       return {std::move(x), std::move(w)};
     }
     else
-      throw std::runtime_error("Keast not implemented for this order.");
+      throw std::invalid_argument("Keast not implemented for this order.");
   }
   else
-    throw std::runtime_error("Keast not implemented for this cell type.");
+    throw std::invalid_argument("Keast not implemented for this cell type.");
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -10482,7 +10482,7 @@ std::array<std::vector<T>, 2> make_xiao_gimbutas_quadrature(cell::type celltype,
       return {std::move(x), std::move(w)};
     }
     else
-      throw std::runtime_error("Xiao-Gimbutas not implemented for this order.");
+      throw std::invalid_argument("Xiao-Gimbutas not implemented for this order.");
   }
   else if (celltype == cell::type::tetrahedron)
   {
@@ -12084,11 +12084,11 @@ std::array<std::vector<T>, 2> make_xiao_gimbutas_quadrature(cell::type celltype,
       return {std::move(x), std::move(w)};
     }
     else
-      throw std::runtime_error("Xiao-Gimbutas not implemented for this order.");
+      throw std::invalid_argument("Xiao-Gimbutas not implemented for this order.");
   }
   else
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Xiao-Gimbutas is only implemented for triangles.");
   }
 }
@@ -55100,13 +55100,13 @@ make_worku_hicken_zingg_quadrature(cell::type celltype, int m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Worku-Hicken-Zingg not implemented for this order.");
     }
   }
   else
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Worku-Hicken-Zingg is only implemented for triangles.");
   }
 }
@@ -55284,7 +55284,7 @@ make_macroedge_quadrature(quadrature::type rule, cell::type celltype, int m)
     return {std::move(x), std::move(w)};
   }
   default:
-    throw std::runtime_error("Macro quadrature not supported on this cell.");
+    throw std::invalid_argument("Macro quadrature not supported on this cell.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -55343,11 +55343,11 @@ quadrature::type quadrature::get_symmetric_rule(cell::type celltype, int m)
     {
       return type::worku_hicken_zingg;
     }
-    throw std::runtime_error(
+    throw std::out_of_range(
         "Symmetric triangle quadrature is only available through degree 84.");
   }
   default:
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Symmetric quadrature is only supported on intervals, triangles and "
         "quadrilaterals.");
   }
@@ -55397,12 +55397,12 @@ quadrature::make_quadrature(quadrature::type rule, cell::type celltype,
     case quadrature::type::strang_fix:
       return make_strang_fix_quadrature<T>(celltype, m);
     default:
-      throw std::runtime_error("Unknown quadrature rule");
+      throw std::invalid_argument("Unknown quadrature rule");
     }
   case polyset::type::macroedge:
     return make_macroedge_quadrature<T>(rule, celltype, m);
   default:
-    throw std::runtime_error("Unsupported polyset type");
+    throw std::invalid_argument("Unsupported polyset type");
   }
 }
 //-----------------------------------------------------------------------------

@@ -55343,7 +55343,7 @@ quadrature::type quadrature::get_symmetric_rule(cell::type celltype, int m)
     {
       return type::worku_hicken_zingg;
     }
-    throw std::out_of_range(
+    throw std::invalid_argument(
         "Symmetric triangle quadrature is only available through degree 84.");
   }
   default:

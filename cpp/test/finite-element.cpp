@@ -376,5 +376,5 @@ TEST_CASE("Triangle cell moments accept quadrature degrees above the symmetric "
   CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
                                                  polyset::type::standard, 1,
                                                  85),
-                  std::runtime_error);
+                  std::invalid_argument);
 }

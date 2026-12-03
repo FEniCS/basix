@@ -64,7 +64,7 @@ def test_create_element(cell, degree, family, variant):
     try:
         element = basix.create_element(family, cell, degree, *variant)
         assert element.degree == degree
-    except RuntimeError as e:
+    except ValueError as e:
         # Don't allow cryptic "dgesv failed" messages
         if len(e.args) == 0 or "dgesv" in e.args[0]:
             raise e

@@ -373,7 +373,7 @@ public:
   /// otherwise (rotation, then reflection), each of size equal to the
   /// number of DOFs on that sub-entity. If empty, the base
   /// transformations are computed from `x` and `M`.
-  /// @throws std::runtime_error if `permutations` is not empty and does
+  /// @throws std::invalid_argument if `permutations` is not empty and does
   /// not have this structure.
   FiniteElement(
       element::family family, cell::type cell_type, polyset::type poly_type,
@@ -663,7 +663,7 @@ public:
       return [](O& u, const P& U, const Q& J, F detJ, const R& K)
       { maps::double_contravariant_piola(u, U, J, detJ, K); };
     default:
-      throw std::runtime_error("Map not implemented");
+      throw std::invalid_argument("Map not implemented");
     }
   }
 
@@ -890,7 +890,7 @@ public:
       entity_info = cell_info >> (3 * entity_index) & 7;
       break;
     default:
-      throw std::runtime_error("Unsupported cell dimension");
+      throw std::invalid_argument("Unsupported cell dimension");
     }
     permute_subentity_closure(d, entity_info, entity_type);
   }
@@ -928,7 +928,7 @@ public:
       entity_info = cell_info >> (3 * entity_index) & 7;
       break;
     default:
-      throw std::runtime_error("Unsupported cell dimension");
+      throw std::invalid_argument("Unsupported cell dimension");
     }
     permute_subentity_closure_inv(d, entity_info, entity_type);
   }
@@ -987,7 +987,7 @@ public:
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Invalid dimension for permute_subentity_closure");
     }
   }
@@ -1042,7 +1042,7 @@ public:
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Invalid dimension for permute_subentity_closure");
     }
   }

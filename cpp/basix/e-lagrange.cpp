@@ -109,7 +109,7 @@ variant_to_lattice(cell::type celltype, element::lagrange_variant variant)
   case element::lagrange_variant::gl_centroid:
     return {lattice::type::gl, lattice::simplex_method::centroid, false};
   default:
-    throw std::runtime_error("Unsupported variant");
+    throw std::invalid_argument("Unsupported variant");
   }
 }
 //-----------------------------------------------------------------------------
@@ -122,7 +122,7 @@ FiniteElement<T> create_d_lagrange(cell::type celltype, int degree,
 {
   if (celltype == cell::type::prism or celltype == cell::type::pyramid)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "This variant is not yet supported on prisms and pyramids.");
   }
 
@@ -173,7 +173,7 @@ create_d_iso(cell::type celltype, int degree, element::lagrange_variant variant,
 {
   if (celltype == cell::type::prism or celltype == cell::type::pyramid)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "This variant is not yet supported on prisms and pyramids.");
   }
 

@@ -230,7 +230,7 @@ FiniteElement<T> element::create_nedelec(cell::type celltype, int degree,
                                          bool discontinuous)
 {
   if (degree < 1)
-    throw std::runtime_error("Degree must be at least 1");
+    throw std::invalid_argument("Degree must be at least 1");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
 
@@ -264,7 +264,7 @@ FiniteElement<T> element::create_nedelec(cell::type celltype, int degree,
     break;
   }
   default:
-    throw std::runtime_error("Invalid celltype in Nedelec");
+    throw std::invalid_argument("Invalid celltype in Nedelec");
   }
 
   // Integral representation for the boundary (edge) dofs
@@ -359,10 +359,10 @@ FiniteElement<T> element::create_nedelec2(cell::type celltype, int degree,
                                           bool discontinuous)
 {
   if (celltype != cell::type::triangle and celltype != cell::type::tetrahedron)
-    throw std::runtime_error("Invalid celltype in Nedelec");
+    throw std::invalid_argument("Invalid celltype in Nedelec");
 
   if (degree < 1)
-    throw std::runtime_error("Degree must be at least 1");
+    throw std::invalid_argument("Degree must be at least 1");
 
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
   std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;

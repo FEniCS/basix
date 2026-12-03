@@ -30,11 +30,11 @@ FiniteElement<T> basix::element::create_rtc(cell::type celltype, int degree,
   if (celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 
   if (degree < 1)
-    throw std::runtime_error("Degree must be at least 1");
+    throw std::invalid_argument("Degree must be at least 1");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
 
@@ -167,11 +167,11 @@ FiniteElement<T> basix::element::create_nce(cell::type celltype, int degree,
   if (celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 
   if (degree < 1)
-    throw std::runtime_error("Degree must be at least 1");
+    throw std::invalid_argument("Degree must be at least 1");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
 

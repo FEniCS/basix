@@ -756,12 +756,15 @@ def sympy_lagrange(celltype, n):
     raise NotImplementedError
 
 
-def test_point():
+@pytest.mark.parametrize("order", [0, 1, 2])
+@pytest.mark.parametrize("num_points", [1, 2])
+def test_point(order, num_points):
     lagrange = basix.create_element(
         basix.ElementFamily.P, basix.CellType.point, 0, discontinuous=True
     )
-    assert np.allclose(lagrange.tabulate(0, np.array([[]])), [[[1]]])
-    assert np.allclose(lagrange.tabulate(0, np.array([[], []])), [[[1, 1]]])
+    values = lagrange.tabulate(order, np.empty((num_points, 0)))
+    np.testing.assert_array_equal(values, np.ones((1, num_points, 1, 1)))
+    assert basix.index() == 0
 
 
 @pytest.mark.parametrize("n", [1, 2, 3, 4, 5])

@@ -455,25 +455,49 @@ basix::element::create_lagrange(cell::type celltype, int degree,
   if (variant == lagrange_variant::legendre)
     return create_legendre<T>(celltype, degree, discontinuous, dof_ordering);
 
-  if (variant == element::lagrange_variant::bernstein)
+  const std::size_t tdim = cell::topological_dimension(celltype);
+  const auto create_from_interpolation_data
+      = [celltype, degree, discontinuous, &variant, &dof_ordering,
+         tdim](impl::mdspan_t<const T, 2> wcoeffs, auto& x, auto& M)
+  {
+    std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
+    std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+    std::array<std::vector<std::vector<T>>, 4> xbuffer;
+    std::array<std::vector<std::vector<T>>, 4> Mbuffer;
+    if (discontinuous)
+    {
+      std::array<std::vector<std::array<std::size_t, 2>>, 4> xshape;
+      std::array<std::vector<std::array<std::size_t, 4>>, 4> Mshape;
+      std::tie(xbuffer, xshape, Mbuffer, Mshape)
+          = make_discontinuous(xview, Mview, tdim, 1);
+      xview = impl::to_mdspan(xbuffer, xshape);
+      Mview = impl::to_mdspan(Mbuffer, Mshape);
+    }
+
+    const sobolev::space space
+        = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
+
+    return FiniteElement<T>(
+        family::P, celltype, polyset::type::standard, degree, {}, wcoeffs,
+        xview, Mview, 0, maps::type::identity, space, discontinuous, degree,
+        degree, variant, dpc_variant::unset, dof_ordering,
+        lattice_permutations(celltype, degree, discontinuous));
+  };
+
+  if (variant == lagrange_variant::bernstein)
   {
     if (degree == 0)
       variant = lagrange_variant::unset;
     else
     {
+      // The barycentric exponents of the interior moments follow the
+      // ordering of the interior simplex lattice.
       auto [x, M] = bernstein_interpolation_data<T>(celltype, degree);
       const std::size_t ndofs
           = polyset::dim(celltype, polyset::type::standard, degree);
-      const sobolev::space space
-          = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
-      // The barycentric exponents of the interior moments follow the
-      // ordering of the interior simplex lattice.
-      return FiniteElement<T>(
-          family::P, celltype, polyset::type::standard, degree, {},
-          impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
-          impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
-          space, discontinuous, degree, degree, variant, dpc_variant::unset,
-          dof_ordering, lattice_permutations(celltype, degree, discontinuous));
+      const std::vector<T> coeffs = math::eye<T>(ndofs);
+      return create_from_interpolation_data(
+          impl::mdspan_t<const T, 2>(coeffs.data(), ndofs, ndofs), x, M);
     }
   }
 
@@ -504,7 +528,6 @@ basix::element::create_lagrange(cell::type celltype, int degree,
                                 simplex_method, dof_ordering);
   }
 
-  const std::size_t tdim = cell::topological_dimension(celltype);
   const std::size_t psize
       = polyset::dim(celltype, polyset::type::standard, degree);
   const std::size_t ndofs
@@ -631,28 +654,7 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     }
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
-  std::array<std::vector<std::vector<T>>, 4> xbuffer;
-  std::array<std::vector<std::vector<T>>, 4> Mbuffer;
-  if (discontinuous)
-  {
-    std::array<std::vector<std::array<std::size_t, 2>>, 4> xshape;
-    std::array<std::vector<std::array<std::size_t, 4>>, 4> Mshape;
-    std::tie(xbuffer, xshape, Mbuffer, Mshape)
-        = make_discontinuous(xview, Mview, tdim, 1);
-    xview = impl::to_mdspan(xbuffer, xshape);
-    Mview = impl::to_mdspan(Mbuffer, Mshape);
-  }
-
-  sobolev::space space
-      = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
-
-  return FiniteElement<T>(
-      family::P, celltype, polyset::type::standard, degree, {}, wcoeffs, xview,
-      Mview, 0, maps::type::identity, space, discontinuous, degree, degree,
-      variant, dpc_variant::unset, dof_ordering,
-      lattice_permutations(celltype, degree, discontinuous));
+  return create_from_interpolation_data(wcoeffs, x, M);
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>

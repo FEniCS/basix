@@ -427,11 +427,12 @@ public:
   std::array<std::size_t, 4> tabulate_shape(std::size_t nd,
                                             std::size_t num_points) const
   {
+    // Number of derivatives, C(nd + tdim, tdim). Each step gives
+    // C(tdim + i, i) exactly, and the intermediate value is at most nd
+    // times the result.
     std::size_t ndsize = 1;
     for (std::size_t i = 1; i <= nd; ++i)
-      ndsize *= (_cell_tdim + i);
-    for (std::size_t i = 1; i <= nd; ++i)
-      ndsize /= i;
+      ndsize = ndsize * (_cell_tdim + i) / i;
     std::size_t vs = std::accumulate(_value_shape.begin(), _value_shape.end(),
                                      std::size_t{1}, std::multiplies{});
     std::size_t ndofs = _coeffs.second[0];

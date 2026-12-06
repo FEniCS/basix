@@ -21,6 +21,7 @@
 # Modified by Marie E. Rognes, 2010
 # Modified by Lizao Li, 2016
 
+import math
 import random
 
 import numpy as np
@@ -256,6 +257,26 @@ def test_tabulation_storage(dtype):
     assert empty.dtype == dtype
     del element, points, other
     np.testing.assert_allclose(values, expected, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        basix.CellType.interval,
+        basix.CellType.triangle,
+        basix.CellType.quadrilateral,
+        basix.CellType.tetrahedron,
+        basix.CellType.hexahedron,
+    ],
+)
+def test_tabulate_high_derivative_shape(cell):
+    """The number of derivatives is C(n + tdim, tdim) for high orders n."""
+    element = basix.create_element(basix.ElementFamily.P, cell, 1)
+    tdim = len(basix.topology(cell)) - 1
+    points = np.zeros((1, tdim))
+    for n in range(26):
+        values = element.tabulate(n, points)
+        assert values.shape == (math.comb(n + tdim, tdim), 1, element.dim, 1)
 
 
 def test_hash_dof_ordering():

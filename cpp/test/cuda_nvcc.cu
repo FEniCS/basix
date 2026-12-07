@@ -25,9 +25,11 @@ bool check_tabulation()
       basix::element::lagrange_variant::equispaced,
       basix::element::dpc_variant::unset, false);
   const std::array<T, 2> point{T(0.125), T(0.25)};
-  const auto [values, shape] = element.tabulate(0, point, {1, 2});
+  const std::array<std::size_t, 4> shape = element.tabulate_shape(0, 1);
   if (shape != std::array<std::size_t, 4>{1, 1, 3, 1})
     return false;
+  std::array<T, 3> values;
+  element.tabulate(0, point, {1, 2}, values);
 
   // The P1 basis functions are the barycentric coordinates of the point.
   const T tol = 32 * std::numeric_limits<T>::epsilon();

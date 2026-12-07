@@ -111,6 +111,11 @@ target_sources(
     basix/polyset.cpp
     basix/precompute.cpp
     basix/quadrature.cpp
+    basix/quadrature-keast.cpp
+    basix/quadrature-strang-fix.cpp
+    basix/quadrature-worku-hicken-zingg.cpp
+    basix/quadrature-xiao-gimbutas.cpp
+    basix/quadrature-zienkiewicz-taylor.cpp
     basix/sobolev-spaces.cpp
     basix/e-lagrange.cpp
     basix/e-nce-rtc.cpp
@@ -236,7 +241,8 @@ if(MSVC)
   target_compile_definitions(basix PUBLIC _USE_MATH_DEFINES)
   # The quadrature tables exceed the default COFF section limit (C1128).
   set_source_files_properties(
-    basix/quadrature.cpp
+    basix/quadrature-worku-hicken-zingg.cpp
+    basix/quadrature-xiao-gimbutas.cpp
     PROPERTIES COMPILE_OPTIONS /bigobj
   )
 endif()

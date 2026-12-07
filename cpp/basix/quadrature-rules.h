@@ -42,4 +42,9 @@ template <std::floating_point T>
 std::array<std::vector<T>, 2>
 make_worku_hicken_zingg_quadrature(cell::type celltype, int m);
 
+/// @brief Make a Witherden-Vincent quadrature rule.
+template <std::floating_point T>
+std::array<std::vector<T>, 2>
+make_witherden_vincent_quadrature(cell::type celltype, int m);
+
 } // namespace basix::quadrature::impl

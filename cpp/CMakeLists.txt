@@ -113,6 +113,7 @@ target_sources(
     basix/quadrature.cpp
     basix/quadrature-keast.cpp
     basix/quadrature-strang-fix.cpp
+    basix/quadrature-witherden-vincent.cpp
     basix/quadrature-worku-hicken-zingg.cpp
     basix/quadrature-xiao-gimbutas.cpp
     basix/quadrature-zienkiewicz-taylor.cpp

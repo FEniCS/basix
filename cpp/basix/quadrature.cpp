@@ -856,6 +856,8 @@ quadrature::make_quadrature(quadrature::type rule, cell::type celltype,
       return impl::make_xiao_gimbutas_quadrature<T>(celltype, m);
     case quadrature::type::worku_hicken_zingg:
       return impl::make_worku_hicken_zingg_quadrature<T>(celltype, m);
+    case quadrature::type::witherden_vincent:
+      return impl::make_witherden_vincent_quadrature<T>(celltype, m);
     case quadrature::type::zienkiewicz_taylor:
       return impl::make_zienkiewicz_taylor_quadrature<T>(celltype, m);
     case quadrature::type::keast:

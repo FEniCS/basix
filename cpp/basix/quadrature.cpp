@@ -12,6 +12,7 @@
 #include <concepts>
 #include <cstddef>
 #include <iterator>
+#include <limits>
 #include <numbers>
 #include <numeric>
 #include <span>
@@ -333,13 +334,12 @@ std::array<T, 2> jacobi_value_deriv(T a, std::size_t m, T x)
 template <std::floating_point T>
 std::vector<T> compute_gauss_jacobi_points(T a, int m)
 {
-  // Newton's method converges quadratically, so an update below eps
-  // leaves a root accurate to around eps^2, i.e. close to double
-  // precision. In single precision the update can stagnate at the level
-  // of roundoff without ever reaching eps, in which case the iteration
-  // runs to max_iter with the root already accurate to single
-  // precision.
-  constexpr T eps = 1.0e-8;
+  // Newton's method converges quadratically: once an update falls below
+  // sqrt(machine epsilon), one further update brings the root to
+  // roundoff. Tying the tolerance to T stops the update stagnating at
+  // roundoff above it, which in single precision would run every root
+  // to max_iter.
+  const T eps = std::sqrt(std::numeric_limits<T>::epsilon());
   constexpr int max_iter = 100;
   std::vector<T> x(m);
   for (int k = 0; k < m; ++k)
@@ -349,6 +349,7 @@ std::vector<T> compute_gauss_jacobi_points(T a, int m)
     if (k > 0)
       x[k] = 0.5 * (x[k] + x[k - 1]);
 
+    bool converged = false;
     for (int j = 0; j < max_iter; ++j)
     {
       // Sum over the roots already found deflates the polynomial, so
@@ -360,8 +361,9 @@ std::vector<T> compute_gauss_jacobi_points(T a, int m)
       auto [f, df] = jacobi_value_deriv<T>(a, m, x[k]);
       T delta = f / (df - f * s);
       x[k] -= delta;
-      if (std::abs(delta) < eps)
+      if (converged)
         break;
+      converged = std::abs(delta) < eps;
     }
   }
 

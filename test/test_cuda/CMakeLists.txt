@@ -2,7 +2,7 @@
 # nvcc and uses the library from a .cu translation unit. A GPU is not
 # required.
 #
-#   cmake -DCMAKE_CUDA_COMPILER=nvcc -B build -S .
+#   cmake -B build -S .
 #   cmake --build build
 #   build/a.out
 cmake_minimum_required(VERSION 3.21)
@@ -38,5 +38,4 @@ file(
 add_executable(a.out main.cu)
 target_include_directories(a.out PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_features(a.out PRIVATE cuda_std_20)
-set_target_properties(a.out PROPERTIES CUDA_EXTENSIONS OFF)
 target_link_libraries(a.out PRIVATE Basix::basix)

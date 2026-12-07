@@ -46,13 +46,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install Basix
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -B build-dir -S cpp
+          cmake -G Ninja -B build-dir -S cpp
           cmake --build build-dir
           cmake --install build-dir
       - name: Run CUDA integration test
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -DCMAKE_CUDA_COMPILER=nvcc \
-            -B build-dir-cuda -S test/test_cuda
+          cmake -G Ninja -B build-dir-cuda -S test/test_cuda
           cmake --build build-dir-cuda
           build-dir-cuda/a.out
 

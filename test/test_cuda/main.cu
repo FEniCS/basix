@@ -2,6 +2,10 @@
 // FEniCS Project
 // SPDX-License-Identifier:    MIT
 
+// Compile the installed Basix headers with nvcc and use the library from
+// a CUDA translation unit. nvcc runs its device pass over the whole file,
+// so no kernel is needed, and the test runs without a GPU.
+
 #include "basix_headers.h"
 #include <array>
 #include <cmath>
@@ -10,9 +14,6 @@
 #include <iostream>
 #include <limits>
 #include <vector>
-
-// Exercise the device compilation pass. The test runs without a GPU.
-__global__ void cuda_compilation_kernel(int* value) { *value = 1; }
 
 namespace
 {

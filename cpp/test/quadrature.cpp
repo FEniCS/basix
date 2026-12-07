@@ -227,22 +227,13 @@ TEST_CASE("Gauss-Legendre points match the interval quadrature rule",
 
 namespace
 {
-/// Exact moment \f$\int_{-1}^{1} x^k (1 - x)^a (1 + x)^b \, dx\f$,
-/// from \f$x = 2 t - 1\f$, the binomial expansion of \f$(2 t - 1)^k\f$
-/// and the beta function.
+/// Exact moment \f$\int_{-1}^{1} t^k (1 - x)^a (1 + x)^b \, dx\f$ with
+/// \f$t = (x + 1) / 2\f$, which is \f$2^{a + b + 1} B(k + b + 1, a +
+/// 1)\f$.
 double jacobi_moment(int k, double a, double b)
 {
-  double sum = 0;
-  for (int j = 0; j <= k; ++j)
-  {
-    double binom = std::tgamma(k + 1.0)
-                   / (std::tgamma(j + 1.0) * std::tgamma(k - j + 1.0));
-    double beta = std::tgamma(j + b + 1) * std::tgamma(a + 1)
-                  / std::tgamma(j + a + b + 2);
-    double sign = (k - j) % 2 == 0 ? 1.0 : -1.0;
-    sum += sign * binom * std::pow(2.0, j) * beta;
-  }
-  return std::pow(2.0, a + b + 1) * sum;
+  return std::exp((a + b + 1) * std::log(2.0) + std::lgamma(k + b + 1)
+                  + std::lgamma(a + 1) - std::lgamma(k + a + b + 2));
 }
 } // namespace
 
@@ -272,12 +263,13 @@ TEST_CASE("Rules with two prescribed points for an asymmetric Jacobi weight",
     CHECK(*it == Catch::Approx(xp).margin(1e-13));
   }
 
-  // The rule is exact for polynomials of degree at most 2n - 3
+  // The rule is exact for polynomials of degree at most 2n - 3, here
+  // the monomials in t = (x + 1) / 2
   for (int k = 0; k <= 2 * n - 3; ++k)
   {
     double q = 0;
     for (int i = 0; i < n; ++i)
-      q += w[i] * std::pow(x[i], k);
+      q += w[i] * std::pow((x[i] + 1) / 2, k);
     CHECK(q == Catch::Approx(jacobi_moment(k, a, b)).margin(1e-12));
   }
 }

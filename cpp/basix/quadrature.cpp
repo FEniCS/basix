@@ -401,49 +401,41 @@ std::array<std::vector<T>, 2> compute_gauss_jacobi_rule(T a, int m)
 }
 //-----------------------------------------------------------------------------
 
-/// @brief Compute a Gauss-Jacobi quadrature rule on \f$[0, 1]\f$.
+/// @brief Carry a quadrature rule for the weight \f$(1 - x)^a\f$ from
+/// \f$[-1, 1]\f$ over to \f$[0, 1]\f$, in place.
 ///
-/// The rule has `m` points and satisfies
-/// \f[
-///   \int_0^1 f(X) (1 - X)^a \, \mathrm{d} X
-///     = \sum_{i = 0}^{m - 1} w_i f(X_i)
-/// \f]
-/// for every polynomial \f$f\f$ of degree at most \f$2 m - 1\f$. It
-/// is the rule of ::compute_gauss_jacobi_rule carried over by
-/// \f$X = (x + 1) / 2\f$. That map gives \f$\mathrm{d} x = 2 \,
+/// The map \f$X = (x + 1) / 2\f$ gives \f$\mathrm{d} x = 2 \,
 /// \mathrm{d} X\f$ and \f$1 - x = 2 (1 - X)\f$, so
 /// \f[
 ///   \int_{-1}^{1} f\!\left( \frac{x + 1}{2} \right) (1 - x)^a \,
 ///   \mathrm{d} x
 ///     = 2^{a + 1} \int_0^1 f(X) (1 - X)^a \, \mathrm{d} X,
 /// \f]
-/// and the weights are those of the rule on \f$[-1, 1]\f$ divided by
-/// \f$2^{a + 1}\f$. The points are unchanged in number and remain in
-/// the open interval.
+/// and the weights are divided by \f$2^{a + 1}\f$. The degree of
+/// exactness is unchanged.
 ///
-/// @param[in] a Jacobi weight exponent \f$a > -1\f$.
-/// @param[in] m Number of points.
-/// @return (0) points, in increasing order, and (1) weights.
+/// @param[in,out] pts Points on \f$[-1, 1]\f$, mapped to \f$[0, 1]\f$.
+/// @param[in,out] wts Weights, scaled to match.
+/// @param[in] a Jacobi weight exponent; zero for an unweighted rule.
 template <std::floating_point T>
-std::array<std::vector<T>, 2> gauss_jacobi_rule_01(T a, int m)
+void map_to_unit_interval(std::span<T> pts, std::span<T> wts, T a)
 {
-  auto [pts, wts] = compute_gauss_jacobi_rule<T>(a, m);
-  const T s = std::pow(2.0, a + 1.0);
+  assert(pts.size() == wts.size());
+  const T s = std::pow(T(2), a + 1);
   for (std::size_t i = 0; i < pts.size(); ++i)
   {
     pts[i] = 0.5 * (pts[i] + 1.0);
     wts[i] /= s;
   }
-
-  return {std::move(pts), std::move(wts)};
 }
 //-----------------------------------------------------------------------------
 
 /// @brief Compute a Gauss-Legendre quadrature rule on the reference
 /// interval \f$[0, 1]\f$.
 ///
-/// This is ::gauss_jacobi_rule_01 with weight exponent \f$a = 0\f$,
-/// so the rule has `m` points, all of them in the open interval, and
+/// This is quadrature::gauss_jacobi_rule with weight exponent
+/// \f$a = 0\f$, so the rule has `m` points, all of them in the open
+/// interval, and
 /// \f[
 ///   \int_0^1 f(X) \, \mathrm{d} X = \sum_{i = 0}^{m - 1} w_i f(X_i)
 /// \f]
@@ -455,7 +447,55 @@ std::array<std::vector<T>, 2> gauss_jacobi_rule_01(T a, int m)
 template <std::floating_point T>
 std::array<std::vector<T>, 2> make_quadrature_line(int m)
 {
-  return gauss_jacobi_rule_01<T>(0, m);
+  return quadrature::gauss_jacobi_rule<T>(0, m);
+}
+//-----------------------------------------------------------------------------
+
+/// @brief Form the tensor product of two quadrature rules.
+///
+/// Point \f$(i, j)\f$ of the product has the coordinates of point
+/// \f$i\f$ of rule A followed by those of point \f$j\f$ of rule B, and
+/// weight \f$w^A_i w^B_j\f$. Points are ordered with the index into
+/// rule B varying fastest.
+///
+/// @param[in] pa Points of rule A, flattened row-major with shape
+/// `(na, da)`.
+/// @param[in] wa Weights of rule A, with size `na`.
+/// @param[in] da Spatial dimension of rule A.
+/// @param[in] pb Points of rule B, flattened row-major with shape
+/// `(nb, db)`.
+/// @param[in] wb Weights of rule B, with size `nb`.
+/// @param[in] db Spatial dimension of rule B.
+/// @return (0) points, flattened row-major with shape
+/// `(na * nb, da + db)`, and (1) weights.
+template <std::floating_point T>
+std::array<std::vector<T>, 2>
+tensor_product(std::span<const T> pa, std::span<const T> wa, std::size_t da,
+               std::span<const T> pb, std::span<const T> wb, std::size_t db)
+{
+  assert(pa.size() == wa.size() * da);
+  assert(pb.size() == wb.size() * db);
+
+  const std::size_t dim = da + db;
+  std::vector<T> pts(wa.size() * wb.size() * dim);
+  std::vector<T> wts(wa.size() * wb.size());
+  mdspan_t<const T, 2> xa(pa.data(), wa.size(), da);
+  mdspan_t<const T, 2> xb(pb.data(), wb.size(), db);
+  mdspan_t<T, 2> x(pts.data(), wts.size(), dim);
+  std::size_t c = 0;
+  for (std::size_t i = 0; i < wa.size(); ++i)
+  {
+    for (std::size_t j = 0; j < wb.size(); ++j, ++c)
+    {
+      for (std::size_t d = 0; d < da; ++d)
+        x(c, d) = xa(i, d);
+      for (std::size_t d = 0; d < db; ++d)
+        x(c, da + d) = xb(j, d);
+      wts[c] = wa[i] * wb[j];
+    }
+  }
+
+  return {std::move(pts), std::move(wts)};
 }
 //-----------------------------------------------------------------------------
 
@@ -494,23 +534,12 @@ std::array<std::vector<T>, 2> make_quadrature_line(int m)
 template <std::floating_point T>
 std::array<std::vector<T>, 2> make_quadrature_triangle_collapsed(std::size_t m)
 {
-  auto [ptx, wx] = compute_gauss_jacobi_rule<T>(0.0, m);
-  auto [pty, wy] = compute_gauss_jacobi_rule<T>(1.0, m);
-
-  std::vector<T> pts(m * m * 2);
-  mdspan_t<T, 2> x(pts.data(), m * m, 2);
-  std::vector<T> wts(m * m);
-  std::size_t c = 0;
-  for (std::size_t i = 0; i < m; ++i)
-  {
-    for (std::size_t j = 0; j < m; ++j)
-    {
-      x(c, 0) = 0.25 * (1.0 + ptx[i]) * (1.0 - pty[j]);
-      x(c, 1) = 0.5 * (1.0 + pty[j]);
-      wts[c] = wx[i] * wy[j] * 0.125;
-      ++c;
-    }
-  }
+  const auto [pu, wu] = quadrature::gauss_jacobi_rule<T>(0, m);
+  const auto [pv, wv] = quadrature::gauss_jacobi_rule<T>(1, m);
+  auto [pts, wts] = tensor_product<T>(pu, wu, 1, pv, wv, 1);
+  mdspan_t<T, 2> x(pts.data(), wts.size(), 2);
+  for (std::size_t i = 0; i < x.extent(0); ++i)
+    x(i, 0) *= 1 - x(i, 1);
 
   return {std::move(pts), std::move(wts)};
 }
@@ -540,81 +569,20 @@ template <std::floating_point T>
 std::array<std::vector<T>, 2>
 make_quadrature_tetrahedron_collapsed(std::size_t m)
 {
-  auto [ptx, wx] = compute_gauss_jacobi_rule<T>(0.0, m);
-  auto [pty, wy] = compute_gauss_jacobi_rule<T>(1.0, m);
-  auto [ptz, wz] = compute_gauss_jacobi_rule<T>(2.0, m);
-
-  std::vector<T> pts(m * m * m * 3);
-  mdspan_t<T, 2> x(pts.data(), m * m * m, 3);
-  std::vector<T> wts(m * m * m);
-  std::size_t c = 0;
-  for (std::size_t i = 0; i < m; ++i)
+  const auto [ptri, wtri] = make_quadrature_triangle_collapsed<T>(m);
+  const auto [pw, ww] = quadrature::gauss_jacobi_rule<T>(2, m);
+  auto [pts, wts] = tensor_product<T>(ptri, wtri, 2, pw, ww, 1);
+  mdspan_t<T, 2> x(pts.data(), wts.size(), 3);
+  for (std::size_t i = 0; i < x.extent(0); ++i)
   {
-    for (std::size_t j = 0; j < m; ++j)
-    {
-      for (std::size_t k = 0; k < m; ++k)
-      {
-        x(c, 0) = 0.125 * (1.0 + ptx[i]) * (1.0 - pty[j]) * (1.0 - ptz[k]);
-        x(c, 1) = 0.25 * (1. + pty[j]) * (1. - ptz[k]);
-        x(c, 2) = 0.5 * (1.0 + ptz[k]);
-        wts[c] = wx[i] * wy[j] * wz[k] * 0.125 * 0.125;
-        ++c;
-      }
-    }
+    x(i, 0) *= 1 - x(i, 2);
+    x(i, 1) *= 1 - x(i, 2);
   }
 
   return {std::move(pts), std::move(wts)};
 }
 //-----------------------------------------------------------------------------
 
-/// @brief Form the `dim`-fold tensor product of a one-dimensional
-/// quadrature rule with itself.
-///
-/// The point with multi-index \f$(i_0, \ldots, i_{d - 1})\f$ has
-/// coordinates \f$(p_{i_0}, \ldots, p_{i_{d - 1}})\f$ and weight
-/// \f$w_{i_0} \cdots w_{i_{d - 1}}\f$. Points are ordered
-/// lexicographically by multi-index, with the last index varying
-/// fastest.
-///
-/// @param[in] p One-dimensional points.
-/// @param[in] w One-dimensional weights.
-/// @param[in] dim Number of directions, at most three.
-/// @return (0) points, flattened row-major with shape
-/// `(p.size()^dim, dim)`, and (1) weights.
-template <std::floating_point T>
-std::array<std::vector<T>, 2>
-tensor_product(std::span<const T> p, std::span<const T> w, std::size_t dim)
-{
-  assert(p.size() == w.size());
-  assert(dim > 0 and dim <= 3);
-
-  const std::size_t np = p.size();
-  std::size_t num_points = 1;
-  for (std::size_t d = 0; d < dim; ++d)
-    num_points *= np;
-
-  std::vector<T> pts(num_points * dim);
-  mdspan_t<T, 2> x(pts.data(), num_points, dim);
-  std::vector<T> wts(num_points);
-  std::array<std::size_t, 3> index = {0, 0, 0};
-  for (std::size_t i = 0; i < num_points; ++i)
-  {
-    for (std::size_t d = dim, s = i; d-- > 0; s /= np)
-      index[d] = s % np;
-
-    T weight = w[index[0]];
-    x(i, 0) = p[index[0]];
-    for (std::size_t d = 1; d < dim; ++d)
-    {
-      x(i, d) = p[index[d]];
-      weight *= w[index[d]];
-    }
-    wts[i] = weight;
-  }
-
-  return {std::move(pts), std::move(wts)};
-}
-//-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::array<std::vector<T>, 2> make_gauss_jacobi_quadrature(cell::type celltype,
                                                            std::size_t m)
@@ -626,36 +594,20 @@ std::array<std::vector<T>, 2> make_gauss_jacobi_quadrature(cell::type celltype,
     return make_quadrature_line<T>(np);
   case cell::type::quadrilateral:
   {
-    auto [pts, wts] = make_quadrature_line<T>(np);
-    return tensor_product<T>(pts, wts, 2);
+    const auto [p, w] = make_quadrature_line<T>(np);
+    return tensor_product<T>(p, w, 1, p, w, 1);
   }
   case cell::type::hexahedron:
   {
-    auto [pts, wts] = make_quadrature_line<T>(np);
-    return tensor_product<T>(pts, wts, 3);
+    const auto [p, w] = make_quadrature_line<T>(np);
+    const auto [pq, wq] = tensor_product<T>(p, w, 1, p, w, 1);
+    return tensor_product<T>(pq, wq, 2, p, w, 1);
   }
   case cell::type::prism:
   {
-    const auto [QptsL, QwtsL] = make_quadrature_line<T>(np);
-    const auto [_QptsT, QwtsT] = make_quadrature_triangle_collapsed<T>(np);
-    mdspan_t<const T, 2> QptsT(_QptsT.data(), QwtsT.size(),
-                               _QptsT.size() / QwtsT.size());
-    std::vector<T> pts(np * QptsT.extent(0) * 3);
-    mdspan_t<T, 2> x(pts.data(), np * QptsT.extent(0), 3);
-    std::vector<T> wts(np * QptsT.extent(0));
-    int c = 0;
-    for (std::size_t i = 0; i < QptsT.extent(0); ++i)
-    {
-      for (std::size_t k = 0; k < np; ++k)
-      {
-        x(c, 0) = QptsT(i, 0);
-        x(c, 1) = QptsT(i, 1);
-        x(c, 2) = QptsL[k];
-        wts[c] = QwtsT[i] * QwtsL[k];
-        ++c;
-      }
-    }
-    return {std::move(pts), std::move(wts)};
+    const auto [pt, wt] = make_quadrature_triangle_collapsed<T>(np);
+    const auto [pl, wl] = make_quadrature_line<T>(np);
+    return tensor_product<T>(pt, wt, 2, pl, wl, 1);
   }
   case cell::type::pyramid:
   {
@@ -723,13 +675,7 @@ std::array<std::vector<T>, 2> make_gll_line(int m)
   std::rotate(pts.rbegin(), pts.rbegin() + 1, pts.rend() - 1);
   std::rotate(wts.rbegin(), wts.rbegin() + 1, wts.rend() - 1);
 
-  // Map from [-1, 1] to [0, 1]
-  for (std::size_t i = 0; i < pts.size(); ++i)
-  {
-    pts[i] = 0.5 * (pts[i] + 1.0);
-    wts[i] *= 0.5;
-  }
-
+  map_to_unit_interval<T>(pts, wts, T(0));
   return {std::move(pts), std::move(wts)};
 }
 //-----------------------------------------------------------------------------
@@ -744,13 +690,14 @@ std::array<std::vector<T>, 2> make_gll_quadrature(cell::type celltype,
     return make_gll_line<T>(np);
   case cell::type::quadrilateral:
   {
-    auto [pts, wts] = make_gll_line<T>(np);
-    return tensor_product<T>(pts, wts, 2);
+    const auto [p, w] = make_gll_line<T>(np);
+    return tensor_product<T>(p, w, 1, p, w, 1);
   }
   case cell::type::hexahedron:
   {
-    auto [pts, wts] = make_gll_line<T>(np);
-    return tensor_product<T>(pts, wts, 3);
+    const auto [p, w] = make_gll_line<T>(np);
+    const auto [pq, wq] = tensor_product<T>(p, w, 1, p, w, 1);
+    return tensor_product<T>(pq, wq, 2, p, w, 1);
   }
   case cell::type::prism:
     throw std::runtime_error("Prism not yet supported");
@@ -5150,7 +5097,9 @@ quadrature::type quadrature::get_default_rule(cell::type celltype, int m)
 template <std::floating_point T>
 std::array<std::vector<T>, 2> quadrature::gauss_jacobi_rule(T a, int m)
 {
-  return gauss_jacobi_rule_01<T>(a, m);
+  auto [pts, wts] = compute_gauss_jacobi_rule<T>(a, m);
+  map_to_unit_interval<T>(pts, wts, a);
+  return {std::move(pts), std::move(wts)};
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -5191,7 +5140,10 @@ quadrature::make_quadrature(quadrature::type rule, cell::type celltype,
 template <std::floating_point T>
 std::vector<T> quadrature::get_gl_points(int m)
 {
-  return make_quadrature_line<T>(m)[0];
+  std::vector<T> pts = compute_gauss_jacobi_points<T>(0, m);
+  for (T& x : pts)
+    x = 0.5 * (x + 1.0);
+  return pts;
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>

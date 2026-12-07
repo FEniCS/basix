@@ -171,3 +171,60 @@ TEST_CASE("Gauss-Legendre points match the interval quadrature rule",
   for (std::size_t i = 0; i < pts.size(); ++i)
     CHECK(pts[i] == Catch::Approx(p[i]).margin(1e-15));
 }
+
+namespace
+{
+/// Exact moment \f$\int_{-1}^{1} x^k (1 - x)^a (1 + x)^b \, dx\f$,
+/// from \f$x = 2 t - 1\f$, the binomial expansion of \f$(2 t - 1)^k\f$
+/// and the beta function.
+double jacobi_moment(int k, double a, double b)
+{
+  double sum = 0;
+  for (int j = 0; j <= k; ++j)
+  {
+    double binom = std::tgamma(k + 1.0)
+                   / (std::tgamma(j + 1.0) * std::tgamma(k - j + 1.0));
+    double beta = std::tgamma(j + b + 1) * std::tgamma(a + 1)
+                  / std::tgamma(j + a + b + 2);
+    double sign = (k - j) % 2 == 0 ? 1.0 : -1.0;
+    sum += sign * binom * std::pow(2.0, j) * beta;
+  }
+  return std::pow(2.0, a + b + 1) * sum;
+}
+} // namespace
+
+TEST_CASE("Rules with two prescribed points for an asymmetric Jacobi weight",
+          "[quadrature]")
+{
+  // With a != b the diagonal recurrence coefficients are nonzero, which
+  // the Legendre (a = b = 0) rules used elsewhere never exercise
+  std::pair<double, double> ab
+      = GENERATE(std::pair{1.0, 0.0}, std::pair{2.0, 1.0}, std::pair{0.5, 3.0});
+  std::pair<double, double> x12
+      = GENERATE(std::pair{-1.0, 1.0}, std::pair{-1.25, 1.5});
+  int n = GENERATE(range(2, 7));
+  auto [a, b] = ab;
+  auto [x1, x2] = x12;
+
+  auto [alpha, beta] = quadrature::impl::rec_jacobi<double>(n, a, b);
+  auto [x, w] = quadrature::impl::lobatto<double>(alpha, beta, x1, x2);
+  REQUIRE(x.size() == static_cast<std::size_t>(n));
+  REQUIRE(w.size() == static_cast<std::size_t>(n));
+
+  // Both prescribed points are nodes of the rule
+  for (double xp : {x1, x2})
+  {
+    auto it = std::ranges::min_element(x, {}, [xp](double xi)
+                                       { return std::abs(xi - xp); });
+    CHECK(*it == Catch::Approx(xp).margin(1e-13));
+  }
+
+  // The rule is exact for polynomials of degree at most 2n - 3
+  for (int k = 0; k <= 2 * n - 3; ++k)
+  {
+    double q = 0;
+    for (int i = 0; i < n; ++i)
+      q += w[i] * std::pow(x[i], k);
+    CHECK(q == Catch::Approx(jacobi_moment(k, a, b)).margin(1e-12));
+  }
+}

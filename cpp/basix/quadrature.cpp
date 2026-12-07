@@ -24,8 +24,6 @@ using namespace basix;
 template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
 
-namespace
-{
 //----------------------------------------------------------------------------
 
 /// @brief Three-term recurrence coefficients for the monic Jacobi
@@ -68,7 +66,7 @@ namespace
 /// @return Coefficients (0) \f$\alpha_0, \ldots, \alpha_{N - 1}\f$
 /// and (1) \f$\beta_0, \ldots, \beta_{N - 1}\f$.
 template <std::floating_point T>
-std::array<std::vector<T>, 2> rec_jacobi(int N, T a, T b)
+std::array<std::vector<T>, 2> quadrature::impl::rec_jacobi(int N, T a, T b)
 {
   assert(N > 0);
   const T nu = (b - a) / (a + b + 2.0);
@@ -101,6 +99,8 @@ std::array<std::vector<T>, 2> rec_jacobi(int N, T a, T b)
 }
 //----------------------------------------------------------------------------
 
+namespace
+{
 /// @brief Compute a Gauss quadrature rule on \f$[-1, 1]\f$ from
 /// three-term recurrence coefficients, using the Golub-Welsch
 /// algorithm.
@@ -161,6 +161,7 @@ std::array<std::vector<T>, 2> gauss(std::span<const T> alpha,
   return {std::move(evals), std::move(w)};
 }
 //----------------------------------------------------------------------------
+} // namespace
 
 /// @brief Compute a quadrature rule on \f$[-1, 1]\f$ with two
 /// prescribed points.
@@ -202,8 +203,9 @@ std::array<std::vector<T>, 2> gauss(std::span<const T> alpha,
 /// prescribed points at the ends of the interval they are the first and
 /// last entries.
 template <std::floating_point T>
-std::array<std::vector<T>, 2> lobatto(std::span<const T> alpha,
-                                      std::span<const T> beta, T xl1, T xl2)
+std::array<std::vector<T>, 2>
+quadrature::impl::lobatto(std::span<const T> alpha, std::span<const T> beta,
+                          T xl1, T xl2)
 {
   assert(alpha.size() >= 2);
   assert(alpha.size() == beta.size());
@@ -229,6 +231,10 @@ std::array<std::vector<T>, 2> lobatto(std::span<const T> alpha,
 
   return gauss(std::span<const T>(alpha_l), std::span<const T>(beta_l));
 }
+//----------------------------------------------------------------------------
+
+namespace
+{
 //-----------------------------------------------------------------------------
 
 /// @brief Evaluate the Jacobi polynomial \f$P_m^{(a, 0)}\f$ and its
@@ -667,8 +673,8 @@ std::array<std::vector<T>, 2> make_gll_line(int m)
         "Gauss-Lobatto-Legendre quadrature invalid for fewer than 2 points");
   }
 
-  auto [alpha, beta] = rec_jacobi<T>(m, T(0), T(0));
-  auto [pts, wts] = lobatto<T>(alpha, beta, T(-1), T(1));
+  auto [alpha, beta] = quadrature::impl::rec_jacobi<T>(m, T(0), T(0));
+  auto [pts, wts] = quadrature::impl::lobatto<T>(alpha, beta, T(-1), T(1));
 
   // Move the point at x = 1 to the front, after the point at x = -1,
   // and shift the interior points up
@@ -5168,5 +5174,17 @@ template std::array<std::vector<float>, 2> quadrature::gauss_jacobi_rule(float,
                                                                          int);
 template std::array<std::vector<double>, 2>
 quadrature::gauss_jacobi_rule(double, int);
+
+template std::array<std::vector<float>, 2>
+quadrature::impl::rec_jacobi(int, float, float);
+template std::array<std::vector<double>, 2>
+quadrature::impl::rec_jacobi(int, double, double);
+
+template std::array<std::vector<float>, 2>
+quadrature::impl::lobatto(std::span<const float>, std::span<const float>, float,
+                          float);
+template std::array<std::vector<double>, 2>
+quadrature::impl::lobatto(std::span<const double>, std::span<const double>,
+                          double, double);
 /// @endcond
 //-----------------------------------------------------------------------------

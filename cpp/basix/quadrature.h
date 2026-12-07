@@ -8,6 +8,7 @@
 #include "polyset.h"
 #include <array>
 #include <concepts>
+#include <span>
 #include <vector>
 
 /// Quadrature rules
@@ -104,5 +105,46 @@ std::vector<T> get_gll_points(int m);
 /// @return Array of GL points, in increasing order.
 template <std::floating_point T>
 std::vector<T> get_gl_points(int m);
+
+namespace impl
+{
+/// @brief Three-term recurrence coefficients for the monic Jacobi
+/// polynomials, orthogonal on \f$[-1, 1]\f$ with respect to the weight
+/// \f$(1 - x)^a (1 + x)^b\f$.
+///
+/// @tparam T The floating point type.
+/// @param[in] N Number of coefficients to compute.
+/// @param[in] a Weight exponent \f$a > -1\f$.
+/// @param[in] b Weight exponent \f$b > -1\f$.
+/// @return Coefficients (0) \f$\alpha_0, \ldots, \alpha_{N - 1}\f$
+/// and (1) \f$\beta_0, \ldots, \beta_{N - 1}\f$, where \f$\beta_0\f$
+/// is the zeroth moment of the weight.
+template <std::floating_point T>
+std::array<std::vector<T>, 2> rec_jacobi(int N, T a, T b);
+
+/// @brief Compute the quadrature rule on \f$[-1, 1]\f$ with two
+/// prescribed points from three-term recurrence coefficients.
+///
+/// For \f$n\f$ pairs of coefficients, the rule has \f$n\f$ points,
+/// includes \f$x_1\f$ and \f$x_2\f$, and is exact for polynomials of
+/// degree at most \f$2 n - 3\f$ with respect to the weight the
+/// coefficients define. Prescribing \f$\pm 1\f$ gives the
+/// Gauss-Lobatto rule.
+///
+/// @tparam T The floating point type.
+/// @param[in] alpha Diagonal recurrence coefficients, see rec_jacobi.
+/// At least two are needed.
+/// @param[in] beta Off-diagonal recurrence coefficients, see
+/// rec_jacobi.
+/// @param[in] xl1 First prescribed point \f$x_1 \le -1\f$.
+/// @param[in] xl2 Second prescribed point \f$x_2 \ge 1\f$.
+/// @return (0) points, in increasing order, and (1) weights.
+/// @note The prescribed points must not lie inside \f$(-1, 1)\f$:
+/// there the modified Jacobi matrix need not be real and the result
+/// can be NaN.
+template <std::floating_point T>
+std::array<std::vector<T>, 2> lobatto(std::span<const T> alpha,
+                                      std::span<const T> beta, T xl1, T xl2);
+} // namespace impl
 
 } // namespace basix::quadrature

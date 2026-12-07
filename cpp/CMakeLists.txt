@@ -242,6 +242,7 @@ if(MSVC)
   target_compile_definitions(basix PUBLIC _USE_MATH_DEFINES)
   # The quadrature tables exceed the default COFF section limit (C1128).
   set_source_files_properties(
+    basix/quadrature-witherden-vincent.cpp
     basix/quadrature-worku-hicken-zingg.cpp
     basix/quadrature-xiao-gimbutas.cpp
     PROPERTIES COMPILE_OPTIONS /bigobj

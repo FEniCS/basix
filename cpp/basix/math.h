@@ -57,17 +57,21 @@ namespace impl
 {
 /// @brief Binomial coefficient \f$\binom{n}{k}\f$, in floating point.
 ///
-/// Each step divides, so that every intermediate value is the exact
-/// integer \f$\binom{n - k + i}{i}\f$: the result is exact up to
-/// \f$2^{53}\f$ and does not overflow at high degree.
+/// Uses the symmetry \f$\binom{n}{k} = \binom{n}{n - k}\f$ to take
+/// \f$m = \min(k, n - k)\f$ steps. Each step divides, so that every
+/// intermediate value is the integer \f$\binom{n - m + i}{i}\f$ and the
+/// result does not overflow at high degree. The result is exact while
+/// each product \f$i\binom{n - m + i}{i}\f$ is at most \f$2^{53}\f$;
+/// beyond that it is correct to within floating-point rounding.
 /// @param[in] n Number of items.
 /// @param[in] k Number chosen, \f$0 \le k \le n\f$.
 /// @return \f$\binom{n}{k}\f$.
 constexpr double binomial(int n, int k)
 {
+  const int m = std::min(k, n - k);
   double out = 1;
-  for (int i = 1; i <= k; ++i)
-    out = out * (n - k + i) / i;
+  for (int i = 1; i <= m; ++i)
+    out = out * (n - m + i) / i;
   return out;
 }
 

@@ -2,7 +2,7 @@ name: Platform builds
 
 # This workflow builds and tests Basix on additional platforms/toolchains
 # not covered by the main CI: Intel oneAPI compilers/MKL, NVIDIA HPC SDK
-# (nvc++), Red Hat, and macOS.
+# (nvc++), CUDA (nvcc), Red Hat, and macOS.
 
 on:
   push:
@@ -21,6 +21,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  nvcc:
+    name: Build and test (nvcc)
+    runs-on: ubuntu-26.04
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      CUDA_VERSION: "13.5"
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get -y update
+          apt-get install -y --no-install-recommends ca-certificates catch2 cmake curl g++ git \
+            libblas-dev liblapack-dev ninja-build
+      - name: Install nvcc
+        run: |
+          curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64/cuda-keyring_1.1-1_all.deb
+          dpkg -i cuda-keyring_1.1-1_all.deb
+          apt-get -y update
+          apt-get install -y --no-install-recommends cuda-nvcc-${CUDA_VERSION/./-} cuda-cudart-dev-${CUDA_VERSION/./-}
+          echo "/usr/local/cuda-${CUDA_VERSION}/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v7
+      - name: Install Basix
+        run: |
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -B build-dir -S cpp
+          cmake --build build-dir
+          cmake --install build-dir
+      - name: Run C++ unit tests
+        run: |
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -DCMAKE_CUDA_COMPILER=nvcc -B build-dir-test -S cpp/test
+          cmake --build build-dir-test
+          ctest --test-dir build-dir-test --output-on-failure
+
   oneapi:
     name: Build and test (oneAPI)
     runs-on: ubuntu-26.04

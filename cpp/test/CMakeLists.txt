@@ -5,6 +5,8 @@
 #   cmake --build build
 #   ctest --test-dir build --output-on-failure
 #
+# Set -DBASIX_ENABLE_CUDA_TESTS=ON to include the CUDA smoke test.
+#
 # On Windows (a multi-config generator) pass a configuration that matches
 # the installed Basix, e.g. `cmake --build build --config Release` and
 # `ctest --test-dir build -C Release`.
@@ -21,10 +23,9 @@ find_package(Basix REQUIRED CONFIG HINTS ${BASIX_PY_DIR})
 find_package(Catch2 3 REQUIRED)
 include(Catch)
 
-# Enable CUDA before creating targets so CMake sets their CUDA architectures.
-include(CheckLanguage)
-check_language(CUDA)
-if(CMAKE_CUDA_COMPILER)
+option(BASIX_ENABLE_CUDA_TESTS "Build the CUDA header smoke test" OFF)
+if(BASIX_ENABLE_CUDA_TESTS)
+  # Enable CUDA before creating targets so CMake sets their CUDA architectures.
   enable_language(CUDA)
 endif()
 
@@ -40,7 +41,7 @@ target_link_libraries(unittests PRIVATE Basix::basix Catch2::Catch2WithMain)
 target_compile_features(unittests PRIVATE cxx_std_20)
 set_target_properties(unittests PROPERTIES CXX_EXTENSIONS OFF)
 
-if(CMAKE_CUDA_COMPILER)
+if(BASIX_ENABLE_CUDA_TESTS)
   # Use the installed headers so the test sees the same interface as a
   # downstream CUDA translation unit.
   get_target_property(

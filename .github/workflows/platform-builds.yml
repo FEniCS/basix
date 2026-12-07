@@ -51,7 +51,8 @@ jobs:
           cmake --install build-dir
       - name: Run C++ unit tests
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -DCMAKE_CUDA_COMPILER=nvcc -B build-dir-test -S cpp/test
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -DBASIX_ENABLE_CUDA_TESTS=ON \
+            -DCMAKE_CUDA_COMPILER=nvcc -B build-dir-test -S cpp/test
           cmake --build build-dir-test
           ctest --test-dir build-dir-test --output-on-failure
 

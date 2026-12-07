@@ -255,3 +255,23 @@ def test_discontinuous(celltype, degree):
 
     pts = cached_create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
     assert np.allclose(dlagrange.tabulate(0, pts), lagrange.tabulate(0, pts))
+
+
+@pytest.mark.parametrize(
+    "celltype", [basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron]
+)
+@pytest.mark.parametrize("degree", [12, 13, 20])
+def test_partition_of_unity_high_degree(celltype, degree):
+    """Bernstein polynomials sum to 1 at degrees where C(n, k) overflows a 32-bit int."""
+    assert np.allclose(_bernstein_tab(celltype, degree).sum(axis=0), 1.0)
+
+
+@pytest.mark.parametrize("celltype", [basix.CellType.interval, basix.CellType.triangle])
+@pytest.mark.parametrize("degree", [13, 16])
+def test_create_high_degree(celltype, degree):
+    """High degree Bernstein Lagrange elements can be created and are a partition of unity."""
+    lagrange = basix.create_element(
+        basix.ElementFamily.P, celltype, degree, basix.LagrangeVariant.bernstein
+    )
+    pts = cached_create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
+    assert np.allclose(lagrange.tabulate(0, pts)[0, :, :, 0].sum(axis=1), 1.0)

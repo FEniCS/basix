@@ -12,7 +12,10 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -22,13 +25,15 @@ using namespace basix::indexing;
 namespace
 {
 //-----------------------------------------------------------------------------
-constexpr int single_choose(int n, int k)
+/// Binomial coefficient C(n, k). It is computed in floating point,
+/// dividing at each step so that each intermediate value is the exact
+/// integer C(n - k + i, i): the result is exact up to 2^53 and does not
+/// overflow at high degree.
+constexpr double single_choose(int n, int k)
 {
-  int out = 1;
-  for (int i = n + 1 - k; i <= n; ++i)
-    out *= i;
+  double out = 1;
   for (int i = 1; i <= k; ++i)
-    out /= i;
+    out = out * (n - k + i) / i;
   return out;
 }
 //-----------------------------------------------------------------------------
@@ -3068,27 +3073,27 @@ int polyset::dim(cell::type celltype, polyset::type ptype, int d)
 //-----------------------------------------------------------------------------
 int polyset::nderivs(cell::type celltype, int n)
 {
-  switch (celltype)
+  if (n < 0)
   {
-  case cell::type::point:
-    return 1;
-  case cell::type::interval:
-    return n + 1;
-  case cell::type::triangle:
-    return (n + 1) * (n + 2) / 2;
-  case cell::type::quadrilateral:
-    return (n + 1) * (n + 2) / 2;
-  case cell::type::tetrahedron:
-    return (n + 1) * (n + 2) * (n + 3) / 6;
-  case cell::type::hexahedron:
-    return (n + 1) * (n + 2) * (n + 3) / 6;
-  case cell::type::prism:
-    return (n + 1) * (n + 2) * (n + 3) / 6;
-  case cell::type::pyramid:
-    return (n + 1) * (n + 2) * (n + 3) / 6;
-  default:
-    return 1;
+    throw std::runtime_error("Derivative order must be non-negative, got "
+                             + std::to_string(n) + ".");
   }
+
+  // C(n + tdim, tdim), computed in 64-bit. Each step gives C(n + i, i)
+  // exactly, and the check after each step bounds the next product.
+  const int tdim = cell::topological_dimension(celltype);
+  std::int64_t count = 1;
+  for (int i = 1; i <= tdim; ++i)
+  {
+    count = count * (static_cast<std::int64_t>(n) + i) / i;
+    if (count > std::numeric_limits<int>::max())
+    {
+      throw std::runtime_error("Number of derivatives of order up to "
+                               + std::to_string(n) + " is too large.");
+    }
+  }
+
+  return static_cast<int>(count);
 }
 //-----------------------------------------------------------------------------
 polyset::type polyset::superset(cell::type, polyset::type type1,

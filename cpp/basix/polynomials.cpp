@@ -28,19 +28,21 @@ template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
 
 //-----------------------------------------------------------------------------
-constexpr int single_choose(int n, int k)
+/// Binomial coefficient C(n, k). It is computed in floating point,
+/// dividing at each step so that each intermediate value is the exact
+/// integer C(n - k + i, i): the result is exact up to 2^53 and does not
+/// overflow at high degree.
+constexpr double single_choose(int n, int k)
 {
-  int out = 1;
-  for (int i = n + 1 - k; i <= n; ++i)
-    out *= i;
+  double out = 1;
   for (int i = 1; i <= k; ++i)
-    out /= i;
+    out = out * (n - k + i) / i;
   return out;
 }
 //-----------------------------------------------------------------------------
-int choose(int n, const std::vector<int>& powers)
+double choose(int n, const std::vector<int>& powers)
 {
-  int out = 1;
+  double out = 1;
   for (std::size_t i = 0; i < powers.size(); ++i)
   {
     out *= single_choose(n, powers[i]);
@@ -128,7 +130,7 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
 
   for (std::size_t n = 0; n < pdim; ++n)
   {
-    const int p = choose(d, powers);
+    const T p = choose(d, powers);
     for (std::size_t j = 0; j < values.extent(1); ++j)
       values(n, j) = p;
 

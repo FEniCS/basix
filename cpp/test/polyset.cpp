@@ -12,6 +12,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
 #include <vector>
 
 using namespace basix;
@@ -160,4 +163,37 @@ TEST_CASE("Derivative indexing is triangular", "[polyset]")
     }
     CHECK(std::ranges::all_of(seen, [](bool b) { return b; }));
   }
+}
+
+TEST_CASE("The number of derivatives is C(n + tdim, tdim)", "[polyset]")
+{
+  auto celltype = GENERATE(cell::type::point, cell::type::interval,
+                           cell::type::triangle, cell::type::tetrahedron,
+                           cell::type::quadrilateral, cell::type::hexahedron,
+                           cell::type::prism, cell::type::pyramid);
+  const std::int64_t tdim = cell::topological_dimension(celltype);
+
+  // Includes orders where the 32-bit product (n + 1)(n + 2)(n + 3)
+  // overflows (n >= 1290) but the count itself fits in an int
+  for (std::int64_t n : {0, 1, 2, 5, 25, 1289, 1290, 2000})
+  {
+    std::int64_t expected = 1;
+    for (std::int64_t i = 1; i <= tdim; ++i)
+      expected = expected * (n + i) / i;
+    CHECK(polyset::nderivs(celltype, static_cast<int>(n)) == expected);
+  }
+
+  CHECK_THROWS_AS(polyset::nderivs(celltype, -1), std::runtime_error);
+}
+
+TEST_CASE("Derivative counts that do not fit in an int throw", "[polyset]")
+{
+  // C(3003, 3) and C(70003, 2) exceed INT_MAX
+  CHECK_THROWS_AS(polyset::nderivs(cell::type::tetrahedron, 3000),
+                  std::runtime_error);
+  CHECK_THROWS_AS(polyset::nderivs(cell::type::triangle, 70000),
+                  std::runtime_error);
+  CHECK_THROWS_AS(
+      polyset::nderivs(cell::type::interval, std::numeric_limits<int>::max()),
+      std::runtime_error);
 }

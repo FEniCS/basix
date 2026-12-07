@@ -119,6 +119,14 @@ void declare_float(nanobind::module_& m, const std::string& type)
           [](const FiniteElement<T>& self, int n,
              const nb::ndarray<const T, nb::ndim<2>, nb::c_contig>& x)
           {
+            // tabulate_shape takes an unsigned order, so check first
+            if (n < 0)
+            {
+              throw std::runtime_error(
+                  "Derivative order must be non-negative, got "
+                  + std::to_string(n) + ".");
+            }
+
             mdspan_t<const T, 2> _x(x.data(), x.shape(0), x.shape(1));
             const auto shape = self.tabulate_shape(n, x.shape(0));
             std::vector<T> data(shape[0] * shape[1] * shape[2] * shape[3]);

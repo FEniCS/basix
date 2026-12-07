@@ -461,6 +461,10 @@ public:
   /// - The fourth index is the basis function component. It has size
   /// one for scalar basis functions.
   ///
+  /// @throws std::runtime_error if `nd` is negative, or if `basis` has
+  /// too few derivative rows or a point, basis function or value extent
+  /// that differs from tabulate_shape().
+  ///
   /// @todo Remove all internal dynamic memory allocation, pass scratch
   /// space as required
   void tabulate(int nd, impl::mdspan_t<const F, 2> x,

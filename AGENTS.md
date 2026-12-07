@@ -28,8 +28,9 @@ introducing a new pattern.
   downstream nanobind wrappers locate it with `basix.get_include()`.
 - `cpp/test/` — C++ unit tests (Catch2 + CTest), built as a standalone
   CMake project against an installed Basix.
-- `test/` — Python unit tests (pytest), plus `test/test_cmake` and
-  `test/test_pkgconfig` integration tests for the installed C++ library.
+- `test/` — Python unit tests (pytest), plus `test/test_cmake`,
+  `test/test_pkgconfig` and `test/test_cuda` (nvcc) integration tests for
+  the installed C++ library.
 - `demo/` — C++ and Python demos, also exercised in CI.
 - `doc/` — Doxygen (C++) and Sphinx (Python) documentation sources.
 

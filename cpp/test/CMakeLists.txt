@@ -63,11 +63,9 @@ if(BASIX_ENABLE_CUDA_TESTS)
   if(NOT basix_headers)
     message(FATAL_ERROR "No installed Basix headers found for the CUDA test.")
   endif()
-  list(REMOVE_DUPLICATES basix_headers)
-  set(includes "")
-  foreach(header IN LISTS basix_headers)
-    string(APPEND includes "#include <${header}>\n")
-  endforeach()
+  list(TRANSFORM basix_headers PREPEND "#include <")
+  list(TRANSFORM basix_headers APPEND ">\n")
+  list(JOIN basix_headers "" includes)
   file(
     GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cuda_headers.h
     CONTENT "${includes}"

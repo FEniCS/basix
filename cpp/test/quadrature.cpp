@@ -8,13 +8,18 @@
 #include <basix/polyset.h>
 #include <basix/quadrature.h>
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numeric>
+#include <ranges>
 #include <stdexcept>
+#include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -74,6 +79,36 @@ TEST_CASE("Gauss-Jacobi rules are exact to degree 2m - 1", "[quadrature]")
   }
 }
 
+TEMPLATE_TEST_CASE("Worku-Hicken-Zingg triangle rules are exact",
+                   "[quadrature]", float, double)
+{
+  // Integral of x^a y^b over the reference triangle is a! b! / (a + b + 2)!
+  auto m = GENERATE(1, 2, 3, 10, 30, 31, 50, 51, 79, 80, 81, 82, 83, 84);
+  auto [pts, wts] = quadrature::make_quadrature<TestType>(
+      quadrature::type::worku_hicken_zingg, cell::type::triangle,
+      polyset::type::standard, m);
+  REQUIRE(pts.size() == 2 * wts.size());
+  CHECK(std::ranges::all_of(wts, [](TestType w) { return w > 0; }));
+
+  const double rtol = std::is_same_v<TestType, float> ? 1e-4 : 1e-12;
+  for (int a = 0; a <= m; ++a)
+  {
+    for (int b = 0; a + b <= m; ++b)
+    {
+      double q = 0.0;
+      for (std::size_t i = 0; i < wts.size(); ++i)
+      {
+        q += static_cast<double>(wts[i]) * std::pow(pts[2 * i], a)
+             * std::pow(pts[2 * i + 1], b);
+      }
+      const double exact = std::exp(std::lgamma(a + 1) + std::lgamma(b + 1)
+                                    - std::lgamma(a + b + 3));
+      CAPTURE(m, a, b);
+      CHECK(q == Catch::Approx(exact).epsilon(rtol));
+    }
+  }
+}
+
 TEST_CASE("Gauss-Lobatto-Legendre points include the interval endpoints",
           "[quadrature]")
 {
@@ -123,6 +158,58 @@ TEST_CASE("The default quadrature rule agrees with the rule it selects",
     CHECK(p0[i] == Catch::Approx(p1[i]).margin(1e-14));
   for (std::size_t i = 0; i < w0.size(); ++i)
     CHECK(w0[i] == Catch::Approx(w1[i]).margin(1e-14));
+}
+
+TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
+          "[quadrature]")
+{
+  // Each symmetry maps a point (x, y) of the reference cell to a point
+  // of the same cell.
+  using map_t = std::function<std::array<double, 2>(double, double)>;
+  auto [celltype, mmax, maps] = GENERATE(
+      std::tuple{cell::type::interval, 40,
+                 std::vector<map_t>{[](double x, double)
+                                    { return std::array{1 - x, 0.0}; }}},
+      std::tuple{
+          cell::type::triangle, 84,
+          std::vector<map_t>{
+              [](double x, double y) { return std::array{y, x}; },
+              [](double x, double y) { return std::array{1 - x - y, y}; },
+              [](double x, double y) { return std::array{y, 1 - x - y}; }}},
+      std::tuple{cell::type::quadrilateral, 30,
+                 std::vector<map_t>{
+                     [](double x, double y) { return std::array{y, x}; },
+                     [](double x, double y) { return std::array{1 - x, y}; }}});
+
+  const std::size_t tdim = cell::topological_dimension(celltype);
+  for (int m = 0; m <= mmax; ++m)
+  {
+    CAPTURE(static_cast<int>(celltype), m);
+    auto [pts, wts] = quadrature::make_quadrature<double>(
+        quadrature::get_symmetric_rule(celltype, m), celltype,
+        polyset::type::standard, m);
+    REQUIRE(!wts.empty());
+    REQUIRE(pts.size() == wts.size() * tdim);
+    const auto point_indices = std::views::iota(std::size_t{0}, wts.size());
+    for (const map_t& f : maps)
+    {
+      for (std::size_t i : point_indices)
+      {
+        const std::array<double, 2> q
+            = f(pts[i * tdim], tdim == 2 ? pts[i * tdim + 1] : 0.0);
+        const auto matches_point_and_weight
+            = [&pts, &wts, &q, tdim, i](std::size_t j)
+        {
+          double d = 0.0;
+          for (std::size_t k = 0; k < tdim; ++k)
+            d += std::abs(pts[j * tdim + k] - q[k]);
+          return d < 1e-12 and std::abs(wts[i] - wts[j]) < 1e-12;
+        };
+        CAPTURE(i, q[0], q[1]);
+        CHECK(std::ranges::any_of(point_indices, matches_point_and_weight));
+      }
+    }
+  }
 }
 
 namespace
@@ -206,12 +293,10 @@ TEST_CASE("Witherden-Vincent rules are exact to their degree", "[quadrature]")
   }
 }
 
-TEST_CASE("Witherden-Vincent rules reject unsupported cases", "[quadrature]")
+TEST_CASE("Witherden-Vincent rules reject degrees above the maximum",
+          "[quadrature]")
 {
   CHECK_THROWS(quadrature::make_quadrature<double>(
       quadrature::type::witherden_vincent, cell::type::hexahedron,
       polyset::type::standard, 12));
-  CHECK_THROWS(quadrature::make_quadrature<double>(
-      quadrature::type::witherden_vincent, cell::type::point,
-      polyset::type::standard, 1));
 }

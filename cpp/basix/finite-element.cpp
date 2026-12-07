@@ -29,6 +29,7 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -193,6 +194,70 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_dual_matrix(
 void combine_hashes(std::size_t& a, std::size_t b)
 {
   a ^= b + 0x9e3779b9 + (a << 6) + (a >> 2);
+}
+//-----------------------------------------------------------------------------
+template <std::floating_point F, std::size_t N>
+void combine_array_hash(
+    std::size_t& h,
+    const std::pair<std::vector<F>, std::array<std::size_t, N>>& a)
+{
+  for (std::size_t n : a.second)
+    combine_hashes(h, std::hash<std::size_t>{}(n));
+  for (F v : a.first)
+    combine_hashes(h, std::hash<F>{}(v));
+}
+//-----------------------------------------------------------------------------
+// Prepare the forward permutations in place and return their prepared inverses.
+std::vector<std::vector<std::size_t>>
+prepare_entity_permutations(std::span<std::vector<std::size_t>> permutations)
+{
+  std::vector<std::vector<std::size_t>> inverses;
+  inverses.reserve(permutations.size());
+  for (std::vector<std::size_t>& perm : permutations)
+  {
+    std::vector<std::size_t>& inverse = inverses.emplace_back(perm.size());
+    for (std::size_t row = 0; row < perm.size(); ++row)
+      inverse[perm[row]] = row;
+    precompute::prepare_permutation(perm);
+    precompute::prepare_permutation(inverse);
+  }
+  return inverses;
+}
+//-----------------------------------------------------------------------------
+// Check that `permutations` has, for each sub-entity type in
+// `entity_ndofs` and no other, one permutation for an interval and two
+// otherwise, each a permutation of the DOFs on that sub-entity.
+void check_permutations(
+    const std::map<cell::type, std::size_t>& entity_ndofs,
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>&
+        permutations)
+{
+  if (permutations.size() != entity_ndofs.size())
+  {
+    throw std::runtime_error(
+        "Permutations must be given for each sub-entity type of the cell.");
+  }
+  for (const auto& [type, ndofs] : entity_ndofs)
+  {
+    auto it = permutations.find(type);
+    const std::size_t ntransformations = type == cell::type::interval ? 1 : 2;
+    if (it == permutations.end() or it->second.size() != ntransformations)
+    {
+      throw std::runtime_error(
+          "Expected " + std::to_string(ntransformations)
+          + " permutations for each sub-entity type of dimension "
+          + std::to_string(cell::topological_dimension(type)) + ".");
+    }
+    for (std::vector<std::size_t> perm : it->second)
+    {
+      std::ranges::sort(perm);
+      if (!std::ranges::equal(perm, std::views::iota(std::size_t{0}, ndofs)))
+      {
+        throw std::runtime_error("Each permutation must permute the DOFs "
+                                 "of its sub-entity.");
+      }
+    }
+  }
 }
 //-----------------------------------------------------------------------------
 } // namespace
@@ -375,30 +440,21 @@ basix::tp_factors(element::family family, cell::type cell, int degree,
     return std::nullopt;
   }
 
-  switch (family)
+  if (family != element::family::P)
+    return std::nullopt;
+
+  FiniteElement<T> sub_element
+      = create_element<T>(element::family::P, cell::type::interval, degree,
+                          lvariant, dvariant, true);
+  switch (cell)
   {
-  case element::family::P:
-  {
-    FiniteElement<T> sub_element
-        = create_element<T>(element::family::P, cell::type::interval, degree,
-                            lvariant, dvariant, true);
-    switch (cell)
-    {
-    case cell::type::quadrilateral:
-      return {{{sub_element, sub_element}}};
-    case cell::type::hexahedron:
-      return {{{sub_element, sub_element, sub_element}}};
-    default:
-      return std::nullopt;
-    }
-    break;
-  }
+  case cell::type::quadrilateral:
+    return {{{sub_element, sub_element}}};
+  case cell::type::hexahedron:
+    return {{{sub_element, sub_element, sub_element}}};
   default:
     return std::nullopt;
   }
-  // C++ 23:
-  // std::unreachable()
-  return std::nullopt;
 }
 //-----------------------------------------------------------------------------
 template std::optional<std::vector<std::vector<basix::FiniteElement<float>>>>
@@ -1060,6 +1116,25 @@ FiniteElement<F>::FiniteElement(
     sobolev::space sobolev_space, bool discontinuous, int embedded_subdegree,
     int embedded_superdegree, element::lagrange_variant lvariant,
     element::dpc_variant dvariant, std::vector<int> dof_ordering)
+    : FiniteElement(family, cell_type, poly_type, degree, value_shape, wcoeffs,
+                    x, M, interpolation_nderivs, map_type, sobolev_space,
+                    discontinuous, embedded_subdegree, embedded_superdegree,
+                    lvariant, dvariant, std::move(dof_ordering), {})
+{
+}
+//-----------------------------------------------------------------------------
+template <std::floating_point F>
+FiniteElement<F>::FiniteElement(
+    element::family family, cell::type cell_type, polyset::type poly_type,
+    int degree, const std::vector<std::size_t>& value_shape,
+    mdspan_t<const F, 2> wcoeffs,
+    const std::array<std::vector<mdspan_t<const F, 2>>, 4>& x,
+    const std::array<std::vector<mdspan_t<const F, 4>>, 4>& M,
+    int interpolation_nderivs, maps::type map_type,
+    sobolev::space sobolev_space, bool discontinuous, int embedded_subdegree,
+    int embedded_superdegree, element::lagrange_variant lvariant,
+    element::dpc_variant dvariant, std::vector<int> dof_ordering,
+    std::map<cell::type, std::vector<std::vector<std::size_t>>> permutations)
     : _cell_type(cell_type), _poly_type(poly_type),
       _cell_tdim(cell::topological_dimension(cell_type)),
       _cell_subentity_types(cell::subentity_types(cell_type)), _family(family),
@@ -1177,10 +1252,68 @@ FiniteElement<F>::FiniteElement(
         "Number of entity dofs does not match total number of dofs");
   }
 
-  _entity_transformations = doftransforms::compute_entity_transformations(
-      cell_type, x, M,
-      mdspan_t<const F, 2>(_coeffs.first.data(), _coeffs.second),
-      embedded_superdegree, value_size, map_type, poly_type);
+  // The DOF transformations are computed once per sub-entity type, from a
+  // single representative sub-entity, and then applied to every
+  // sub-entity of that type. All sub-entities of a given type must
+  // therefore carry the same number of DOFs. An element that violates
+  // this, e.g. an anisotropic tensor-product element on a hexahedron, would
+  // have different transformations on entities of the same dimension - this is
+  // not currently supported.
+  for (std::size_t d = 0; d <= _cell_tdim; ++d)
+  {
+    std::map<cell::type, std::size_t> ndofs;
+    for (std::size_t e = 0; e < M[d].size(); ++e)
+    {
+      auto [it, inserted]
+          = ndofs.try_emplace(_cell_subentity_types[d][e], M[d][e].extent(0));
+      if (!inserted and it->second != M[d][e].extent(0))
+      {
+        throw std::runtime_error(
+            "All sub-entities of the same type must have the same number of "
+            "DOFs, but sub-entities of dimension "
+            + std::to_string(d) + " have " + std::to_string(it->second)
+            + " and " + std::to_string(M[d][e].extent(0)) + " DOFs.");
+      }
+    }
+  }
+
+  // Supplied permutations are exact; computed transformations are
+  // permutations only to within a tolerance
+  std::optional<std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+      perms;
+  if (permutations.empty())
+  {
+    _entity_transformations = doftransforms::compute_entity_transformations(
+        cell_type, x, M,
+        mdspan_t<const F, 2>(_coeffs.first.data(), _coeffs.second),
+        embedded_superdegree, value_size, map_type, poly_type);
+    perms = doftransforms::as_permutations<F>(
+        _entity_transformations,
+        10 * degree * degree * std::numeric_limits<F>::epsilon());
+  }
+  else
+  {
+    std::map<cell::type, std::size_t> entity_ndofs;
+    for (std::size_t d = 1; d < _cell_tdim; ++d)
+    {
+      for (std::size_t e = 0; e < M[d].size(); ++e)
+      {
+        entity_ndofs.try_emplace(_cell_subentity_types[d][e],
+                                 M[d][e].extent(0));
+      }
+    }
+    check_permutations(entity_ndofs, permutations);
+
+    _entity_transformations
+        = doftransforms::permutation_matrices<F>(permutations);
+    perms = std::move(permutations);
+  }
+
+  _dof_transformations_are_permutations = perms.has_value();
+  _dof_transformations_are_identity
+      = perms
+        and std::ranges::all_of(*perms | std::views::values | std::views::join,
+                                std::ranges::is_sorted);
 
   const std::size_t nderivs
       = polyset::nderivs(cell_type, interpolation_nderivs);
@@ -1311,96 +1444,13 @@ FiniteElement<F>::FiniteElement(
     }
   }
 
-  // Check if base transformations are all permutations
-  _dof_transformations_are_permutations = true;
-  _dof_transformations_are_identity = true;
-  for (const auto& [ctype, trans_data] : _entity_transformations)
-  {
-    mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
-    for (std::size_t i = 0;
-         _dof_transformations_are_permutations and i < trans.extent(0); ++i)
-    {
-      for (std::size_t row = 0; row < trans.extent(1); ++row)
-      {
-        F rmin(0), rmax(0), rtot(0);
-        for (std::size_t k = 0; k < trans.extent(2); ++k)
-        {
-          F r = trans(i, row, k);
-          rmin = std::min(r, rmin);
-          rmax = std::max(r, rmax);
-          rtot += r;
-        }
-
-        const F eps = 10 * degree * degree * std::numeric_limits<F>::epsilon();
-        if ((trans.extent(2) != 1 and std::abs(rmin) > eps)
-            or std::abs(rmax - 1.0) > eps or std::abs(rtot - 1.0) > eps)
-        {
-          _dof_transformations_are_permutations = false;
-          _dof_transformations_are_identity = false;
-          break;
-        }
-
-        if (std::abs(trans(i, row, row) - 1) > eps)
-          _dof_transformations_are_identity = false;
-      }
-    }
-    if (!_dof_transformations_are_permutations)
-      break;
-  }
-
   if (!_dof_transformations_are_identity)
   {
-    // If transformations are permutations, then create the permutations
     if (_dof_transformations_are_permutations)
     {
-      for (const auto& [ctype, trans_data] : _entity_transformations)
-      {
-        mdspan_t<const F, 3> trans(trans_data.first.data(), trans_data.second);
-        for (std::size_t i = 0; i < trans.extent(0); ++i)
-        {
-          std::vector<std::size_t> perm(trans.extent(1));
-          std::vector<std::size_t> inv_perm(trans.extent(1));
-          for (std::size_t row = 0; row < trans.extent(1); ++row)
-          {
-            for (std::size_t col = 0; col < trans.extent(1); ++col)
-            {
-              if (trans(i, row, col) > 0.5)
-              {
-                perm[row] = col;
-                inv_perm[col] = row;
-                break;
-              }
-            }
-          }
-
-          // Factorise the permutations
-          precompute::prepare_permutation(perm);
-          precompute::prepare_permutation(inv_perm);
-
-          // Store the permutations
-          auto& eperm = _eperm.try_emplace(ctype).first->second;
-          auto& eperm_inv = _eperm_inv.try_emplace(ctype).first->second;
-          eperm.push_back(perm);
-          eperm_inv.push_back(inv_perm);
-
-          // Generate the entity transformations from the permutations
-          std::pair<std::vector<F>, std::array<std::size_t, 2>> identity
-              = {std::vector<F>(perm.size() * perm.size()),
-                 {perm.size(), perm.size()}};
-          std::ranges::fill(identity.first, F(0));
-          for (std::size_t k = 0; k < perm.size(); ++k)
-            identity.first[k * perm.size() + k] = 1;
-
-          auto& etrans = _etrans.try_emplace(ctype).first->second;
-          auto& etransT = _etransT.try_emplace(ctype).first->second;
-          auto& etrans_invT = _etrans_invT.try_emplace(ctype).first->second;
-          auto& etrans_inv = _etrans_inv.try_emplace(ctype).first->second;
-          etrans.push_back({perm, identity});
-          etrans_invT.push_back({perm, identity});
-          etransT.push_back({inv_perm, identity});
-          etrans_inv.push_back({inv_perm, identity});
-        }
-      }
+      for (auto& [type, type_perms] : *perms)
+        _eperm_inv.emplace(type, prepare_entity_permutations(type_perms));
+      _eperm = std::move(*perms);
     }
     else
     {
@@ -1615,6 +1665,9 @@ FiniteElement<F>::FiniteElement(
         auto& trans2 = _eperm.at(cell::type::triangle);
         auto& trans3 = _eperm_inv.at(cell::type::triangle);
 
+        // Each edge of the sub-entity carries the same number of DOFs
+        // (checked in the constructor), so a single test covers every
+        // edge used below.
         if (!dofs[1][0].empty())
         {
           precompute::apply_permutation(trans1, std::span(rot), dofs[1][0][0]);
@@ -1721,6 +1774,9 @@ FiniteElement<F>::FiniteElement(
         auto& trans2 = _eperm.at(cell::type::quadrilateral);
         auto& trans3 = _eperm_inv.at(cell::type::quadrilateral);
 
+        // Each edge of the sub-entity carries the same number of DOFs
+        // (checked in the constructor), so a single test covers every
+        // edge used below.
         if (!dofs[1][0].empty())
         {
           precompute::apply_permutation(trans1, std::span(rot), dofs[1][1][0]);
@@ -1786,22 +1842,13 @@ bool FiniteElement<F>::operator==(const FiniteElement& e) const
   else if (family() == element::family::custom
            and e.family() == element::family::custom)
   {
-    bool coeff_equal = false;
-    if (_coeffs.first.size() == e.coefficient_matrix().first.size()
-        and _coeffs.second == e.coefficient_matrix().second
-        and std::ranges::equal(_coeffs.first, e.coefficient_matrix().first,
-                               [](auto x, auto y)
-                               { return std::abs(x - y) < 1.0e-10; }))
-    {
-      coeff_equal = true;
-    }
-
     return cell_type() == e.cell_type() and discontinuous() == e.discontinuous()
            and map_type() == e.map_type()
            and sobolev_space() == e.sobolev_space()
            and value_shape() == e.value_shape()
            and embedded_superdegree() == e.embedded_superdegree()
-           and embedded_subdegree() == e.embedded_subdegree() and coeff_equal
+           and embedded_subdegree() == e.embedded_subdegree()
+           and _wcoeffs == e._wcoeffs and _x == e._x and _M == e._M
            and entity_dofs() == e.entity_dofs()
            and dof_ordering() == e.dof_ordering()
            and polyset_type() == e.polyset_type();
@@ -1820,69 +1867,47 @@ bool FiniteElement<F>::operator==(const FiniteElement& e) const
 template <std::floating_point F>
 std::size_t FiniteElement<F>::hash() const
 {
-  std::size_t dof_ordering_hash = 0;
-  for (std::size_t i = 0; i < dof_ordering().size(); ++i)
-  {
-    if (dof_ordering()[i] != static_cast<int>(i))
-    {
-      combine_hashes(dof_ordering_hash,
-                     std::hash<int>{}(dof_ordering()[i] - i));
-    }
-  }
-
   std::size_t h = std::hash<int>{}(static_cast<int>(family()));
-  combine_hashes(h, dof_ordering_hash);
-  combine_hashes(h, dof_ordering_hash);
   combine_hashes(h, std::hash<int>{}(static_cast<int>(cell_type())));
+  combine_hashes(h, std::hash<bool>{}(discontinuous()));
   combine_hashes(h, std::hash<int>{}(static_cast<int>(lagrange_variant())));
   combine_hashes(h, std::hash<int>{}(static_cast<int>(dpc_variant())));
   combine_hashes(h, std::hash<int>{}(static_cast<int>(sobolev_space())));
   combine_hashes(h, std::hash<int>{}(static_cast<int>(map_type())));
 
+  // An identity ordering hashes as no ordering. Otherwise hash every entry
+  // in turn, so the position of each entry counts.
+  const std::vector<int>& ordering = dof_ordering();
+  bool identity = true;
+  for (std::size_t i = 0; i < ordering.size(); ++i)
+    identity = identity and ordering[i] == static_cast<int>(i);
+  if (!identity)
+  {
+    for (int d : ordering)
+      combine_hashes(h, std::hash<int>{}(d));
+  }
+
   if (family() == element::family::custom)
   {
-    std::size_t coeff_hash = 0;
-    for (auto i : _coeffs.first)
-    {
-      // This takes five decimal places of each matrix entry. We should revisit
-      // this
-      combine_hashes(coeff_hash, int(i * 100000));
-    }
-    std::size_t vs_hash = 0;
-    for (std::size_t i = 0; i < value_shape().size(); ++i)
-      combine_hashes(vs_hash, std::hash<int>{}(value_shape()[i]));
-    combine_hashes(h, coeff_hash);
+    for (std::size_t n : value_shape())
+      combine_hashes(h, std::hash<std::size_t>{}(n));
     combine_hashes(h, std::hash<int>{}(embedded_superdegree()));
     combine_hashes(h, std::hash<int>{}(embedded_subdegree()));
     combine_hashes(h, std::hash<int>{}(static_cast<int>(polyset_type())));
-    combine_hashes(h, vs_hash);
+
+    // Hash the defining data exactly, as operator== compares it
+    combine_array_hash(h, _wcoeffs);
+    for (const auto& x_d : _x)
+      for (const auto& x : x_d)
+        combine_array_hash(h, x);
+    for (const auto& M_d : _M)
+      for (const auto& M : M_d)
+        combine_array_hash(h, M);
   }
   else
     combine_hashes(h, std::hash<int>{}(degree()));
 
   return h;
-}
-//-----------------------------------------------------------------------------
-template <std::floating_point F>
-std::pair<std::vector<F>, std::array<std::size_t, 4>>
-FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x) const
-{
-  std::array<std::size_t, 4> shape = tabulate_shape(nd, x.extent(0));
-  std::vector<F> data(shape[0] * shape[1] * shape[2] * shape[3]);
-  tabulate(nd, x, mdspan_t<F, 4>(data.data(), shape));
-  return {std::move(data), shape};
-}
-//-----------------------------------------------------------------------------
-template <std::floating_point F>
-std::pair<std::vector<F>, std::array<std::size_t, 4>>
-FiniteElement<F>::tabulate(int nd, std::span<const F> x,
-                           std::array<std::size_t, 2> shape) const
-{
-  std::array<std::size_t, 4> phishape = tabulate_shape(nd, shape[0]);
-  std::vector<F> datab(phishape[0] * phishape[1] * phishape[2] * phishape[3]);
-  tabulate(nd, mdspan_t<const F, 2>(x.data(), shape[0], shape[1]),
-           mdspan_t<F, 4>(datab.data(), phishape));
-  return {std::move(datab), phishape};
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point F>
@@ -1967,57 +1992,25 @@ FiniteElement<F>::base_transformations() const
     for (std::size_t j = 0; j < ndofs; ++j)
       bt(i, j, j) = 1.0;
 
-  std::size_t dofstart = 0;
-  if (_cell_tdim > 0)
+  std::size_t transform_n = 0;
+  for (std::size_t d = 1; d < _cell_tdim; ++d)
   {
-    for (auto& edofs0 : _edofs[0])
-      dofstart += edofs0.size();
-  }
-
-  int transform_n = 0;
-  if (_cell_tdim > 1)
-  {
-    // Base transformations for edges
+    for (std::size_t e = 0; e < _edofs[d].size(); ++e)
     {
-      auto& tmp_data = _entity_transformations.at(cell::type::interval);
-      mdspan_t<const F, 3> tmp(tmp_data.first.data(), tmp_data.second);
-      for (auto& e : _edofs[1])
+      const std::vector<int>& dofs = _edofs[d][e];
+      const auto& [data, extents]
+          = _entity_transformations.at(_cell_subentity_types[d][e]);
+      mdspan_t<const F, 3> transforms(data.data(), extents);
+      for (std::size_t t = 0; t < transforms.extent(0); ++t)
       {
-        std::size_t entity_ndofs = e.size();
-        for (std::size_t i = 0; i < entity_ndofs; ++i)
-          for (std::size_t j = 0; j < entity_ndofs; ++j)
-            bt(transform_n, i + dofstart, j + dofstart) = tmp(0, i, j);
-
+        for (std::size_t i = 0; i < dofs.size(); ++i)
+          for (std::size_t j = 0; j < dofs.size(); ++j)
+            bt(transform_n, dofs[i], dofs[j]) = transforms(t, i, j);
         ++transform_n;
-        dofstart += entity_ndofs;
-      }
-    }
-
-    if (_cell_tdim > 2)
-    {
-      for (std::size_t f = 0; f < _edofs[2].size(); ++f)
-      {
-        if (std::size_t entity_ndofs = _edofs[2][f].size(); entity_ndofs > 0)
-        {
-          auto& tmp_data
-              = _entity_transformations.at(_cell_subentity_types[2][f]);
-          mdspan_t<const F, 3> tmp(tmp_data.first.data(), tmp_data.second);
-
-          for (std::size_t i = 0; i < entity_ndofs; ++i)
-            for (std::size_t j = 0; j < entity_ndofs; ++j)
-              bt(transform_n, i + dofstart, j + dofstart) = tmp(0, i, j);
-          ++transform_n;
-
-          for (std::size_t i = 0; i < entity_ndofs; ++i)
-            for (std::size_t j = 0; j < entity_ndofs; ++j)
-              bt(transform_n, i + dofstart, j + dofstart) = tmp(1, i, j);
-          ++transform_n;
-
-          dofstart += entity_ndofs;
-        }
       }
     }
   }
+  assert(transform_n == nt);
 
   return {std::move(bt_b), shape};
 }

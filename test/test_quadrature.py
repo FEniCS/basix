@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 
 import functools
+import itertools
+import math
 
 import numpy as np
 import pytest
@@ -26,6 +28,15 @@ import basix
 def test_cell_quadrature(celltype, order):
     _Qpts, Qwts = basix.make_quadrature(celltype[0], order)
     assert np.isclose(sum(Qwts), celltype[1])
+
+
+@pytest.mark.parametrize("degree", [0, 5])
+@pytest.mark.parametrize("rule", list(basix.QuadratureType))
+@pytest.mark.parametrize("polyset", list(basix.PolysetType))
+def test_point_quadrature(degree, rule, polyset):
+    points, weights = basix.make_quadrature(basix.CellType.point, degree, rule, polyset)
+    assert points.shape == (1, 0)
+    np.testing.assert_array_equal(weights, [1.0])
 
 
 @functools.cache
@@ -84,6 +95,52 @@ def test_xiao_gimbutas_tri(m, scheme):
     for pt, wt in zip(Qpts, Qwts):
         s += wt * f.subs([(x, pt[0]), (y, pt[1])])
     assert np.isclose(float(q), float(s))
+
+
+@pytest.mark.parametrize("m", range(31, 51))
+def test_xiao_gimbutas_tri_high_degree(m):
+    """High-degree rules are exact on all monomials, with positive weights and interior points."""
+    pts, wts = basix.make_quadrature(
+        basix.CellType.triangle, m, rule=basix.QuadratureType.xiao_gimbutas
+    )
+    assert np.all(wts > 0)
+    assert np.all(pts > 0) and np.all(pts.sum(axis=1) < 1)
+    for a in range(m + 1):
+        for b in range(m + 1 - a):
+            exact = math.factorial(a) * math.factorial(b) / math.factorial(a + b + 2)
+            approx = np.sum(wts * pts[:, 0] ** a * pts[:, 1] ** b)
+            assert np.isclose(approx, exact, rtol=1e-12, atol=0)
+
+
+@pytest.mark.parametrize("m", range(1, 85))
+def test_worku_hicken_zingg_tri(m):
+    """Rules are exact on all monomials, positive-interior and invariant under the symmetries."""
+    pts, wts = basix.make_quadrature(
+        basix.CellType.triangle, m, rule=basix.QuadratureType.worku_hicken_zingg
+    )
+    assert np.all(wts > 0)
+    assert np.all(pts > 0) and np.all(pts.sum(axis=1) < 1)
+    for a in range(m + 1):
+        for b in range(m + 1 - a):
+            exact = math.factorial(a) * math.factorial(b) / math.factorial(a + b + 2)
+            approx = np.sum(wts * pts[:, 0] ** a * pts[:, 1] ** b)
+            assert np.isclose(approx, exact, rtol=1e-12, atol=0)
+
+    # Each vertex permutation maps every point onto a point of equal weight
+    bary = np.column_stack([1 - pts.sum(axis=1), pts])
+    for perm in itertools.permutations(range(3)):
+        images = bary[:, perm][:, 1:]
+        dist = np.linalg.norm(images[:, np.newaxis, :] - pts[np.newaxis, :, :], axis=2)
+        nearest = np.argmin(dist, axis=1)
+        assert np.all(dist[np.arange(len(wts)), nearest] < 1e-14)
+        assert np.allclose(wts[nearest], wts, rtol=1e-14, atol=0)
+
+
+def test_worku_hicken_zingg_tri_degree_limit():
+    with pytest.raises(RuntimeError):
+        basix.make_quadrature(
+            basix.CellType.triangle, 85, rule=basix.QuadratureType.worku_hicken_zingg
+        )
 
 
 @pytest.mark.parametrize("m", range(1, 16))
@@ -311,8 +368,3 @@ def test_witherden_vincent_degree_too_high(celltype):
     m = _WITHERDEN_VINCENT_MAX_DEGREE[celltype] + 1
     with pytest.raises(RuntimeError):
         basix.make_quadrature(celltype, m, rule=basix.QuadratureType.witherden_vincent)
-
-
-def test_witherden_vincent_unsupported_cell():
-    with pytest.raises(RuntimeError):
-        basix.make_quadrature(basix.CellType.point, 1, rule=basix.QuadratureType.witherden_vincent)

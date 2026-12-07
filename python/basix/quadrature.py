@@ -34,6 +34,8 @@ def string_to_type(rule: str) -> QuadratureType:
         return QuadratureType.gauss_jacobi
     elif rule == "Xiao-Gimbutas":
         return QuadratureType.xiao_gimbutas
+    elif rule == "Worku-Hicken-Zingg":
+        return QuadratureType.worku_hicken_zingg
     elif rule == "Witherden-Vincent":
         return QuadratureType.witherden_vincent
 
@@ -57,7 +59,8 @@ def make_quadrature(
             exactly.
 
     Returns:
-        Quadrature points and weights.
+        Quadrature points and weights. On a point cell, the points have shape
+        (1, 0) and the single weight is one.
     """
     return _mq(rule, cell, polyset_type, degree)
 

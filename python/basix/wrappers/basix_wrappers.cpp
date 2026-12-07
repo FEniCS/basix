@@ -125,6 +125,7 @@ NB_MODULE(_basixcpp, m)
       .value("gauss_jacobi", quadrature::type::gauss_jacobi)
       .value("gll", quadrature::type::gll)
       .value("xiao_gimbutas", quadrature::type::xiao_gimbutas)
+      .value("worku_hicken_zingg", quadrature::type::worku_hicken_zingg)
       .value("witherden_vincent", quadrature::type::witherden_vincent);
 
   nb::enum_<cell::type>(m, "CellType", nb::is_arithmetic(), "Cell type.")

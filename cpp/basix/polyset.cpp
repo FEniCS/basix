@@ -5,6 +5,7 @@
 #include "polyset.h"
 #include "cell.h"
 #include "indexing.h"
+#include "math.h"
 #include "mdspan.hpp"
 #include <algorithm>
 #include <array>
@@ -24,18 +25,6 @@ using namespace basix::indexing;
 
 namespace
 {
-//-----------------------------------------------------------------------------
-/// Binomial coefficient C(n, k). It is computed in floating point,
-/// dividing at each step so that each intermediate value is the exact
-/// integer C(n - k + i, i): the result is exact up to 2^53 and does not
-/// overflow at high degree.
-constexpr double single_choose(int n, int k)
-{
-  double out = 1;
-  for (int i = 1; i <= k; ++i)
-    out = out * (n - k + i) / i;
-  return out;
-}
 //-----------------------------------------------------------------------------
 /// Compute coefficients in the Jacobi Polynomial recurrence relation
 template <typename T>
@@ -148,8 +137,9 @@ void tabulate_polyset_line_macroedge_derivs(
 
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * pow(2, n - k);
   }
   for (std::size_t d = 0; d <= nderiv; ++d)
   {
@@ -185,9 +175,9 @@ void tabulate_polyset_line_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * pow(2, j - k)
+                      * pow(2, n - j) * sqrt(4 * (n - j) + 2);
     }
     for (std::size_t d = 0; d <= nderiv; ++d)
     {
@@ -256,8 +246,9 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
   // Fill with values of polynomials in x
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * pow(2, n - k);
   }
   for (std::size_t dx = 0; dx <= nderiv; ++dx)
   {
@@ -295,9 +286,9 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * pow(2, j - k)
+                      * pow(2, n - j) * sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dx = 0; dx <= nderiv; ++dx)
     {
@@ -344,8 +335,9 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
   // Multiply by values of polynomials in y
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * pow(2, n - k);
   }
   for (std::size_t dy = 0; dy <= nderiv; ++dy)
   {
@@ -383,9 +375,9 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * pow(2, j - k)
+                      * pow(2, n - j) * sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dy = 0; dy <= nderiv; ++dy)
     {
@@ -1293,8 +1285,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
   // Fill with values of polynomials in x
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * pow(2, n - k);
   }
   for (std::size_t dx = 0; dx <= nderiv; ++dx)
   {
@@ -1334,9 +1327,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * pow(2, j - k)
+                      * pow(2, n - j) * sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dx = 0; dx <= nderiv; ++dx)
     {
@@ -1387,8 +1380,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
   // Multiply by values of polynomials in y
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * pow(2, n - k);
   }
   for (std::size_t dy = 0; dy <= nderiv; ++dy)
   {
@@ -1428,9 +1422,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * pow(2, j - k)
+                      * pow(2, n - j) * sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dy = 0; dy <= nderiv; ++dy)
     {
@@ -1499,8 +1493,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
   // Multiply by values of polynomials in z
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * pow(2, n - k);
   }
   for (std::size_t dz = 0; dz <= nderiv; ++dz)
   {
@@ -1540,9 +1535,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * pow(2, j - k)
+                      * pow(2, n - j) * sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dz = 0; dz <= nderiv; ++dz)
     {

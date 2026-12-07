@@ -419,19 +419,16 @@ public:
   /// set of points.
   ///
   /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
+  /// compute. Use 0 for the basis functions only. Throws if negative,
+  /// or if the number of derivatives does not fit in an `int`.
   /// @param[in] num_points Number of points that basis will be computed
   /// at.
   /// @return The shape of the array to will filled when passed to
   /// tabulate().
-  std::array<std::size_t, 4> tabulate_shape(std::size_t nd,
+  std::array<std::size_t, 4> tabulate_shape(int nd,
                                             std::size_t num_points) const
   {
-    std::size_t ndsize = 1;
-    for (std::size_t i = 1; i <= nd; ++i)
-      ndsize *= (_cell_tdim + i);
-    for (std::size_t i = 1; i <= nd; ++i)
-      ndsize /= i;
+    std::size_t ndsize = polyset::nderivs(_cell_type, nd);
     std::size_t vs = std::accumulate(_value_shape.begin(), _value_shape.end(),
                                      std::size_t{1}, std::multiplies{});
     std::size_t ndofs = _coeffs.second[0];

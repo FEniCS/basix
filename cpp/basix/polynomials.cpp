@@ -4,6 +4,7 @@
 
 #include "polynomials.h"
 #include "indexing.h"
+#include "math.h"
 #include "mdspan.hpp"
 #include "polyset.h"
 #include <algorithm>
@@ -28,24 +29,12 @@ template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
 
 //-----------------------------------------------------------------------------
-/// Binomial coefficient C(n, k). It is computed in floating point,
-/// dividing at each step so that each intermediate value is the exact
-/// integer C(n - k + i, i): the result is exact up to 2^53 and does not
-/// overflow at high degree.
-constexpr double single_choose(int n, int k)
-{
-  double out = 1;
-  for (int i = 1; i <= k; ++i)
-    out = out * (n - k + i) / i;
-  return out;
-}
-//-----------------------------------------------------------------------------
 double choose(int n, const std::vector<int>& powers)
 {
   double out = 1;
   for (std::size_t i = 0; i < powers.size(); ++i)
   {
-    out *= single_choose(n, powers[i]);
+    out *= math::impl::binomial(n, powers[i]);
     n -= powers[i];
   }
   return out;

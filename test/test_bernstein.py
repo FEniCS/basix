@@ -270,8 +270,8 @@ def test_partition_of_unity_high_degree(celltype, degree):
 @pytest.mark.parametrize("degree", [13, 16])
 def test_create_high_degree(celltype, degree):
     """High degree Bernstein Lagrange elements can be created and are a partition of unity."""
-    lagrange = basix.create_element(
-        basix.ElementFamily.P, celltype, degree, basix.LagrangeVariant.bernstein
+    lagrange = cached_create_element(
+        basix.ElementFamily.P, celltype, degree, (basix.LagrangeVariant.bernstein,)
     )
     pts = cached_create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
     assert np.allclose(lagrange.tabulate(0, pts)[0, :, :, 0].sum(axis=1), 1.0)

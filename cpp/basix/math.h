@@ -55,6 +55,22 @@ namespace basix::math
 {
 namespace impl
 {
+/// @brief Binomial coefficient \f$\binom{n}{k}\f$, in floating point.
+///
+/// Each step divides, so that every intermediate value is the exact
+/// integer \f$\binom{n - k + i}{i}\f$: the result is exact up to
+/// \f$2^{53}\f$ and does not overflow at high degree.
+/// @param[in] n Number of items.
+/// @param[in] k Number chosen, \f$0 \le k \le n\f$.
+/// @return \f$\binom{n}{k}\f$.
+constexpr double binomial(int n, int k)
+{
+  double out = 1;
+  for (int i = 1; i <= k; ++i)
+    out = out * (n - k + i) / i;
+  return out;
+}
+
 /// @brief Compute C = alpha A * B  + beta C using BLAS (GEMM).
 /// @param[in] A Input matrix.
 /// @param[in] Ashape Shape of `A`.

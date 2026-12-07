@@ -1921,32 +1921,30 @@ void FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x,
                              + std::to_string(_cell_tdim) + ").");
   }
 
-  // polyset::nderivs throws for a negative nd
-  const std::size_t psize
-      = polyset::dim(_cell_type, _poly_type, _embedded_superdegree);
-  const std::array<std::size_t, 3> bsize
-      = {static_cast<std::size_t>(polyset::nderivs(_cell_type, nd)), psize,
-         x.extent(0)};
-  const std::size_t vs
-      = std::accumulate(_value_shape.begin(), _value_shape.end(),
-                        std::size_t{1}, std::multiplies{});
-  const std::size_t ndofs = _coeffs.second[0];
+  // Throws for a negative nd
+  const std::array<std::size_t, 4> shape = tabulate_shape(nd, x.extent(0));
+  const std::size_t ndofs = shape[2];
+  const std::size_t vs = shape[3];
 
-  // The loops below write basis_data(p, ...) for p < bsize[0] and read
-  // result by the other extents, so a wrongly sized output would be
-  // written past its end.
-  if (basis_data.extent(0) < bsize[0] or basis_data.extent(1) != x.extent(0)
+  // Guard against writing past the end of a wrongly sized output
+  if (basis_data.extent(0) < shape[0] or basis_data.extent(1) != shape[1]
       or basis_data.extent(2) != ndofs or basis_data.extent(3) != vs)
   {
+    auto shape_str = [](const std::array<std::size_t, 4>& e)
+    {
+      return "(" + std::to_string(e[0]) + ", " + std::to_string(e[1]) + ", "
+             + std::to_string(e[2]) + ", " + std::to_string(e[3]) + ")";
+    };
     throw std::runtime_error(
-        "Basis data shape (" + std::to_string(basis_data.extent(0)) + ", "
-        + std::to_string(basis_data.extent(1)) + ", "
-        + std::to_string(basis_data.extent(2)) + ", "
-        + std::to_string(basis_data.extent(3))
-        + ") does not match the tabulate shape (" + std::to_string(bsize[0])
-        + ", " + std::to_string(x.extent(0)) + ", " + std::to_string(ndofs)
-        + ", " + std::to_string(vs) + ").");
+        "Basis data shape "
+        + shape_str({basis_data.extent(0), basis_data.extent(1),
+                     basis_data.extent(2), basis_data.extent(3)})
+        + " does not match the tabulate shape " + shape_str(shape) + ".");
   }
+
+  const std::size_t psize
+      = polyset::dim(_cell_type, _poly_type, _embedded_superdegree);
+  const std::array<std::size_t, 3> bsize = {shape[0], psize, x.extent(0)};
 
   std::vector<F> basis_b(bsize[0] * bsize[1] * bsize[2]);
   mdspan_t<F, 3> basis(basis_b.data(), bsize);
@@ -1990,13 +1988,6 @@ void FiniteElement<F>::tabulate(int nd, std::span<const F> x,
                                 std::array<std::size_t, 2> xshape,
                                 std::span<F> basis) const
 {
-  // tabulate_shape takes an unsigned order, so check before calling it
-  if (nd < 0)
-  {
-    throw std::runtime_error("Derivative order must be non-negative, got "
-                             + std::to_string(nd) + ".");
-  }
-
   std::array<std::size_t, 4> shape = tabulate_shape(nd, xshape[0]);
   assert(x.size() == xshape[0] * xshape[1]);
   assert(basis.size() == shape[0] * shape[1] * shape[2] * shape[3]);

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier:    MIT
 
 #include <algorithm>
+#include <array>
 #include <basix/cell.h>
 #include <basix/indexing.h>
 #include <basix/polyset.h>
@@ -12,7 +13,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
-#include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -171,17 +171,19 @@ TEST_CASE("The number of derivatives is C(n + tdim, tdim)", "[polyset]")
                            cell::type::triangle, cell::type::tetrahedron,
                            cell::type::quadrilateral, cell::type::hexahedron,
                            cell::type::prism, cell::type::pyramid);
-  const std::int64_t tdim = cell::topological_dimension(celltype);
+  const std::size_t tdim = cell::topological_dimension(celltype);
 
   // Includes orders where the 32-bit product (n + 1)(n + 2)(n + 3)
   // overflows (n >= 1290) but the count itself fits in an int
-  for (std::int64_t n : {0, 1, 2, 5, 25, 1289, 1290, 2000})
-  {
-    std::int64_t expected = 1;
-    for (std::int64_t i = 1; i <= tdim; ++i)
-      expected = expected * (n + i) / i;
-    CHECK(polyset::nderivs(celltype, static_cast<int>(n)) == expected);
-  }
+  const std::array<int, 8> orders = {0, 1, 2, 5, 25, 1289, 1290, 2000};
+  const std::array<std::array<int, 8>, 4> expected = {{
+      {1, 1, 1, 1, 1, 1, 1, 1},
+      {1, 2, 3, 6, 26, 1290, 1291, 2001},
+      {1, 3, 6, 21, 351, 832695, 833986, 2003001},
+      {1, 4, 10, 56, 3276, 358613980, 359447966, 1337337001},
+  }};
+  for (std::size_t i = 0; i < orders.size(); ++i)
+    CHECK(polyset::nderivs(celltype, orders[i]) == expected[tdim][i]);
 
   CHECK_THROWS_AS(polyset::nderivs(celltype, -1), std::runtime_error);
 }

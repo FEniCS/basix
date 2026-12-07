@@ -16,15 +16,20 @@ get_target_property(
   Basix::basix
   INTERFACE_INCLUDE_DIRECTORIES
 )
+find_path(
+  basix_include_dir
+  basix/finite-element.h
+  HINTS ${basix_include_dirs}
+  NO_DEFAULT_PATH
+  REQUIRED
+)
 file(
   GLOB basix_headers
-  RELATIVE "${basix_include_dirs}"
-  "${basix_include_dirs}/basix/*.h"
-  "${basix_include_dirs}/basix/*.hpp"
+  RELATIVE "${basix_include_dir}"
+  CONFIGURE_DEPENDS
+  "${basix_include_dir}/basix/*.h"
+  "${basix_include_dir}/basix/*.hpp"
 )
-if(NOT basix_headers)
-  message(FATAL_ERROR "No installed Basix headers found.")
-endif()
 list(TRANSFORM basix_headers PREPEND "#include <")
 list(TRANSFORM basix_headers APPEND ">\n")
 list(JOIN basix_headers "" includes)
@@ -36,4 +41,6 @@ file(
 add_executable(a.out main.cu)
 target_include_directories(a.out PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_features(a.out PRIVATE cuda_std_20)
+# Fail on any nvcc front-end warning in the Basix headers
+target_compile_options(a.out PRIVATE --Werror=all-warnings)
 target_link_libraries(a.out PRIVATE Basix::basix)

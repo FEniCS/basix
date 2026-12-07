@@ -2,7 +2,7 @@ name: Platform builds
 
 # This workflow builds and tests Basix on additional platforms/toolchains
 # not covered by the main CI: Intel oneAPI compilers/MKL, NVIDIA HPC SDK
-# (nvc++), CUDA (nvcc), Red Hat, and macOS.
+# (nvc++ and nvcc), Red Hat, and macOS.
 
 on:
   push:
@@ -21,40 +21,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  nvcc:
-    name: Build and test (nvcc)
-    runs-on: ubuntu-26.04
-    container: ubuntu:26.04
-    defaults:
-      run:
-        shell: bash
-    env:
-      CUDA_VERSION: "13.5"
-    steps:
-      - name: Install dependencies
-        run: |
-          apt-get -y update
-          apt-get install -y --no-install-recommends ca-certificates cmake curl g++ git \
-            libblas-dev liblapack-dev ninja-build
-      - name: Install nvcc
-        run: |
-          curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64/cuda-keyring_1.1-1_all.deb
-          dpkg -i cuda-keyring_1.1-1_all.deb
-          apt-get -y update
-          apt-get install -y --no-install-recommends cuda-nvcc-${CUDA_VERSION/./-} cuda-cudart-dev-${CUDA_VERSION/./-}
-          echo "/usr/local/cuda-${CUDA_VERSION}/bin" >> "$GITHUB_PATH"
-      - uses: actions/checkout@v7
-      - name: Install Basix
-        run: |
-          cmake -G Ninja -B build-dir -S cpp
-          cmake --build build-dir
-          cmake --install build-dir
-      - name: Run CUDA integration test
-        run: |
-          cmake -G Ninja -B build-dir-cuda -S test/test_cuda
-          cmake --build build-dir-cuda
-          build-dir-cuda/a.out
-
   oneapi:
     name: Build and test (oneAPI)
     runs-on: ubuntu-26.04
@@ -131,6 +97,15 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Developer -B build-dir-test -S cpp/test
           cmake --build build-dir-test
           ctest --test-dir build-dir-test --output-on-failure
+      # Compile the installed headers with nvcc, using gcc as the host
+      # compiler, and link against the nvc++-built library
+      - name: Run CUDA integration test
+        env:
+          CUDAHOSTCXX: g++
+        run: |
+          cmake -B build-dir-cuda -S test/test_cuda
+          cmake --build build-dir-cuda
+          build-dir-cuda/a.out
       - name: Install UFL
         run: pip install git+https://github.com/${{ env.ufl_repository }}.git@${{ env.ufl_ref }}
       # nanobind rejects nvc++ (it cannot identify the C++ ABI), so build

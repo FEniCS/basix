@@ -12,6 +12,7 @@
 #include <concepts>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -51,5 +52,37 @@ compute_entity_transformations(
         M,
     md::mdspan<const T, md::dextents<std::size_t, 2>> coeffs, int degree,
     std::size_t vs, maps::type map_type, polyset::type ptype);
+
+/// @brief Permutations represented by entity DOF transformations.
+///
+/// A matrix is accepted if each row's minimum, maximum and sum are
+/// within `tol` of 0, 1 and 1, and no two rows have their maximum in
+/// the same column.
+///
+/// @param[in] transformations Entity transformations, as returned by
+/// compute_entity_transformations().
+/// @param[in] tol Tolerance.
+/// @return Permutations for each sub-entity type, or `std::nullopt` if
+/// any matrix is not accepted. `(*result)[t][i][r]` is the column index
+/// of the largest entry in row `r` of transformation `i` of sub-entity
+/// type `t`.
+template <std::floating_point T>
+std::optional<std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+as_permutations(
+    const std::map<cell::type,
+                   std::pair<std::vector<T>, std::array<std::size_t, 3>>>&
+        transformations,
+    T tol);
+
+/// @brief Entity DOF transformations of permutations.
+/// @param[in] perms Permutations for each sub-entity type. Transformation
+/// `i` of sub-entity type `t` is the matrix `P` with
+/// `P(r, perms[t][i][r]) = 1` for each row `r` and zeros elsewhere.
+/// @return Entity transformations. For each sub-entity type, the shape
+/// is (ntransformations, ndofs, ndofs).
+template <std::floating_point T>
+std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
+permutation_matrices(
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>& perms);
 
 } // namespace basix::doftransforms

@@ -458,9 +458,10 @@ tensor_product(std::span<const T> pa, std::span<const T> wa,
 /// d\f$, which is of degree at most \f$d\f$ in \f$u\f$ and at most
 /// \f$d\f$ in \f$v\f$. Both one-dimensional rules are exact to
 /// degree \f$2 m - 1\f$, so the \f$m^2\f$-point rule is exact for
-/// polynomials of total degree \f$2 m - 1\f$, and no higher. It
-/// therefore uses more points than a rule designed directly on the
-/// triangle, but it is available at every degree.
+/// polynomials of total degree \f$2 m - 1\f$, and no higher. Duffy
+/// transformed rules therefore require more points than a rule
+/// designed specifically for the triangle, but they are available at
+/// every degree.
 ///
 /// @param[in] m Number of points in each direction.
 /// @return (0) points, flattened row-major with shape `(m * m, 2)`, and
@@ -495,6 +496,8 @@ std::array<std::vector<T>, 2> make_quadrature_triangle_collapsed(std::size_t m)
 /// alongside a Gauss-Legendre rule in \f$u\f$. By the same counting
 /// as for the triangle, the \f$m^3\f$-point rule is exact for
 /// polynomials of total degree \f$2 m - 1\f$, and no higher.
+/// Collapsed rules therefore require more points than a rule designed
+/// specifically for the tetrahedron.
 ///
 /// @param[in] m Number of points in each direction.
 /// @return (0) points, flattened row-major with shape `(m * m * m, 3)`,
@@ -579,7 +582,7 @@ std::array<std::vector<T>, 2> make_gauss_jacobi_quadrature(cell::type celltype,
 /// for every polynomial \f$f\f$ of degree at most \f$2 m - 3\f$.
 /// Prescribing the two endpoints costs two degrees relative to the
 /// Gauss-Legendre rule of ::make_quadrature_line on the same number of
-/// points. It is what makes the rule useful for spectral element
+/// points. This makes the rule useful for spectral element
 /// methods, where the quadrature points double as the nodes of a nodal
 /// basis and the mass matrix is then diagonal.
 ///

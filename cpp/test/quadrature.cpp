@@ -138,6 +138,22 @@ TEST_CASE("Gauss-Legendre points lie inside the interval", "[quadrature]")
     CHECK(pts[i] + pts[pts.size() - 1 - i] == Catch::Approx(1.0).margin(1e-14));
 }
 
+TEST_CASE("Quadrature rejects a negative degree", "[quadrature]")
+{
+  auto rule = GENERATE(
+      quadrature::type::Default, quadrature::type::gauss_jacobi,
+      quadrature::type::gll, quadrature::type::xiao_gimbutas,
+      quadrature::type::worku_hicken_zingg, quadrature::type::witherden_vincent,
+      quadrature::type::zienkiewicz_taylor, quadrature::type::keast,
+      quadrature::type::strang_fix);
+  auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
+                           cell::type::tetrahedron);
+  auto m = GENERATE(-1, -3);
+  CHECK_THROWS_AS(quadrature::make_quadrature<double>(
+                      rule, celltype, polyset::type::standard, m),
+                  std::invalid_argument);
+}
+
 TEST_CASE("The default quadrature rule agrees with the rule it selects",
           "[quadrature]")
 {

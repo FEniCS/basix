@@ -16,6 +16,7 @@
 #include <numeric>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -839,6 +840,12 @@ quadrature::make_quadrature(quadrature::type rule, cell::type celltype,
 {
   if (celltype == cell::type::point)
     return {cell::geometry<T>(celltype).first, std::vector<T>{1}};
+
+  if (m < 0)
+  {
+    throw std::invalid_argument("Quadrature degree must be non-negative, got "
+                                + std::to_string(m) + ".");
+  }
 
   switch (polytype)
   {

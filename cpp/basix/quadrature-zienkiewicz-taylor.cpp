@@ -43,8 +43,7 @@ quadrature::impl::make_zienkiewicz_taylor_quadrature(cell::type celltype,
     else if (m == 2)
     {
       // Scheme from Zienkiewicz and Taylor, 4 points, degree of
-      // precision
-      // 2
+      // precision 2
       constexpr T a = 0.585410196624969, b = 0.138196601125011;
       std::vector<T> x = {a, b, b, b, a, b, b, b, a, b, b, b};
       return {std::move(x), {1.0 / 24.0, 1.0 / 24.0, 1.0 / 24.0, 1.0 / 24.0}};
@@ -52,7 +51,7 @@ quadrature::impl::make_zienkiewicz_taylor_quadrature(cell::type celltype,
     else if (m == 3)
     {
       // Scheme from Zienkiewicz and Taylor, 5 points, degree of
-      // precision 3 Note : this scheme has a negative weight
+      // precision 3. Note: this scheme has a negative weight.
       std::vector<T> x{
           0.2500000000000000, 0.2500000000000000, 0.2500000000000000,
           0.5000000000000000, 0.1666666666666666, 0.1666666666666666,

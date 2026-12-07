@@ -53,7 +53,7 @@ def make_quadrature(
     Args:
         cell: Cell type.
         degree: Maximum polynomial degree that will be integrated
-            exactly.
+            exactly. Must be non-negative, except on a point cell.
         rule: Quadrature rule.
         polyset_type: Type of polynomial that will be integrated
             exactly.

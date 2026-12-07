@@ -53,7 +53,8 @@ std::array<std::vector<T>, 2> gauss_jacobi_rule(T a, int m);
 /// @param[in] celltype Cell type.
 /// @param[in] polytype Polyset type.
 /// @param[in] m Maximum degree of polynomial that this quadrature rule
-/// will integrate exactly.
+/// will integrate exactly. It must be non-negative, except on the point
+/// cell, where it is ignored.
 /// @return Points and weights. The points are flattened row-major with
 /// shape `(num_points, gdim)`; the weights array has length
 /// `num_points`. On the point cell, the unique point has no coordinates

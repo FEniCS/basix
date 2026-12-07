@@ -11,7 +11,7 @@
 #include <vector>
 
 /// Tabulated quadrature rules. Each family is defined in its own
-/// quadrature-<name>.cpp file. The arguments and return value are as
+/// `quadrature-<name>.cpp` file. The arguments and return value are as
 /// for quadrature::make_quadrature. This header is internal and is not
 /// installed.
 namespace basix::quadrature::impl

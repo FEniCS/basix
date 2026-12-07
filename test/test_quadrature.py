@@ -30,13 +30,23 @@ def test_cell_quadrature(celltype, order):
     assert np.isclose(sum(Qwts), celltype[1])
 
 
-@pytest.mark.parametrize("degree", [0, 5])
+@pytest.mark.parametrize("degree", [-1, 0, 5])
 @pytest.mark.parametrize("rule", list(basix.QuadratureType))
 @pytest.mark.parametrize("polyset", list(basix.PolysetType))
 def test_point_quadrature(degree, rule, polyset):
     points, weights = basix.make_quadrature(basix.CellType.point, degree, rule, polyset)
     assert points.shape == (1, 0)
     np.testing.assert_array_equal(weights, [1.0])
+
+
+@pytest.mark.parametrize("degree", [-1, -2, -3])
+@pytest.mark.parametrize("rule", list(basix.QuadratureType))
+@pytest.mark.parametrize(
+    "cell", [basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron]
+)
+def test_negative_degree(degree, rule, cell):
+    with pytest.raises(ValueError, match="non-negative"):
+        basix.make_quadrature(cell, degree, rule)
 
 
 @functools.cache
@@ -360,7 +370,17 @@ def test_witherden_vincent(celltype, m):
     assert (Qwts > 0).all()
     for e in _monomials(Qpts.shape[1], m):
         s = (Qwts * np.prod(Qpts**e, axis=1)).sum()
-        assert np.isclose(s, float(_monomial_integral(celltype, e)))
+        assert np.isclose(s, float(_monomial_integral(celltype, e)), atol=1e-12)
+
+
+@pytest.mark.parametrize("m", range(16))
+def test_witherden_vincent_interval(m):
+    Qpts, Qwts = basix.make_quadrature(
+        basix.CellType.interval, m, rule=basix.QuadratureType.witherden_vincent
+    )
+    assert (Qwts > 0).all()
+    for a in range(m + 1):
+        assert np.isclose((Qwts * Qpts[:, 0] ** a).sum(), 1 / (a + 1), atol=1e-12)
 
 
 @pytest.mark.parametrize("celltype", _WITHERDEN_VINCENT_MAX_DEGREE)

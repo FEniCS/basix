@@ -1,6 +1,4 @@
-# Downstream CUDA project that compiles the installed Basix headers with
-# nvcc and uses the library from a .cu translation unit. A GPU is not
-# required.
+# Downstream CUDA project for the installed Basix (see main.cu).
 #
 #   cmake -B build -S .
 #   cmake --build build

@@ -49,7 +49,7 @@ quadrature::impl::make_worku_hicken_zingg_quadrature(cell::type celltype, int m)
 {
   if (celltype == cell::type::triangle)
   {
-    if (m == 1)
+    if (m <= 1)
     {
       // Worku-Hicken-Zingg, 1 point, degree 1
       std::vector<T> x = {0.3333333333333333, 0.3333333333333333};

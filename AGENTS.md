@@ -261,6 +261,9 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
   use the corresponding `#` comment header followed by a module docstring.
 - New finite elements go in `cpp/basix/e-<name>.{cpp,h}` and are wired into
   `element-families.h` and the Python/nanobind wrapper as needed.
+- Tabulated quadrature rules go in `cpp/basix/quadrature-<name>.cpp`,
+  declared in the internal (not installed) `quadrature-rules.h` and
+  dispatched from `quadrature::make_quadrature` in `quadrature.cpp`.
 - License: MIT.
 
 ## Useful references

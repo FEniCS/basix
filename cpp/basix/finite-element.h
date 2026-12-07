@@ -331,6 +331,62 @@ public:
                 element::dpc_variant dvariant,
                 std::vector<int> dof_ordering = {});
 
+  /// @brief Construct a finite element with base transformations given
+  /// as permutations.
+  ///
+  /// @param[in] family The element family
+  /// @param[in] cell_type The cell type
+  /// @param[in] poly_type The polyset type
+  /// @param[in] degree The degree of the element
+  /// @param[in] value_shape The value shape of the element
+  /// @param[in] wcoeffs Matrices for the kth value index containing the
+  /// expansion coefficients defining a polynomial basis spanning the
+  /// polynomial space for this element. Shape is (dim(finite element
+  /// polyset), dim(Legendre polynomials))
+  /// @param[in] x Interpolation points. Indices are (tdim, entity
+  /// index, point index, dim)
+  /// @param[in] M The interpolation matrices. Indices are (tdim, entity
+  /// index, dof, vs, point_index, derivative)
+  /// @param[in] interpolation_nderivs The number of derivatives that
+  /// need to be used during interpolation
+  /// @param[in] map_type The type of map to be used to map values from
+  /// the reference to a cell
+  /// @param[in] sobolev_space The underlying Sobolev space for the
+  /// element
+  /// @param[in] discontinuous Indicates whether or not this is the
+  /// discontinuous version of the element
+  /// @param[in] embedded_subdegree The highest degree n such that
+  /// a Lagrange (or vector Lagrange) element of degree n is a subspace
+  /// of this element
+  /// @param[in] embedded_superdegree The lowest degree n such that
+  /// this element's polynomial set is a subspace of a Lagrange (or
+  /// vector Lagrange) element of degree n
+  /// @param[in] lvariant The Lagrange variant of the element
+  /// @param[in] dvariant The DPC variant of the element
+  /// @param[in] dof_ordering DOF reordering: a mapping from the
+  /// reference order to a new permuted order
+  /// @param[in] permutations Base transformations of the DOFs of each
+  /// sub-entity type. Transformation `i` of sub-entity type `t` is the
+  /// matrix `P` with `P(r, permutations[t][i][r]) = 1` for each row `r`
+  /// and zeros elsewhere. Each sub-entity type of dimension 1 to tdim - 1
+  /// has one transformation if it is an interval (reflection) and two
+  /// otherwise (rotation, then reflection), each of size equal to the
+  /// number of DOFs on that sub-entity. If empty, the base
+  /// transformations are computed from `x` and `M`.
+  /// @throws std::runtime_error if `permutations` is not empty and does
+  /// not have this structure.
+  FiniteElement(
+      element::family family, cell::type cell_type, polyset::type poly_type,
+      int degree, const std::vector<std::size_t>& value_shape,
+      mdspan_t<const F, 2> wcoeffs,
+      const std::array<std::vector<mdspan_t<const F, 2>>, 4>& x,
+      const std::array<std::vector<mdspan_t<const F, 4>>, 4>& M,
+      int interpolation_nderivs, maps::type map_type,
+      sobolev::space sobolev_space, bool discontinuous, int embedded_subdegree,
+      int embedded_superdegree, element::lagrange_variant lvariant,
+      element::dpc_variant dvariant, std::vector<int> dof_ordering,
+      std::map<cell::type, std::vector<std::vector<std::size_t>>> permutations);
+
   /// Copy constructor
   FiniteElement(const FiniteElement& element) = default;
 
@@ -348,11 +404,15 @@ public:
 
   /// @brief Check if two elements are the same
   /// @note This operator compares the element properties, e.g. family,
-  /// degree, etc, and not computed numerical data
+  /// degree, etc, and not computed numerical data. Custom elements are
+  /// compared on the exact data that defines them.
   /// @return True if elements are the same
   bool operator==(const FiniteElement& e) const;
 
-  /// Get a unique hash of this element
+  /// @brief Hash of this element.
+  /// @note Equal elements, as compared by `operator==`, have equal
+  /// hashes.
+  /// @return The hash
   std::size_t hash() const;
 
   /// @brief Array shape for tabulate basis values and derivatives at
@@ -377,57 +437,6 @@ public:
     std::size_t ndofs = _coeffs.second[0];
     return {ndsize, num_points, ndofs, vs};
   }
-
-  /// @brief Compute basis values and derivatives at set of points.
-  ///
-  /// @note The version of tabulate() with the basis data as an out
-  /// argument should be preferred for repeated calls where performance
-  /// is critical.
-  ///
-  /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
-  /// @param[in] x The points at which to compute the basis functions.
-  /// The shape of x is (number of points, geometric dimension).
-  /// @return The basis functions (and derivatives). The shape is
-  /// (derivative, point, basis fn index, value index).
-  /// - The first index is the derivative, with higher derivatives are
-  /// stored in triangular (2D) or tetrahedral (3D) ordering, ie for
-  /// the (x,y) derivatives in 2D: (0,0), (1,0), (0,1), (2,0), (1,1),
-  /// (0,2), (3,0)... The function basix::indexing::idx can be used to find the
-  /// appropriate derivative.
-  /// - The second index is the point index
-  /// - The third index is the basis function index
-  /// - The fourth index is the basis function component. It has size
-  /// one for scalar basis functions.
-  std::pair<std::vector<F>, std::array<std::size_t, 4>>
-  tabulate(int nd, impl::mdspan_t<const F, 2> x) const;
-
-  /// @brief Compute basis values and derivatives at set of points.
-  ///
-  /// @note The version of tabulate() with the basis data as an out
-  /// argument should be preferred for repeated calls where performance
-  /// is critical
-  ///
-  /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
-  /// @param[in] x The points at which to compute the basis functions
-  /// (row-major storage).
-  /// @param[in] shape The shape `(number of points, geometric
-  /// dimension)` of the `x` array.
-  /// @return The basis functions (and derivatives). The shape is
-  /// (derivative, point, basis fn index, value index).
-  /// - The first index is the derivative, with higher derivatives are
-  /// stored in triangular (2D) or tetrahedral (3D) ordering, ie for
-  /// the (x,y) derivatives in 2D: (0,0), (1,0), (0,1), (2,0), (1,1),
-  /// (0,2), (3,0)... The function indexing::idx can be used to find the
-  /// appropriate derivative.
-  /// - The second index is the point index
-  /// - The third index is the basis function index
-  /// - The fourth index is the basis function component. It has size
-  /// one for scalar basis functions.
-  std::pair<std::vector<F>, std::array<std::size_t, 4>>
-  tabulate(int nd, std::span<const F> x,
-           std::array<std::size_t, 2> shape) const;
 
   /// @brief Compute basis values and derivatives at set of points.
   ///
@@ -1173,18 +1182,29 @@ public:
     return _points;
   }
 
-  /// @brief Return a matrix of weights interpolation.
+  /// @brief Return a matrix of interpolation weights.
   ///
-  /// To interpolate a function in this finite element, the functions
-  /// should be evaluated at each point given by points(). These
-  /// function values should then be multiplied by the weight matrix to
-  /// give the coefficients of the interpolated function.
+  /// To interpolate a function in this finite element, the function
+  /// and its derivatives up to interpolation_nderivs() should be
+  /// evaluated at each point given by points(). These samples should
+  /// then be multiplied by the weight matrix to give the coefficients
+  /// of the interpolated function.
   ///
-  /// The shape of the returned matrix will be `(dim, num_points *
-  /// value_size)`, where `dim` is the number of DOFs in the finite
-  /// element, `num_points` is the number of points returned by
-  /// points(), and `value_size` is the value size of the finite
-  /// element.
+  /// The shape of the returned matrix will be `(dim, value_size *
+  /// num_points * num_derivatives)`, where `dim` is the number of DOFs in the
+  /// finite element, `num_points` is the number of points returned by points(),
+  /// and `value_size` is the value size of the finite element.
+  /// `num_derivatives` counts all partial derivatives up to
+  /// interpolation_nderivs(), including the function value, in the same
+  /// order as tabulate().
+  ///
+  /// Columns are flattened in row-major order from `(component, point,
+  /// derivative)`. Function samples must be flattened in this same order.
+  /// With no derivatives, the point weights for each component of a DOF
+  /// are contiguous. The data can also be viewed without copying as a
+  /// rank-4 mdspan with shape `(dim, value_size, num_points,
+  /// num_derivatives)`. For per-entity interpolation tensors, see M()
+  /// and x(). The examples below use elements with no derivative DOFs.
   ///
   /// For example, to interpolate into a Lagrange space, the following
   /// should be done:
@@ -1219,11 +1239,11 @@ public:
   ///     values = vector(pts.shape(0))
   ///     FOR i, p IN ENUMERATE(pts):
   ///         values[i] = f.evaluate_at(p)[b]
-  ///     coefficients[::block_size] = i_m * values
+  ///     coefficients[b::block_size] = i_m * values
   /// \endcode
   ///
-  /// @return The interpolation matrix. Shape is `(ndofs, number of
-  /// interpolation points)`.
+  /// @return The interpolation matrix. Shape is `(dim(), value_size *
+  /// num_points * num_derivatives)`.
   const std::pair<std::vector<F>, std::array<std::size_t, 2>>&
   interpolation_matrix() const
   {
@@ -1325,8 +1345,7 @@ public:
   /// entities that are not edges, the entries in `x()` and `M()` for a degree 1
   /// RT element would have size 0.
   ///
-  /// These matrices are only stored for custom elements. This function will
-  /// throw an exception if called on a non-custom element
+  /// These matrices are available for both built-in and custom elements.
   /// @return The interpolation matrices. The indices of this data are `(tdim,
   /// entity index, dof, vs, point_index, derivative)`.
   const std::array<
@@ -1577,7 +1596,16 @@ private:
   std::array<array4_t, 4> _M;
 };
 
-/// Create a custom finite element
+/// @brief Create a custom finite element.
+///
+/// @note The DOF transformations are computed from a single
+/// representative sub-entity of each type and applied to every
+/// sub-entity of that type, so all sub-entities of the same type must
+/// carry the same number of DOFs. An element that attaches, say,
+/// different numbers of DOFs to different edges of a cell, as an
+/// anisotropic tensor-product element on a hexahedron does, cannot be
+/// represented and is rejected.
+///
 /// @param[in] cell_type The cell type
 /// @param[in] value_shape The value shape of the element
 /// @param[in] wcoeffs Matrices for the kth value index containing the

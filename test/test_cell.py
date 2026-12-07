@@ -10,6 +10,26 @@ import basix
 cells = ["triangle", "quadrilateral", "tetrahedron", "hexahedron", "pyramid", "prism"]
 
 
+def test_point_cell():
+    # This is the unique element of R^0 (the point)
+    point = basix.CellType.point
+    # There is one point without a coordinate
+    assert basix.geometry(point).shape == (1, 0)
+    # A point has no coordinate directions to divide
+    assert basix.create_lattice(point, 2, basix.LatticeType.equispaced, True).shape == (1, 0)
+    # A point has no facets
+    assert basix.cell.facet_normals(point).shape == (0, 0)
+    assert basix.cell.facet_orientations(point) == []
+    assert basix.cell.facet_reference_volumes(point).shape == (0,)
+    # A point has no normals, and R^0 has no vector components
+    assert basix.cell.facet_outward_normals(point).shape == (0, 0)
+    # The reference has two facets, it's end points. Each end point
+    # has unit measure one under the zero-dimensional Lebesgue measure.
+    np.testing.assert_array_equal(
+        basix.cell.facet_reference_volumes(basix.CellType.interval), [1, 1]
+    )
+
+
 @pytest.mark.parametrize("cell", cells)
 def test_volume(cell):
     cell_type = getattr(basix.CellType, cell)

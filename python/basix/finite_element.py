@@ -615,11 +615,25 @@ class FiniteElement(Generic[T]):
 
     @property
     def interpolation_matrix(self) -> npt.NDArray[T]:
-        """Interpolation points.
+        """Weights mapping function samples to degrees of freedom.
 
-        Coordinates on the reference element where a function need to be
-        evaluated in order to interpolate it in the finite element
-        space.
+        Shape is ``(dim, value_size * num_points * num_derivatives)``,
+        where ``num_points`` is the number of rows in :attr:`points` and
+        ``num_derivatives`` counts all partial derivatives up to
+        :attr:`interpolation_nderivs`, including the function value.
+        Derivatives use the same ordering as :meth:`tabulate`.
+
+        Columns are flattened in row-major order from
+        ``(component, point, derivative)``. Arrange the function values
+        and derivatives in this order, flatten them, then multiply by
+        this matrix to obtain the DOF coefficients on the reference cell.
+        When no derivatives are required, the point weights for each
+        component of a DOF are contiguous.
+
+        The matrix can also be reshaped without copying to
+        ``(dim, value_size, num_points, num_derivatives)``. For interpolation
+        tensors and points associated with individual entities, see
+        :attr:`M` and :attr:`x`.
         """
         return cast(npt.NDArray[T], self._e.interpolation_matrix)
 
@@ -648,7 +662,13 @@ class FiniteElement(Generic[T]):
     def M(self) -> list[list[npt.NDArray[T]]]:
         """Interpolation matrices for each sub-entity.
 
-        See C++ documentation for details.
+        ``M[d][e]`` has shape
+        ``(num_entity_dofs, value_size, num_entity_points, num_derivatives)``
+        for entity ``e`` of dimension ``d``. Points are given by
+        ``x[d][e]`` and derivatives use the ordering of :meth:`tabulate`.
+        Contracting the last three axes with function samples gives the
+        DOFs listed in ``entity_dofs[d][e]``. These tensors are available
+        for both built-in and custom elements.
         """
         return cast(list[list[npt.NDArray[T]]], self._e.M)
 
@@ -677,7 +697,7 @@ class FiniteElement(Generic[T]):
         return self._e.dof_ordering
 
     @property
-    def dtype(self) -> npt.DTypeLike:
+    def dtype(self) -> np.dtype[T]:
         """Element float type."""
         return np.dtype(self._e.dtype)
 
@@ -728,8 +748,8 @@ def create_custom_element(
     cell_type: CellType,
     value_shape: Sequence[int],
     wcoeffs: npt.NDArray[T],
-    x: list[list[npt.NDArray[T]]],
-    M: list[list[npt.NDArray[T]]],
+    x: Sequence[Sequence[npt.NDArray[T]]],
+    M: Sequence[Sequence[npt.NDArray[T]]],
     interpolation_nderivs: int,
     map_type: "MapType",
     sobolev_space: SobolevSpace,
@@ -741,6 +761,15 @@ def create_custom_element(
 ) -> FiniteElement[T]:
     """Create a custom finite element.
 
+    Note:
+        The DOF transformations are computed from a single
+        representative sub-entity of each type and applied to every
+        sub-entity of that type, so all sub-entities of the same type
+        must carry the same number of DOFs. An element that attaches,
+        say, different numbers of DOFs to different edges of a cell, as
+        an anisotropic tensor-product element on a hexahedron does,
+        cannot be represented and is rejected.
+
     Args:
         cell_type: Element cell type.
         value_shape: Value shape of the element.
@@ -749,10 +778,14 @@ def create_custom_element(
             the polynomial space for this element. Shape is
             ``(dim(finite element polyset), dim(Legendre
             polynomials))``.
-        x: Interpolation points. Indices are ``(tdim, entity index,
-            point index, dim)``.
-        M: Interpolation matrices. Indices are ``(tdim, entity
-            index, dof, vs, point_index, derivative)``.
+        x: Interpolation points. Indices are ``(entity dimension, entity index,
+            point index, coordinate)``. Supply one sequence per dimension from vertices
+            through the cell, with one array per entity in Basix numbering.
+            Trailing empty sequences are accepted up to four entries in total.
+        M: Interpolation matrices. Indices are ``(entity dimension, entity index,
+            dof, value component, point index, derivative)``. Use the same nesting
+            as ``x``. Construction leaves both input sequences and their arrays
+            unchanged.
         interpolation_nderivs: Number of derivatives that need to be
             used during interpolation.
         map_type: Type of map to be used to map values from the
@@ -771,20 +804,17 @@ def create_custom_element(
     Returns:
         A custom finite element.
     """
+    tdim = len(topology(cell_type)) - 1
     if len(x) != len(M):
         raise ValueError("x and M must have the same length")
-    # Allow (eg) only three lists to be included when creating a 2D cell
-    while len(x) < 4:
-        x.append([])
-        M.append([])
-
+    if not tdim + 1 <= len(x) <= 4:
+        raise ValueError(f"x and M need dimensions 0 through {tdim}, with at most four entries")
     if wcoeffs.dtype != dtype:
         wcoeffs = wcoeffs.astype(dtype)
         x = [[j.astype(dtype) for j in i] for i in x]
         M = [[j.astype(dtype) for j in i] for i in M]
 
     # Check shape of x
-    tdim = len(topology(cell_type)) - 1
     for i in x:
         for j in i:
             if j.shape[1] != tdim:

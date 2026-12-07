@@ -147,11 +147,17 @@ constexpr std::size_t physical_value_size(basix::maps::type map_type,
 /// @param[in] num_points The number of points.
 /// @param[out] basis Buffer for the basis values, with row-major layout
 /// and shape `element.tabulate_shape(nd, num_points)`.
-/// @return 0 on success, -1 if the call raised an exception.
+/// @return 0 on success, -1 if `nd` is negative or the call raised an
+/// exception.
 template <typename T>
 int numba_tabulate(const void* element, int nd, const T* x,
                    std::size_t num_points, T* basis) noexcept
 {
+  // tabulate_shape takes nd as std::size_t, so a negative value would
+  // wrap round and the shape computation would not terminate
+  if (nd < 0)
+    return -1;
+
   try
   {
     const basix::FiniteElement<T>& e

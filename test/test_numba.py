@@ -20,6 +20,17 @@ from basix import numba_helpers
 from .utils import cached_create_element
 
 
+def _tol(dtype):
+    """Tolerances for comparing results computed along different code paths.
+
+    Compilers may contract or reorder floating-point operations
+    differently in each path, so float32 results can differ in the last
+    few bits.
+    """
+    eps = np.finfo(dtype).eps
+    return {"rtol": 1000 * eps, "atol": 1000 * eps}
+
+
 @pytest.mark.parametrize(
     "cell",
     [
@@ -162,7 +173,24 @@ def test_numba_tabulate(cell, family, degree, args, nd, dtype):
 
     basis = np.zeros(e.tabulate_shape(nd, x.shape[0]), dtype=dtype)
     assert kernel(handle.address, nd, x, basis) == 0
-    assert np.allclose(basis, e.tabulate(nd, x))
+    assert np.allclose(basis, e.tabulate(nd, x), **_tol(dtype))
+
+
+def test_numba_tabulate_rejects_negative_derivative_order():
+    """A negative derivative order must be reported, not hang."""
+    import numba
+
+    e = basix.create_element(basix.ElementFamily.P, CellType.triangle, 1)
+    handle = numba_helpers.ElementHandle(e)
+    tabulate = numba_helpers.tabulate_fn(e.dtype)
+
+    @numba.njit
+    def kernel(address, nd, x, basis):
+        return tabulate(address, nd, x.ctypes.data, x.shape[0], basis.ctypes.data)
+
+    x = np.zeros((1, 2))
+    basis = np.zeros(e.tabulate_shape(0, 1))
+    assert kernel(handle.address, -1, x, basis) == -1
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
@@ -214,11 +242,11 @@ def test_numba_map(cell, family, degree, gdim, dtype):
     u = e.push_forward(U, J, detJ, K)
     out = np.zeros_like(u)
     assert kernel(handle.address, 0, num_jacobians, num_points, gdim, U, J, detJ, K, out) == 0
-    assert np.allclose(out, u)
+    assert np.allclose(out, u, **_tol(dtype))
 
     back = np.zeros_like(U)
     assert kernel(handle.address, 1, num_jacobians, num_points, gdim, u, J, detJ, K, back) == 0
-    assert np.allclose(back, e.pull_back(u, J, detJ, K))
+    assert np.allclose(back, e.pull_back(u, J, detJ, K), **_tol(dtype))
 
 
 def test_numba_kernels_are_cacheable(tmp_path):

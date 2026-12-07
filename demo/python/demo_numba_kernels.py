@@ -3,10 +3,10 @@
 # ==================================
 #
 # Tabulating an element one point at a time from Python is dominated by
-# the cost of the Python call, not by the mathematics. A loop that
-# evaluates basis functions at a large number of scattered points can
-# therefore be far slower than the finite element solve that produced
-# the data.
+# the cost of the Python call, not by the calculations performed within
+# the call. A loop that evaluates basis functions at a large number of
+# scattered points can therefore be far slower than the finite element
+# solve that produced the data.
 #
 # Basix exposes its tabulation and its push-forward/pull-back maps as
 # native functions that can be called directly from a Numba kernel
@@ -87,9 +87,11 @@ num_dofs = len(points) + len(edge_number)
 # ========================
 #
 # We take a large number of points scattered through the mesh. A real
-# application would locate each point in the mesh with a bounding box
-# tree; here we pick a cell and a position within it, so that the cell
-# containing each point is known.
+# application would have to locate each point in the mesh, for instance
+# by finding candidate cells with a bounding box tree and then checking
+# containment in each candidate with a pull-back or a closest point
+# projection. Here we pick a cell and a position within it, so that the
+# cell containing each point is known.
 
 num_points = 200000
 rng = np.random.default_rng(42)
@@ -121,21 +123,30 @@ x = v0 + s[:, None] * (v1 - v0) + t[:, None] * (v2 - v0)
 
 tabulate = tabulate_fn(element.dtype)
 
-# The kernel loops over the points. For each one it pulls the point back
-# to the reference triangle, evaluates the basis functions there, and
-# scatters them into the row of the matrix belonging to that point. The
-# cells are affine, so the pull-back is the inverse of the Jacobian
-# ``J = [v1 - v0, v2 - v0]`` applied to ``x - v0``.
+# Row ``k`` of the interpolation matrix holds the values at ``x[k]`` of
+# the basis functions of the cell containing it, in the columns given by
+# the DOF map of that cell; all other entries are zero. We therefore
+# store only these local values, in an array with one row per point and
+# one column per local DOF. Together with the DOF map, this is a sparse
+# representation of the matrix.
 #
-# Because the tabulation function does not touch the Python interpreter,
-# the kernel can release the GIL.
+# The kernel loops over the points. For each one it pulls the point back
+# to the reference triangle and evaluates the basis functions there. The
+# cells are affine, so the pull-back is the inverse of the Jacobian
+# ``J = [v1 - v0, v2 - v0]`` applied to ``x - v0``. The element is
+# scalar valued and we tabulate no derivatives at one point, so the
+# tabulation buffer has shape ``(1, 1, element.dim, 1)`` and the basis
+# values can be written straight into row ``k`` of ``A``.
+#
+# The Numba kernel calls the Basix C++ function directly, without
+# passing back through the Python interpreter, so there is no Python
+# function call overhead.
 
 
-@numba.njit(cache=True, nogil=True)
-def interpolation_matrix(address, x, point_cells, points, cells, dofmap, A):
-    """Assemble the rows of a dense interpolation matrix."""
+@numba.njit(cache=True)
+def interpolation_matrix(address, x, point_cells, points, cells, A):
+    """Compute the nonzero entries of each row of the interpolation matrix."""
     X = np.zeros((1, 2))
-    basis = np.zeros(dofmap.shape[1])
     for k in range(x.shape[0]):
         c = point_cells[k]
         v0 = points[cells[c, 0]]
@@ -151,11 +162,8 @@ def interpolation_matrix(address, x, point_cells, points, cells, dofmap, A):
         X[0, 0] = (j11 * dx0 - j01 * dx1) / detJ
         X[0, 1] = (-j10 * dx0 + j00 * dx1) / detJ
 
-        if tabulate(address, 0, X.ctypes.data, 1, basis.ctypes.data) != 0:
+        if tabulate(address, 0, X.ctypes.data, 1, A[k].ctypes.data) != 0:
             raise RuntimeError("Basix tabulation failed.")
-
-        for i in range(dofmap.shape[1]):
-            A[k, dofmap[c, i]] = basis[i]
 
 
 # The element is passed to the kernel as the address of the underlying
@@ -166,17 +174,20 @@ def interpolation_matrix(address, x, point_cells, points, cells, dofmap, A):
 
 handle = ElementHandle(element)
 
-A = np.zeros((num_points, num_dofs))
-interpolation_matrix(handle.address, x, point_cells, points, cells, dofmap, A)
+A = np.zeros((num_points, element.dim))
+interpolation_matrix(handle.address, x, point_cells, points, cells, A)
 
 # Checking the result
 # ===================
 #
 # A degree 2 space reproduces any quadratic exactly, so interpolating
-# one must return its values at the points. We take the DOF values by
-# evaluating the function at the physical position of each DOF point,
-# which we get by mapping the reference DOF points of the element
-# through the affine map of each cell.
+# one must return its values at the points. Applying the interpolation
+# matrix to a vector of DOF values gathers the DOF values of the cell
+# containing each point and takes their dot product with that row of
+# ``A``. We take the DOF values by evaluating the function at the
+# physical position of each DOF point, which we get by mapping the
+# reference DOF points of the element through the affine map of each
+# cell.
 
 
 def u(x):
@@ -190,7 +201,7 @@ for c, cell in enumerate(cells):
     dof_x = v0 + np.outer(element.points[:, 0], v1 - v0) + np.outer(element.points[:, 1], v2 - v0)
     dof_values[dofmap[c]] = u(dof_x)
 
-assert np.allclose(A @ dof_values, u(x))
+assert np.allclose(np.sum(A * dof_values[dofmap[point_cells]], axis=1), u(x))
 print(f"Interpolated {num_points} points exactly.")
 
 # Comparing with a Python loop
@@ -201,7 +212,7 @@ print(f"Interpolated {num_points} points exactly.")
 # the Python version is considerably slower.
 
 start = time.perf_counter()
-interpolation_matrix(handle.address, x, point_cells, points, cells, dofmap, A)
+interpolation_matrix(handle.address, x, point_cells, points, cells, A)
 numba_time = (time.perf_counter() - start) / num_points
 
 num_python_points = 20000
@@ -211,7 +222,7 @@ for k in range(num_python_points):
     v0, v1, v2 = points[cells[c]]
     J = np.column_stack([v1 - v0, v2 - v0])
     X = np.linalg.solve(J, x[k] - v0).reshape(1, 2)
-    A[k, dofmap[c]] = element.tabulate(0, X)[0, 0, :, 0]
+    A[k] = element.tabulate(0, X)[0, 0, :, 0]
 python_time = (time.perf_counter() - start) / num_python_points
 
 print(f"Numba kernel: {numba_time * 1e6:.2f} us/point")
@@ -241,7 +252,7 @@ rt_handle = ElementHandle(rt)
 apply_map = map_fn(rt.dtype)
 
 
-@numba.njit(cache=True, nogil=True)
+@numba.njit(cache=True)
 def push_forward(address, num_cells, num_points, gdim, U, J, detJ, K, u):
     """Push reference values forward to each physical cell."""
     return apply_map(
@@ -260,17 +271,23 @@ def push_forward(address, num_cells, num_points, gdim, U, J, detJ, K, u):
 
 # Tabulate the Raviart-Thomas basis at the midpoint of the reference
 # triangle, then push it forward to the first few cells of the mesh.
+#
+# The Jacobian of each cell at that point is computed from the gradients
+# of the basis functions of the coordinate element, a degree 1 Lagrange
+# element whose DOFs are the cell vertices:
+# ``J[i, j] = sum_n x_n[i] dphi_n/dX_j``. Evaluating the gradients at
+# the point itself means that the same code applies to higher-order or
+# non-affine cells, for which the Jacobian varies within a cell.
 
 num_mapped_cells = 8
 X = np.array([[1.0 / 3.0, 1.0 / 3.0]])
 reference = rt.tabulate(0, X)[0, 0]
 
-J = np.zeros((num_mapped_cells, 2, 2))
-for c in range(num_mapped_cells):
-    v0, v1, v2 = points[cells[c]]
-    J[c] = np.column_stack([v1 - v0, v2 - v0])
-detJ = np.array([np.linalg.det(J[c]) for c in range(num_mapped_cells)])
-K = np.array([np.linalg.inv(J[c]) for c in range(num_mapped_cells)])
+coordinate_element = basix.create_element(ElementFamily.P, CellType.triangle, 1)
+dphi = coordinate_element.tabulate(1, X)[1:, 0, :, 0]  # (tdim, num_nodes)
+J = np.array([points[cells[c]].T @ dphi.T for c in range(num_mapped_cells)])
+detJ = np.linalg.det(J)
+K = np.linalg.inv(J)
 
 # One group of values per cell, with `rt.dim` values in each group
 U = np.ascontiguousarray(np.broadcast_to(reference, (num_mapped_cells, rt.dim, 2)))

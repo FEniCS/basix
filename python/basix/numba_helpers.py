@@ -233,11 +233,9 @@ def map_fn(dtype: npt.DTypeLike) -> _types.ExternalFunction:
     - ``out`` is the address of the output buffer, shape
       ``(num_jacobians, num_points, vs)``.
 
-    The value size ``vs`` is the reference value size on the reference
-    cell and the physical value size on the physical cell. These differ
-    when ``gdim`` is not equal to ``tdim``: for a contravariant Piola
-    mapped element, for instance, the reference value size is ``tdim``
-    and the physical value size is ``gdim``. All arrays must be
+    The value size ``vs`` is the reference value size for values on the
+    reference cell and the physical value size for values on the
+    physical cell. All arrays must be
     C-contiguous, and their addresses are obtained inside a kernel with
     ``array.ctypes.data``. The return value is 0 on success and -1 if
     the call failed, for instance because the element uses a map that is

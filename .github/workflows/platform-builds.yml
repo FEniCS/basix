@@ -34,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get -y update
-          apt-get install -y --no-install-recommends ca-certificates catch2 cmake curl g++ git \
+          apt-get install -y --no-install-recommends ca-certificates cmake curl g++ git \
             libblas-dev liblapack-dev ninja-build
       - name: Install nvcc
         run: |
@@ -49,12 +49,12 @@ jobs:
           cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -B build-dir -S cpp
           cmake --build build-dir
           cmake --install build-dir
-      - name: Run C++ unit tests
+      - name: Run CUDA integration test
         run: |
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -DBASIX_ENABLE_CUDA_TESTS=ON \
-            -DCMAKE_CUDA_COMPILER=nvcc -B build-dir-test -S cpp/test
-          cmake --build build-dir-test
-          ctest --test-dir build-dir-test --output-on-failure
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -DCMAKE_CUDA_COMPILER=nvcc \
+            -B build-dir-cuda -S test/test_cuda
+          cmake --build build-dir-cuda
+          build-dir-cuda/a.out
 
   oneapi:
     name: Build and test (oneAPI)

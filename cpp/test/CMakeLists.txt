@@ -5,8 +5,6 @@
 #   cmake --build build
 #   ctest --test-dir build --output-on-failure
 #
-# Set -DBASIX_ENABLE_CUDA_TESTS=ON to include the CUDA smoke test.
-#
 # On Windows (a multi-config generator) pass a configuration that matches
 # the installed Basix, e.g. `cmake --build build --config Release` and
 # `ctest --test-dir build -C Release`.
@@ -23,12 +21,6 @@ find_package(Basix REQUIRED CONFIG HINTS ${BASIX_PY_DIR})
 find_package(Catch2 3 REQUIRED)
 include(Catch)
 
-option(BASIX_ENABLE_CUDA_TESTS "Build the CUDA header smoke test" OFF)
-if(BASIX_ENABLE_CUDA_TESTS)
-  # Enable CUDA before creating targets so CMake sets their CUDA architectures.
-  enable_language(CUDA)
-endif()
-
 add_executable(
   unittests
   cell.cpp
@@ -40,42 +32,6 @@ add_executable(
 target_link_libraries(unittests PRIVATE Basix::basix Catch2::Catch2WithMain)
 target_compile_features(unittests PRIVATE cxx_std_20)
 set_target_properties(unittests PROPERTIES CXX_EXTENSIONS OFF)
-
-if(BASIX_ENABLE_CUDA_TESTS)
-  # Use the installed headers so the test sees the same interface as a
-  # downstream CUDA translation unit.
-  get_target_property(
-    basix_include_dirs
-    Basix::basix
-    INTERFACE_INCLUDE_DIRECTORIES
-  )
-  set(basix_headers "")
-  foreach(dir IN LISTS basix_include_dirs)
-    file(
-      GLOB headers
-      CONFIGURE_DEPENDS
-      RELATIVE "${dir}"
-      "${dir}/basix/*.h"
-      "${dir}/basix/*.hpp"
-    )
-    list(APPEND basix_headers ${headers})
-  endforeach()
-  if(NOT basix_headers)
-    message(FATAL_ERROR "No installed Basix headers found for the CUDA test.")
-  endif()
-  list(TRANSFORM basix_headers PREPEND "#include <")
-  list(TRANSFORM basix_headers APPEND ">\n")
-  list(JOIN basix_headers "" includes)
-  file(
-    GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cuda_headers.h
-    CONTENT "${includes}"
-  )
-
-  target_sources(unittests PRIVATE cuda.cpp cuda_nvcc.cu)
-  target_include_directories(unittests PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-  target_compile_features(unittests PRIVATE cuda_std_20)
-  set_target_properties(unittests PROPERTIES CUDA_EXTENSIONS OFF)
-endif()
 
 if(BASIX_PY_DIR AND IS_DIRECTORY ${BASIX_PY_DIR}/../fenics_basix.libs)
   set_target_properties(

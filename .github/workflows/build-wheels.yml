@@ -51,7 +51,7 @@ jobs:
       # Ninja needs cl.exe on PATH. ARM64 wheels build on a native ARM64 runner.
       - name: Set up MSVC (Windows)
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
           arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 

@@ -414,3 +414,46 @@ TEST_CASE("Tabulate rejects a negative order and a wrongly sized output",
                     std::runtime_error);
   }
 }
+
+TEST_CASE("Tabulate shape and values are right at high derivative orders",
+          "[finite-element]")
+{
+  auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
+                           cell::type::tetrahedron, cell::type::quadrilateral,
+                           cell::type::hexahedron, cell::type::prism,
+                           cell::type::pyramid);
+  const std::size_t tdim = cell::topological_dimension(celltype);
+  const FiniteElement<double> e = lagrange(celltype, 1);
+
+  // C(nd + tdim, tdim) for tdim = 1, 2, 3. The product of all factors
+  // before dividing overflowed 64 bits from nd = 19 (#1100).
+  const std::array<int, 6> orders = {0, 1, 2, 19, 20, 25};
+  const std::array<std::array<std::size_t, 6>, 3> counts = {{
+      {1, 2, 3, 20, 21, 26},
+      {1, 3, 6, 210, 231, 351},
+      {1, 4, 10, 1540, 1771, 3276},
+  }};
+
+  const std::vector<double> x(tdim, 0.2);
+  for (std::size_t i = 0; i < orders.size(); ++i)
+  {
+    const std::array<std::size_t, 4> shape = e.tabulate_shape(orders[i], 1);
+    CHECK(shape
+          == std::array<std::size_t, 4>{counts[tdim - 1][i], 1,
+                                        static_cast<std::size_t>(e.dim()), 1});
+
+    // P1 is a partition of unity, so every derivative of the sum is zero
+    std::vector<double> data(shape[0] * shape[1] * shape[2] * shape[3]);
+    e.tabulate(orders[i], x, {1, tdim}, data);
+    double scale = 1.0;
+    for (double v : data)
+      scale = std::max(scale, std::abs(v));
+    for (std::size_t d = 0; d < shape[0]; ++d)
+    {
+      const std::span<const double> row
+          = std::span(data).subspan(d * shape[2], shape[2]);
+      const double sum = std::accumulate(row.begin(), row.end(), 0.0);
+      CHECK(std::abs(sum - (d == 0 ? 1.0 : 0.0)) <= 1e-12 * scale);
+    }
+  }
+}

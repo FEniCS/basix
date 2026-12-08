@@ -267,15 +267,29 @@ def test_tabulation_storage(dtype):
         basix.CellType.quadrilateral,
         basix.CellType.tetrahedron,
         basix.CellType.hexahedron,
+        basix.CellType.prism,
+        basix.CellType.pyramid,
     ],
 )
 @pytest.mark.parametrize("n", range(26))
 def test_tabulate_high_derivative_shape(cell, n):
-    """The number of derivatives is C(n + tdim, tdim) for high orders n."""
+    """Tabulating P1 to order n gives C(n + tdim, tdim) derivatives with correct values."""
     element = basix.create_element(basix.ElementFamily.P, cell, 1)
     tdim = len(basix.topology(cell)) - 1
-    values = element.tabulate(n, np.zeros((1, tdim)))
+    values = element.tabulate(n, np.full((1, tdim), 0.2))
     assert values.shape == (math.comb(n + tdim, tdim), 1, element.dim, 1)
+
+    # P1 is a partition of unity, so every derivative of the sum is zero.
+    # Pyramid derivatives are large at high orders, so scale the tolerance.
+    sums = values[:, 0, :, 0].sum(axis=1)
+    expected = np.zeros_like(sums)
+    expected[0] = 1.0
+    scale = max(1.0, np.abs(values).max())
+    assert np.allclose(sums, expected, rtol=0, atol=1e-12 * scale)
+
+    # On simplices P1 is linear, so derivatives of order 2 and higher are zero
+    if cell in (basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron):
+        assert np.allclose(values[tdim + 1 :], 0.0)
 
 
 def test_hash_dof_ordering():

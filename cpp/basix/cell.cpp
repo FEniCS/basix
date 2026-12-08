@@ -330,11 +330,11 @@ cell::sub_entity_geometry(cell::type celltype, int dim, int index)
   const std::vector<std::vector<std::vector<int>>> cell_topology
       = cell::topology(celltype);
   if (dim < 0 or dim >= (int)cell_topology.size())
-    throw std::invalid_argument("Invalid dimension for sub-entity");
+    throw std::out_of_range("Invalid dimension for sub-entity");
 
   const std::vector<std::vector<int>>& t = cell_topology[dim];
   if (index < 0 or index >= (int)t.size())
-    throw std::invalid_argument("Invalid entity index");
+    throw std::out_of_range("Invalid entity index");
 
   const auto [cell_geometry, shape] = cell::geometry<T>(celltype);
   mdspan_t<const T, 2> geometry(cell_geometry.data(), shape);

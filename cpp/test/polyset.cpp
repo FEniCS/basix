@@ -6,15 +6,18 @@
 #include <array>
 #include <basix/cell.h>
 #include <basix/indexing.h>
+#include <basix/polynomials.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>
 #include <basix/types.h>
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 using namespace basix;
@@ -198,4 +201,39 @@ TEST_CASE("Derivative counts that do not fit in an int throw", "[polyset]")
   CHECK_THROWS_AS(
       polyset::nderivs(cell::type::interval, std::numeric_limits<int>::max()),
       std::runtime_error);
+}
+
+TEST_CASE("Derivative indexing handles large representable indices",
+          "[polyset]")
+{
+  CHECK(indexing::idx(0, 50000) == 1250075000);
+  CHECK(indexing::idx(0, 0, 1290) == 359447965);
+}
+
+TEMPLATE_TEST_CASE("High degree Bernstein tabulation stays finite",
+                   "[polynomials]", float, double)
+{
+  // At the midpoint the central binomial coefficient or an intermediate
+  // product exceeds the range of TestType, while the basis value is finite.
+  constexpr bool single_precision = std::is_same_v<TestType, float>;
+  constexpr int degree = single_precision ? 132 : 1024;
+  const std::array<TestType, 3> pts{0, 0.5, 1};
+  const md::mdspan<const TestType, md::dextents<std::size_t, 2>> x(
+      pts.data(), pts.size(), 1);
+  const auto [data, shape] = polynomials::tabulate(
+      polynomials::type::bernstein, cell::type::interval, degree, x);
+  const md::mdspan<const TestType, md::dextents<std::size_t, 2>> values(
+      data.data(), shape);
+  for (std::size_t j = 0; j < pts.size(); ++j)
+  {
+    TestType sum = 0;
+    for (std::size_t i = 0; i < values.extent(0); ++i)
+      sum += values(i, j);
+    CHECK(sum == Catch::Approx(1));
+  }
+  CHECK(values(0, 0) == 1);
+  CHECK(values(degree, 2) == 1);
+  const double central_value
+      = single_precision ? 0.06931553447442225 : 0.024927805892979546;
+  CHECK(values(degree / 2, 1) == Catch::Approx(central_value));
 }

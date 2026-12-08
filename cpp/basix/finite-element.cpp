@@ -1989,8 +1989,25 @@ void FiniteElement<F>::tabulate(int nd, std::span<const F> x,
                                 std::span<F> basis) const
 {
   std::array<std::size_t, 4> shape = tabulate_shape(nd, xshape[0]);
-  assert(x.size() == xshape[0] * xshape[1]);
-  assert(basis.size() == shape[0] * shape[1] * shape[2] * shape[3]);
+  auto matches_size = [](std::span<const std::size_t> extents, std::size_t size)
+  {
+    if (std::ranges::find(extents, 0) != extents.end())
+      return size == 0;
+
+    std::size_t product = 1;
+    for (std::size_t extent : extents)
+    {
+      if (product > size / extent)
+        return false;
+      product *= extent;
+    }
+    return product == size;
+  };
+  if (!matches_size(xshape, x.size()))
+    throw std::runtime_error("Point data size does not match the point shape.");
+  if (!matches_size(shape, basis.size()))
+    throw std::runtime_error(
+        "Basis data size does not match the tabulate shape.");
   tabulate(nd, mdspan_t<const F, 2>(x.data(), xshape),
            mdspan_t<F, 4>(basis.data(), shape));
 }

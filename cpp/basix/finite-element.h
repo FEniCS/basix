@@ -492,6 +492,9 @@ public:
   /// - The third index is the basis function index
   /// - The fourth index is the basis function component. It has size
   /// one for scalar basis functions.
+  ///
+  /// @throws std::runtime_error if `x` or `basis` has a size that does
+  /// not match its shape, or if `nd` is invalid.
   void tabulate(int nd, std::span<const F> x, std::array<std::size_t, 2> xshape,
                 std::span<F> basis) const;
 

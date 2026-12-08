@@ -390,6 +390,11 @@ TEST_CASE("Tabulate rejects a negative order and a wrongly sized output",
   const std::array<std::size_t, 4> shape = e.tabulate_shape(2, xshape[0]);
   std::vector<double> data(shape[0] * shape[1] * shape[2] * shape[3]);
   CHECK_NOTHROW(e.tabulate(2, x, xshape, data));
+  CHECK_THROWS_AS(
+      e.tabulate(2, x, xshape, std::span(data).first(data.size() - 1)),
+      std::runtime_error);
+  CHECK_THROWS_AS(e.tabulate(2, std::span(x).first(x.size() - 1), xshape, data),
+                  std::runtime_error);
   CHECK_THROWS_AS(e.tabulate(-1, x, xshape, data), std::runtime_error);
   CHECK_THROWS_AS(e.tabulate(-1, _x,
                              md::mdspan<double, md::dextents<std::size_t, 4>>(

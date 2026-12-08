@@ -59,10 +59,10 @@ namespace impl
 ///
 /// Uses the symmetry \f$\binom{n}{k} = \binom{n}{n - k}\f$ to take
 /// \f$m = \min(k, n - k)\f$ steps. Each step divides, so that every
-/// intermediate value is the integer \f$\binom{n - m + i}{i}\f$ and the
-/// result does not overflow at high degree. The result is exact while
-/// each product \f$i\binom{n - m + i}{i}\f$ is at most \f$2^{53}\f$;
-/// beyond that it is correct to within floating-point rounding.
+/// intermediate value represents \f$\binom{n - m + i}{i}\f$. The result
+/// is exact while each product \f$i\binom{n - m + i}{i}\f$ is at most
+/// \f$2^{53}\f$. Larger products are subject to rounding and may
+/// overflow the floating-point range.
 /// @param[in] n Number of items.
 /// @param[in] k Number chosen, \f$0 \le k \le n\f$.
 /// @return \f$\binom{n}{k}\f$.

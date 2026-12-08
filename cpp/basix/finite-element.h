@@ -663,7 +663,7 @@ public:
       return [](O& u, const P& U, const Q& J, F detJ, const R& K)
       { maps::double_contravariant_piola(u, U, J, detJ, K); };
     default:
-      throw std::invalid_argument("Map not implemented");
+      throw std::runtime_error("Map not implemented");
     }
   }
 

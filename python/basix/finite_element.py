@@ -893,7 +893,7 @@ def tp_factors(
 ) -> list[list[FiniteElement]] | None:
     """Elements in the tensor product factorisation of an element.
 
-    If the element has no factorisation, raises a RuntimeError.
+    If the element has no factorisation, returns ``None``.
 
     Args:
         family: Finite element family.
@@ -909,7 +909,8 @@ def tp_factors(
         dtype: Element scalar type.
 
     Returns:
-        A list of finite elements.
+        A list of finite elements, or ``None`` if there is no
+        factorisation.
     """
     factors = _tp_factors(
         family,
@@ -941,7 +942,7 @@ def tp_dof_ordering(
     This DOF ordering can be passed into create_element to create the
     element with DOFs ordered in a tensor product order.
 
-    If the element has no factorisation, raises a RuntimeError.
+    If the element has no factorisation, returns ``None``.
 
     Args:
         family: Finite element family.
@@ -955,7 +956,7 @@ def tp_dof_ordering(
             the interior of the cell.
 
     Returns:
-        The DOF ordering.
+        The DOF ordering, or ``None`` if there is no factorisation.
     """
     return _tp_dof_ordering(
         family,
@@ -981,7 +982,7 @@ def lex_dof_ordering(
     element with DOFs ordered in a lexicographic order.
 
     If the element contains DOFs that are not point evaluations, raises a
-    RuntimeError.
+    ValueError.
 
     Args:
         family: Finite element family.

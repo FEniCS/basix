@@ -164,6 +164,8 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
   used directly, including standard-library types, rather than relying
   on transitive includes. Let `clang-format` sort includes, keeping
   the paired header first in `.cpp` files.
+- Qualify C++ standard-library names with `std::`, including functions
+  from C compatibility headers such as `std::pow` from `<cmath>`.
 - Library code lives in `basix` and its sub-namespaces. Follow the
   surrounding file's namespace conventions. Use `snake_case` for
   functions and variables, and a leading underscore for private data

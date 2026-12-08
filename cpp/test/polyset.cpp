@@ -3,15 +3,21 @@
 // SPDX-License-Identifier:    MIT
 
 #include <algorithm>
+#include <array>
 #include <basix/cell.h>
 #include <basix/indexing.h>
+#include <basix/polynomials.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>
 #include <basix/types.h>
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 using namespace basix;
@@ -160,4 +166,74 @@ TEST_CASE("Derivative indexing is triangular", "[polyset]")
     }
     CHECK(std::ranges::all_of(seen, [](bool b) { return b; }));
   }
+}
+
+TEST_CASE("The number of derivatives is C(n + tdim, tdim)", "[polyset]")
+{
+  auto celltype = GENERATE(cell::type::point, cell::type::interval,
+                           cell::type::triangle, cell::type::tetrahedron,
+                           cell::type::quadrilateral, cell::type::hexahedron,
+                           cell::type::prism, cell::type::pyramid);
+  const std::size_t tdim = cell::topological_dimension(celltype);
+
+  // Includes orders where the 32-bit product (n + 1)(n + 2)(n + 3)
+  // overflows (n >= 1290) but the count itself fits in an int
+  const std::array<int, 8> orders = {0, 1, 2, 5, 25, 1289, 1290, 2000};
+  const std::array<std::array<int, 8>, 4> expected = {{
+      {1, 1, 1, 1, 1, 1, 1, 1},
+      {1, 2, 3, 6, 26, 1290, 1291, 2001},
+      {1, 3, 6, 21, 351, 832695, 833986, 2003001},
+      {1, 4, 10, 56, 3276, 358613980, 359447966, 1337337001},
+  }};
+  for (std::size_t i = 0; i < orders.size(); ++i)
+    CHECK(polyset::nderivs(celltype, orders[i]) == expected[tdim][i]);
+
+  CHECK_THROWS_AS(polyset::nderivs(celltype, -1), std::runtime_error);
+}
+
+TEST_CASE("Derivative counts that do not fit in an int throw", "[polyset]")
+{
+  // C(3003, 3) and C(70003, 2) exceed INT_MAX
+  CHECK_THROWS_AS(polyset::nderivs(cell::type::tetrahedron, 3000),
+                  std::runtime_error);
+  CHECK_THROWS_AS(polyset::nderivs(cell::type::triangle, 70000),
+                  std::runtime_error);
+  CHECK_THROWS_AS(
+      polyset::nderivs(cell::type::interval, std::numeric_limits<int>::max()),
+      std::runtime_error);
+}
+
+TEST_CASE("Derivative indexing handles large representable indices",
+          "[polyset]")
+{
+  CHECK(indexing::idx(0, 50000) == 1250075000);
+  CHECK(indexing::idx(0, 0, 1290) == 359447965);
+}
+
+TEMPLATE_TEST_CASE("High degree Bernstein tabulation stays finite",
+                   "[polynomials]", float, double)
+{
+  // At the midpoint the central binomial coefficient or an intermediate
+  // product exceeds the range of TestType, while the basis value is finite.
+  constexpr bool single_precision = std::is_same_v<TestType, float>;
+  constexpr int degree = single_precision ? 132 : 1024;
+  const std::array<TestType, 3> pts{0, 0.5, 1};
+  const md::mdspan<const TestType, md::dextents<std::size_t, 2>> x(
+      pts.data(), pts.size(), 1);
+  const auto [data, shape] = polynomials::tabulate(
+      polynomials::type::bernstein, cell::type::interval, degree, x);
+  const md::mdspan<const TestType, md::dextents<std::size_t, 2>> values(
+      data.data(), shape);
+  for (std::size_t j = 0; j < pts.size(); ++j)
+  {
+    TestType sum = 0;
+    for (std::size_t i = 0; i < values.extent(0); ++i)
+      sum += values(i, j);
+    CHECK(sum == Catch::Approx(1));
+  }
+  CHECK(values(0, 0) == 1);
+  CHECK(values(degree, 2) == 1);
+  const double central_value
+      = single_precision ? 0.06931553447442225 : 0.024927805892979546;
+  CHECK(values(degree / 2, 1) == Catch::Approx(central_value));
 }

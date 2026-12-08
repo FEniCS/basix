@@ -11,8 +11,8 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <format>
 #include <stdexcept>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -680,9 +680,9 @@ cell::entity_jacobians(cell::type cell_type, std::size_t e_dim)
   if ((e_dim >= tdim))
   {
     throw std::runtime_error(
-        "Entity jacobians supported for entity of dimension "
-        + std::to_string(e_dim) + "for cell of dimension "
-        + std::to_string(tdim));
+        std::format("Entity jacobians supported for entity of dimension {} "
+                    "for cell of dimension {}",
+                    e_dim, tdim));
   }
 
   const auto [_x, xshape] = cell::geometry<T>(cell_type);

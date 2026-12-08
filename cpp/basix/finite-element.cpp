@@ -24,6 +24,7 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <format>
 #include <functional>
 #include <limits>
 #include <map>
@@ -1940,8 +1941,8 @@ void FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x,
 
   if (nd < 0)
   {
-    throw std::runtime_error("Derivative order must be non-negative, got "
-                             + std::to_string(nd) + ".");
+    throw std::runtime_error(
+        std::format("Derivative order must be non-negative, got {}.", nd));
   }
   const std::array<std::size_t, 4> shape
       = tabulate_shape(static_cast<std::size_t>(nd), x.extent(0));
@@ -1952,16 +1953,11 @@ void FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x,
   if (basis_data.extent(0) < shape[0] or basis_data.extent(1) != shape[1]
       or basis_data.extent(2) != ndofs or basis_data.extent(3) != vs)
   {
-    auto shape_str = [](const std::array<std::size_t, 4>& e)
-    {
-      return "(" + std::to_string(e[0]) + ", " + std::to_string(e[1]) + ", "
-             + std::to_string(e[2]) + ", " + std::to_string(e[3]) + ")";
-    };
-    throw std::runtime_error(
-        "Basis data shape "
-        + shape_str({basis_data.extent(0), basis_data.extent(1),
-                     basis_data.extent(2), basis_data.extent(3)})
-        + " does not match the tabulate shape " + shape_str(shape) + ".");
+    throw std::runtime_error(std::format(
+        "Basis data shape ({}, {}, {}, {}) does not match the tabulate "
+        "shape ({}, {}, {}, {}).",
+        basis_data.extent(0), basis_data.extent(1), basis_data.extent(2),
+        basis_data.extent(3), shape[0], shape[1], shape[2], shape[3]));
   }
 
   const std::size_t psize
@@ -2012,8 +2008,8 @@ void FiniteElement<F>::tabulate(int nd, std::span<const F> x,
 {
   if (nd < 0)
   {
-    throw std::runtime_error("Derivative order must be non-negative, got "
-                             + std::to_string(nd) + ".");
+    throw std::runtime_error(
+        std::format("Derivative order must be non-negative, got {}.", nd));
   }
   std::array<std::size_t, 4> shape
       = tabulate_shape(static_cast<std::size_t>(nd), xshape[0]);

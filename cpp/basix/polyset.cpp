@@ -14,9 +14,9 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <stdexcept>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -3070,8 +3070,8 @@ int polyset::nderivs(cell::type celltype, int n)
 {
   if (n < 0)
   {
-    throw std::runtime_error("Derivative order must be non-negative, got "
-                             + std::to_string(n) + ".");
+    throw std::runtime_error(
+        std::format("Derivative order must be non-negative, got {}.", n));
   }
 
   // C(n + tdim, tdim), computed in 64-bit. Each step gives C(n + i, i)
@@ -3083,8 +3083,8 @@ int polyset::nderivs(cell::type celltype, int n)
     count = count * (static_cast<std::int64_t>(n) + i) / i;
     if (count > std::numeric_limits<int>::max())
     {
-      throw std::runtime_error("Number of derivatives of order up to "
-                               + std::to_string(n) + " is too large.");
+      throw std::runtime_error(std::format(
+          "Number of derivatives of order up to {} is too large.", n));
     }
   }
 

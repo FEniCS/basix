@@ -114,7 +114,7 @@ archs = [
 before-build = "yum -y update && yum install -y epel-release && yum install -y openblas-devel ninja-build"
 
 [tool.cibuildwheel.macos]
-environment = { "MACOSX_DEPLOYMENT_TARGET" = "10.14" }
+environment = { "MACOSX_DEPLOYMENT_TARGET" = "13.3" }
 archs = [
     "native",
 ]

@@ -2,7 +2,7 @@ name: Platform builds
 
 # This workflow builds and tests Basix on additional platforms/toolchains
 # not covered by the main CI: Intel oneAPI compilers/MKL, NVIDIA HPC SDK
-# (nvc++), Red Hat, and macOS.
+# (nvc++ and nvcc), Red Hat, and macOS.
 
 on:
   push:
@@ -97,6 +97,15 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Developer -B build-dir-test -S cpp/test
           cmake --build build-dir-test
           ctest --test-dir build-dir-test --output-on-failure
+      # Compile the installed headers with nvcc, using gcc as the host
+      # compiler, and link against the nvc++-built library
+      - name: Run CUDA integration test
+        env:
+          CUDAHOSTCXX: g++
+        run: |
+          cmake -B build-dir-cuda -S test/test_cuda
+          cmake --build build-dir-cuda
+          build-dir-cuda/a.out
       - name: Install UFL
         run: pip install git+https://github.com/${{ env.ufl_repository }}.git@${{ env.ufl_ref }}
       # nanobind rejects nvc++ (it cannot identify the C++ ABI), so build

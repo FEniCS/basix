@@ -269,14 +269,13 @@ def test_tabulation_storage(dtype):
         basix.CellType.hexahedron,
     ],
 )
-def test_tabulate_high_derivative_shape(cell):
+@pytest.mark.parametrize("n", range(26))
+def test_tabulate_high_derivative_shape(cell, n):
     """The number of derivatives is C(n + tdim, tdim) for high orders n."""
     element = basix.create_element(basix.ElementFamily.P, cell, 1)
     tdim = len(basix.topology(cell)) - 1
-    points = np.zeros((1, tdim))
-    for n in range(26):
-        values = element.tabulate(n, points)
-        assert values.shape == (math.comb(n + tdim, tdim), 1, element.dim, 1)
+    values = element.tabulate(n, np.zeros((1, tdim)))
+    assert values.shape == (math.comb(n + tdim, tdim), 1, element.dim, 1)
 
 
 def test_hash_dof_ordering():

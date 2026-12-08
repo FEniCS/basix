@@ -28,8 +28,9 @@ introducing a new pattern.
   downstream nanobind wrappers locate it with `basix.get_include()`.
 - `cpp/test/` — C++ unit tests (Catch2 + CTest), built as a standalone
   CMake project against an installed Basix.
-- `test/` — Python unit tests (pytest), plus `test/test_cmake` and
-  `test/test_pkgconfig` integration tests for the installed C++ library.
+- `test/` — Python unit tests (pytest), plus `test/test_cmake`,
+  `test/test_pkgconfig` and `test/test_cuda` (nvcc) integration tests for
+  the installed C++ library.
 - `demo/` — C++ and Python demos, also exercised in CI.
 - `doc/` — Doxygen (C++) and Sphinx (Python) documentation sources.
 
@@ -260,6 +261,9 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
   use the corresponding `#` comment header followed by a module docstring.
 - New finite elements go in `cpp/basix/e-<name>.{cpp,h}` and are wired into
   `element-families.h` and the Python/nanobind wrapper as needed.
+- Tabulated quadrature rules go in `cpp/basix/quadrature-<name>.cpp`,
+  declared in the internal (not installed) `quadrature-rules.h` and
+  dispatched from `quadrature::make_quadrature` in `quadrature.cpp`.
 - License: MIT.
 
 ## Useful references

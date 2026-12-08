@@ -298,8 +298,9 @@ polynomials::impl::interior_bernstein_indices(cell::type entity, int degree)
   if (entity != cell::type::interval and entity != cell::type::triangle
       and entity != cell::type::tetrahedron)
   {
-    throw std::invalid_argument("Interior Bernstein indices are only defined for "
-                             "intervals, triangles, and tetrahedra.");
+    throw std::invalid_argument(
+        "Interior Bernstein indices are only defined for "
+        "intervals, triangles, and tetrahedra.");
   }
   std::vector<int> powers(cell::topological_dimension(entity) + 1, 0);
   powers[0] = degree;

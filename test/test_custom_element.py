@@ -296,13 +296,13 @@ def test_create_lagrange1_quad():
 
 def test_wcoeffs_wrong_shape():
     """Test that a runtime error is thrown when wcoeffs is incorrect shape."""
-    with pytest.raises(RuntimeError, match=re.escape("wcoeffs has incorrect number of")):
+    with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of")):
         create_lagrange1_quad(wcoeffs=np.eye(3))
 
 
 def test_wcoeffs_too_few_rows():
     """Test that a runtime error is thrown when wcoeffs has too few rows."""
-    with pytest.raises(RuntimeError, match=re.escape("wcoeffs has incorrect number of rows")):
+    with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of rows")):
         create_lagrange1_quad(
             wcoeffs=np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]])
         )
@@ -310,7 +310,7 @@ def test_wcoeffs_too_few_rows():
 
 def test_wcoeffs_too_few_cols():
     """Test that a runtime error is thrown when wcoeffs has too few columns."""
-    with pytest.raises(RuntimeError, match=re.escape("wcoeffs has incorrect number of columns")):
+    with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of columns")):
         create_lagrange1_quad(
             wcoeffs=np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0]])
         )
@@ -364,7 +364,7 @@ def test_x_wrong_tdim():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="x has a point with incorrect tdim"):
+    with pytest.raises(ValueError, match="x has a point with incorrect tdim"):
         create_lagrange1_quad(x=x)
 
 
@@ -382,7 +382,7 @@ def test_x_too_many_points():
         [np.array([[0.5, 0.5]])],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(x=x)
 
 
@@ -395,7 +395,7 @@ def test_x_point_tdim_too_high():
         [z],
         [np.array([[1.0, 1.0]])],
     ]
-    with pytest.raises(RuntimeError, match="x has incorrect number of entities"):
+    with pytest.raises(ValueError, match="x has incorrect number of entities"):
         create_lagrange1_quad(x=x)
 
 
@@ -413,7 +413,7 @@ def test_x_wrong_entity_count():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="x has incorrect number of entities"):
+    with pytest.raises(ValueError, match="x has incorrect number of entities"):
         create_lagrange1_quad(x=x)
 
 
@@ -431,7 +431,7 @@ def test_M_wrong_value_size():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(M=M)
 
 
@@ -449,7 +449,7 @@ def test_M_too_many_points():
         [np.array([[[[1.0]]]])],
         [],
     ]
-    with pytest.raises(RuntimeError, match="wcoeffs has incorrect number of rows"):
+    with pytest.raises(ValueError, match="wcoeffs has incorrect number of rows"):
         create_lagrange1_quad(M=M)
 
     z = np.zeros((0, 1, 0, 1))
@@ -464,7 +464,7 @@ def test_M_too_many_points():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(M=M)
 
 
@@ -477,7 +477,7 @@ def test_M_wrong_entities():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(M=M)
 
 
@@ -495,7 +495,7 @@ def test_M_too_many_derivs():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(M=M)
 
 
@@ -513,37 +513,37 @@ def test_M_zero_row():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="Dual matrix is singular"):
+    with pytest.raises(ValueError, match="Dual matrix is singular"):
         create_lagrange1_quad(M=M)
 
 
 def test_wrong_value_shape():
     """Test that a runtime error is thrown when value shape is wrong."""
-    with pytest.raises(RuntimeError, match="wcoeffs has incorrect number of columns"):
+    with pytest.raises(ValueError, match="wcoeffs has incorrect number of columns"):
         create_lagrange1_quad(value_shape=[2])
 
 
 def test_wrong_cell_type():
     """Test that a runtime error is thrown when cell type is wrong."""
-    with pytest.raises(RuntimeError, match="x has a point with incorrect tdim"):
+    with pytest.raises(ValueError, match="x has a point with incorrect tdim"):
         create_lagrange1_quad(cell_type=CellType.hexahedron)
 
 
 def test_wrong_degree():
     """Test that a runtime error is thrown when degree is wrong."""
-    with pytest.raises(RuntimeError, match="wcoeffs has incorrect number of columns"):
+    with pytest.raises(ValueError, match="wcoeffs has incorrect number of columns"):
         create_lagrange1_quad(degree=0)
 
 
 def test_wrong_discontinuous():
     """Test that a runtime error is thrown when discontinuous is wrong."""
-    with pytest.raises(RuntimeError, match="Discontinuous element can only have interior DOFs"):
+    with pytest.raises(ValueError, match="Discontinuous element can only have interior DOFs"):
         create_lagrange1_quad(discontinuous=True)
 
 
 def test_wrong_interpolation_nderivs():
     """Test that a runtime error is thrown when number of interpolation derivatives is wrong."""
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(interpolation_nderivs=1)
 
 
@@ -604,7 +604,7 @@ def test_mismatched_entity_dofs():
     M[1][0][1, 0, 1, 0] = 1.0
     M[1][1] = np.zeros((0, 1, 0, 1))
 
-    with pytest.raises(RuntimeError, match="same number of DOFs"):
+    with pytest.raises(ValueError, match="same number of DOFs"):
         basix.create_custom_element(
             CellType.quadrilateral,
             (),

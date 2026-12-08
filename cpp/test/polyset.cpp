@@ -18,10 +18,10 @@ using namespace basix;
 
 TEST_CASE("Polyset dimensions match the tabulated array", "[polyset]")
 {
-  auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
-                           cell::type::tetrahedron, cell::type::quadrilateral,
-                           cell::type::hexahedron, cell::type::prism,
-                           cell::type::pyramid);
+  auto celltype = GENERATE(cell::type::point, cell::type::interval,
+                           cell::type::triangle, cell::type::tetrahedron,
+                           cell::type::quadrilateral, cell::type::hexahedron,
+                           cell::type::prism, cell::type::pyramid);
   auto d = GENERATE(0, 1, 2, 3);
   auto nd = GENERATE(0, 1, 2);
 

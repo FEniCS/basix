@@ -801,7 +801,7 @@ def create_custom_element(
     for i in x:
         for j in i:
             if j.shape[1] != tdim:
-                raise RuntimeError("x has a point with incorrect tdim")
+                raise ValueError("x has a point with incorrect tdim")
             if len(j.shape) != 2:
                 raise ValueError("x has incorrect dimension")
 

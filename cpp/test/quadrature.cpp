@@ -17,8 +17,10 @@
 #include <functional>
 #include <numeric>
 #include <ranges>
+#include <stdexcept>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -136,6 +138,22 @@ TEST_CASE("Gauss-Legendre points lie inside the interval", "[quadrature]")
     CHECK(pts[i] + pts[pts.size() - 1 - i] == Catch::Approx(1.0).margin(1e-14));
 }
 
+TEST_CASE("Quadrature rejects a negative degree", "[quadrature]")
+{
+  auto rule = GENERATE(
+      quadrature::type::Default, quadrature::type::gauss_jacobi,
+      quadrature::type::gll, quadrature::type::xiao_gimbutas,
+      quadrature::type::worku_hicken_zingg, quadrature::type::witherden_vincent,
+      quadrature::type::zienkiewicz_taylor, quadrature::type::keast,
+      quadrature::type::strang_fix);
+  auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
+                           cell::type::tetrahedron);
+  auto m = GENERATE(-1, -3);
+  CHECK_THROWS_AS(quadrature::make_quadrature<double>(
+                      rule, celltype, polyset::type::standard, m),
+                  std::invalid_argument);
+}
+
 TEST_CASE("The default quadrature rule agrees with the rule it selects",
           "[quadrature]")
 {
@@ -156,6 +174,104 @@ TEST_CASE("The default quadrature rule agrees with the rule it selects",
     CHECK(p0[i] == Catch::Approx(p1[i]).margin(1e-14));
   for (std::size_t i = 0; i < w0.size(); ++i)
     CHECK(w0[i] == Catch::Approx(w1[i]).margin(1e-14));
+}
+
+TEST_CASE("Tensor-product rules are products of the interval rule",
+          "[quadrature]")
+{
+  auto rule = GENERATE(quadrature::type::gauss_jacobi, quadrature::type::gll);
+  auto m = GENERATE(range(1, 9));
+  auto [celltype, tdim]
+      = GENERATE(std::pair{cell::type::quadrilateral, std::size_t(2)},
+                 std::pair{cell::type::hexahedron, std::size_t(3)});
+
+  auto [p1, w1] = quadrature::make_quadrature<double>(
+      rule, cell::type::interval, polyset::type::standard, m);
+  auto [p, w] = quadrature::make_quadrature<double>(rule, celltype,
+                                                    polyset::type::standard, m);
+
+  const std::size_t np = w1.size();
+  REQUIRE(w.size() == static_cast<std::size_t>(std::pow(np, tdim)));
+  REQUIRE(p.size() == w.size() * tdim);
+
+  // Point i has multi-index given by the digits of i in base np, with
+  // the last direction varying fastest
+  for (std::size_t i = 0; i < w.size(); ++i)
+  {
+    double weight = 1.0;
+    for (std::size_t d = tdim, s = i; d-- > 0; s /= np)
+    {
+      CHECK(p[i * tdim + d] == Catch::Approx(p1[s % np]).margin(1e-15));
+      weight *= w1[s % np];
+    }
+
+    CHECK(w[i] == Catch::Approx(weight).margin(1e-15));
+  }
+}
+
+TEST_CASE("Gauss-Legendre points match the interval quadrature rule",
+          "[quadrature]")
+{
+  // A Gauss-Legendre rule that is exact to degree 2m - 1 uses m points,
+  // which are the points returned by get_gl_points(m)
+  auto m = GENERATE(range(1, 9));
+  auto pts = quadrature::get_gl_points<double>(m);
+  auto [p, w] = quadrature::make_quadrature<double>(
+      quadrature::type::gauss_jacobi, cell::type::interval,
+      polyset::type::standard, 2 * m - 1);
+
+  REQUIRE(p.size() == pts.size());
+  for (std::size_t i = 0; i < pts.size(); ++i)
+    CHECK(pts[i] == Catch::Approx(p[i]).margin(1e-15));
+}
+
+namespace
+{
+/// Exact moment \f$\int_{-1}^{1} t^k (1 - x)^a (1 + x)^b \, dx\f$ with
+/// \f$t = (x + 1) / 2\f$, which is \f$2^{a + b + 1} B(k + b + 1, a +
+/// 1)\f$.
+double jacobi_moment(int k, double a, double b)
+{
+  return std::exp((a + b + 1) * std::log(2.0) + std::lgamma(k + b + 1)
+                  + std::lgamma(a + 1) - std::lgamma(k + a + b + 2));
+}
+} // namespace
+
+TEST_CASE("Rules with two prescribed points for an asymmetric Jacobi weight",
+          "[quadrature]")
+{
+  // With a != b the diagonal recurrence coefficients are nonzero, which
+  // the Legendre (a = b = 0) rules used elsewhere never exercise
+  std::pair<double, double> ab
+      = GENERATE(std::pair{1.0, 0.0}, std::pair{2.0, 1.0}, std::pair{0.5, 3.0});
+  std::pair<double, double> x12
+      = GENERATE(std::pair{-1.0, 1.0}, std::pair{-1.25, 1.5});
+  int n = GENERATE(range(2, 7));
+  auto [a, b] = ab;
+  auto [x1, x2] = x12;
+
+  auto [alpha, beta] = quadrature::impl::rec_jacobi<double>(n, a, b);
+  auto [x, w] = quadrature::impl::lobatto<double>(alpha, beta, x1, x2);
+  REQUIRE(x.size() == static_cast<std::size_t>(n));
+  REQUIRE(w.size() == static_cast<std::size_t>(n));
+
+  // Both prescribed points are nodes of the rule
+  for (double xp : {x1, x2})
+  {
+    auto it = std::ranges::min_element(x, {}, [xp](double xi)
+                                       { return std::abs(xi - xp); });
+    CHECK(*it == Catch::Approx(xp).margin(1e-13));
+  }
+
+  // The rule is exact for polynomials of degree at most 2n - 3, here
+  // the monomials in t = (x + 1) / 2
+  for (int k = 0; k <= 2 * n - 3; ++k)
+  {
+    double q = 0;
+    for (int i = 0; i < n; ++i)
+      q += w[i] * std::pow((x[i] + 1) / 2, k);
+    CHECK(q == Catch::Approx(jacobi_moment(k, a, b)).margin(1e-12));
+  }
 }
 
 TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
@@ -208,4 +324,93 @@ TEST_CASE("Symmetric quadrature rules are invariant under the cell symmetries",
       }
     }
   }
+}
+
+namespace
+{
+/// Exact integral of x^a y^b z^c over a Basix reference cell
+double monomial_integral(cell::type celltype, std::array<int, 3> e)
+{
+  auto factorial = [](int n)
+  {
+    double f = 1.0;
+    for (int i = 2; i <= n; ++i)
+      f *= i;
+    return f;
+  };
+
+  auto [a, b, c] = e;
+  switch (celltype)
+  {
+  case cell::type::triangle:
+    return factorial(a) * factorial(b) / factorial(a + b + 2);
+  case cell::type::quadrilateral:
+    return 1.0 / ((a + 1) * (b + 1));
+  case cell::type::tetrahedron:
+    return factorial(a) * factorial(b) * factorial(c)
+           / factorial(a + b + c + 3);
+  case cell::type::hexahedron:
+    return 1.0 / ((a + 1) * (b + 1) * (c + 1));
+  case cell::type::prism:
+    return factorial(a) * factorial(b) / (factorial(a + b + 2) * (c + 1));
+  case cell::type::pyramid:
+    return factorial(c) * factorial(a + b + 2)
+           / ((a + 1) * (b + 1) * factorial(a + b + c + 3));
+  default:
+    throw std::runtime_error("Unsupported cell type");
+  }
+}
+} // namespace
+
+TEST_CASE("Witherden-Vincent rules are exact to their degree", "[quadrature]")
+{
+  auto [celltype, max_degree] = GENERATE(
+      std::pair{cell::type::triangle, 20},
+      std::pair{cell::type::quadrilateral, 21},
+      std::pair{cell::type::tetrahedron, 10},
+      std::pair{cell::type::hexahedron, 11}, std::pair{cell::type::prism, 10},
+      std::pair{cell::type::pyramid, 10});
+  auto m = GENERATE_COPY(range(1, max_degree + 1));
+
+  auto [pts, wts] = quadrature::make_quadrature<double>(
+      quadrature::type::witherden_vincent, celltype, polyset::type::standard,
+      m);
+  const std::size_t tdim = cell::topological_dimension(celltype);
+  REQUIRE(pts.size() == wts.size() * tdim);
+
+  // All weights are positive and sum to the reference cell volume
+  CHECK(std::ranges::all_of(wts, [](double w) { return w > 0.0; }));
+  CHECK(std::reduce(wts.begin(), wts.end())
+        == Catch::Approx(cell::volume<double>(celltype)).margin(1e-12));
+
+  // Monomials of total degree at most m are integrated exactly
+  for (int a = 0; a <= m; ++a)
+  {
+    for (int b = 0; b <= m - a; ++b)
+    {
+      for (int c = 0; c <= (tdim == 3 ? m - a - b : 0); ++c)
+      {
+        double q = 0.0;
+        for (std::size_t i = 0; i < wts.size(); ++i)
+        {
+          double f
+              = std::pow(pts[i * tdim], a) * std::pow(pts[i * tdim + 1], b);
+          if (tdim == 3)
+            f *= std::pow(pts[i * tdim + 2], c);
+          q += wts[i] * f;
+        }
+        CHECK(q
+              == Catch::Approx(monomial_integral(celltype, {a, b, c}))
+                     .margin(1e-12));
+      }
+    }
+  }
+}
+
+TEST_CASE("Witherden-Vincent rules reject degrees above the maximum",
+          "[quadrature]")
+{
+  CHECK_THROWS(quadrature::make_quadrature<double>(
+      quadrature::type::witherden_vincent, cell::type::hexahedron,
+      polyset::type::standard, 12));
 }

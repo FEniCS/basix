@@ -38,8 +38,9 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
       and celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::invalid_argument("Crouzeix-Raviart is only defined on triangles, "
-                             "quadrilaterals, tetrahedra and hexahedra.");
+    throw std::invalid_argument(
+        "Crouzeix-Raviart is only defined on triangles, "
+        "quadrilaterals, tetrahedra and hexahedra.");
   }
 
   const std::vector<std::vector<std::vector<int>>> topology

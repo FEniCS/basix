@@ -112,7 +112,8 @@ TEST_CASE("Supplied DOF permutations are checked against the element",
   // and extra sub-entity types
   CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}, {1, 0}}}}),
                   std::invalid_argument);
-  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}), std::invalid_argument);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}),
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{0, 0}}}}),
                   std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{0, 2}}}}),

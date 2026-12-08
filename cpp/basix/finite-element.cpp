@@ -254,7 +254,7 @@ void check_permutations(
       if (!std::ranges::equal(perm, std::views::iota(std::size_t{0}, ndofs)))
       {
         throw std::invalid_argument("Each permutation must permute the DOFs "
-                                 "of its sub-entity.");
+                                    "of its sub-entity.");
       }
     }
   }
@@ -272,12 +272,13 @@ basix::create_element(element::family family, cell::type cell, int degree,
   if (family == element::family::custom)
   {
     throw std::invalid_argument("Cannot create a custom element directly. Try "
-                             "using `create_custom_element` instead");
+                                "using `create_custom_element` instead");
   }
 
   if (degree < 0)
   {
-    throw std::invalid_argument("Cannot create an element with a negative degree");
+    throw std::invalid_argument(
+        "Cannot create an element with a negative degree");
   }
 
   // Checklist of variant compatibility (lagrange, DPC) for each
@@ -996,19 +997,19 @@ FiniteElement<T> basix::create_custom_element(
   // Check that wcoeffs have the correct shape
   if (wcoeffs.extent(1) != psize * value_size)
   {
-    throw std::invalid_argument("wcoeffs has incorrect number of columns ("
-                             + std::to_string(wcoeffs.extent(1))
-                             + "): should be equal to number of polynomials ("
-                             + std::to_string(psize)
-                             + ") multiplied by value size ("
-                             + std::to_string(value_size) + ")");
+    throw std::invalid_argument(
+        "wcoeffs has incorrect number of columns ("
+        + std::to_string(wcoeffs.extent(1))
+        + "): should be equal to number of polynomials ("
+        + std::to_string(psize) + ") multiplied by value size ("
+        + std::to_string(value_size) + ")");
   }
   if (wcoeffs.extent(0) != ndofs)
   {
     throw std::invalid_argument("wcoeffs has incorrect number of rows ("
-                             + std::to_string(wcoeffs.extent(0))
-                             + "): should be equal to number of DOFs ("
-                             + std::to_string(ndofs) + ")");
+                                + std::to_string(wcoeffs.extent(0))
+                                + "): should be equal to number of DOFs ("
+                                + std::to_string(ndofs) + ")");
   }
 
   std::vector<T> wcoeffs_ortho_b(wcoeffs.extent(0) * wcoeffs.extent(1));
@@ -1065,9 +1066,9 @@ FiniteElement<T> basix::create_custom_element(
       if (M[i][j].extent(1) != value_size)
       {
         throw std::invalid_argument("M has incorrect shape: dimension 1 is "
-                                 + std::to_string(M[i][j].extent(1))
-                                 + ", should be equal to value size ("
-                                 + std::to_string(value_size) + ")");
+                                    + std::to_string(M[i][j].extent(1))
+                                    + ", should be equal to value size ("
+                                    + std::to_string(value_size) + ")");
       }
       if (M[i][j].extent(3) != deriv_count)
       {
@@ -1917,8 +1918,8 @@ void FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x,
   if (x.extent(1) != _cell_tdim)
   {
     throw std::invalid_argument("Point dim (" + std::to_string(x.extent(1))
-                             + ") does not match element dim ("
-                             + std::to_string(_cell_tdim) + ").");
+                                + ") does not match element dim ("
+                                + std::to_string(_cell_tdim) + ").");
   }
 
   const std::size_t psize

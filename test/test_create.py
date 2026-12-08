@@ -60,7 +60,7 @@ def test_all_elements_included():
 @pytest.mark.parametrize("family", elements)
 @pytest.mark.parametrize("variant", variants)
 def test_create_element(cell, degree, family, variant):
-    """Check that either the element is created or a RuntimeError is thrown."""
+    """Check that either the element is created or a ValueError is raised."""
     try:
         element = basix.create_element(family, cell, degree, *variant)
         assert element.degree == degree
@@ -72,7 +72,7 @@ def test_create_element(cell, degree, family, variant):
     try:
         element = basix.create_element(family, cell, degree, *variant, discontinuous=True)
         assert element.degree == degree
-    except RuntimeError as e:
+    except ValueError as e:
         if len(e.args) == 0 or "dgesv" in e.args[0]:
             raise e
 

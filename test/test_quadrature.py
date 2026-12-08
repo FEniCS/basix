@@ -30,13 +30,23 @@ def test_cell_quadrature(celltype, order):
     assert np.isclose(sum(Qwts), celltype[1])
 
 
-@pytest.mark.parametrize("degree", [0, 5])
+@pytest.mark.parametrize("degree", [-1, 0, 5])
 @pytest.mark.parametrize("rule", list(basix.QuadratureType))
 @pytest.mark.parametrize("polyset", list(basix.PolysetType))
 def test_point_quadrature(degree, rule, polyset):
     points, weights = basix.make_quadrature(basix.CellType.point, degree, rule, polyset)
     assert points.shape == (1, 0)
     np.testing.assert_array_equal(weights, [1.0])
+
+
+@pytest.mark.parametrize("degree", [-1, -2, -3])
+@pytest.mark.parametrize("rule", list(basix.QuadratureType))
+@pytest.mark.parametrize(
+    "cell", [basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron]
+)
+def test_negative_degree(degree, rule, cell):
+    with pytest.raises(ValueError, match="non-negative"):
+        basix.make_quadrature(cell, degree, rule)
 
 
 @functools.cache
@@ -83,7 +93,7 @@ def test_qorder_tri(m, scheme):
     assert np.isclose(float(q), float(s))
 
 
-@pytest.mark.parametrize("m", range(1, 20))
+@pytest.mark.parametrize("m", range(0, 20))
 @pytest.mark.parametrize("scheme", [basix.QuadratureType.xiao_gimbutas])
 def test_xiao_gimbutas_tri(m, scheme):
     Qpts, Qwts = basix.make_quadrature(basix.CellType.triangle, m, rule=scheme)
@@ -112,7 +122,7 @@ def test_xiao_gimbutas_tri_high_degree(m):
             assert np.isclose(approx, exact, rtol=1e-12, atol=0)
 
 
-@pytest.mark.parametrize("m", range(1, 85))
+@pytest.mark.parametrize("m", range(0, 85))
 def test_worku_hicken_zingg_tri(m):
     """Rules are exact on all monomials, positive-interior and invariant under the symmetries."""
     pts, wts = basix.make_quadrature(
@@ -143,7 +153,7 @@ def test_worku_hicken_zingg_tri_degree_limit():
         )
 
 
-@pytest.mark.parametrize("m", range(1, 16))
+@pytest.mark.parametrize("m", range(0, 16))
 @pytest.mark.parametrize("scheme", [basix.QuadratureType.xiao_gimbutas])
 def test_xiao_gimbutas_tet(m, scheme):
     Qpts, Qwts = basix.make_quadrature(basix.CellType.tetrahedron, m, rule=scheme)
@@ -302,3 +312,79 @@ def test_gauss_jacobi_rule(alpha, degree):
 
     expected = 1 / (alpha + degree + 1)
     assert np.isclose(integral, expected)
+
+
+_WITHERDEN_VINCENT_MAX_DEGREE = {
+    basix.CellType.triangle: 20,
+    basix.CellType.quadrilateral: 21,
+    basix.CellType.tetrahedron: 10,
+    basix.CellType.hexahedron: 11,
+    basix.CellType.prism: 10,
+    basix.CellType.pyramid: 10,
+}
+
+
+def _monomial_integral(celltype, e):
+    """Integral of a monomial with exponents e over a reference cell."""
+    f = sympy.factorial
+    if celltype == basix.CellType.triangle:
+        a, b = e
+        return sympy.Rational(f(a) * f(b), f(a + b + 2))
+    elif celltype == basix.CellType.quadrilateral:
+        a, b = e
+        return sympy.Rational(1, (a + 1) * (b + 1))
+    elif celltype == basix.CellType.tetrahedron:
+        a, b, c = e
+        return sympy.Rational(f(a) * f(b) * f(c), f(a + b + c + 3))
+    elif celltype == basix.CellType.hexahedron:
+        a, b, c = e
+        return sympy.Rational(1, (a + 1) * (b + 1) * (c + 1))
+    elif celltype == basix.CellType.prism:
+        a, b, c = e
+        return sympy.Rational(f(a) * f(b), f(a + b + 2) * (c + 1))
+    else:
+        assert celltype == basix.CellType.pyramid
+        a, b, c = e
+        return sympy.Rational(f(c) * f(a + b + 2), (a + 1) * (b + 1) * f(a + b + c + 3))
+
+
+def _monomials(tdim, degree):
+    """Exponents of the monomials of total degree at most ``degree``."""
+    if tdim == 2:
+        return [(a, b) for a in range(degree + 1) for b in range(degree + 1 - a)]
+    else:
+        return [
+            (a, b, c)
+            for a in range(degree + 1)
+            for b in range(degree + 1 - a)
+            for c in range(degree + 1 - a - b)
+        ]
+
+
+@pytest.mark.parametrize(
+    ("celltype", "m"),
+    [(c, m) for c, d in _WITHERDEN_VINCENT_MAX_DEGREE.items() for m in range(1, d + 1)],
+)
+def test_witherden_vincent(celltype, m):
+    Qpts, Qwts = basix.make_quadrature(celltype, m, rule=basix.QuadratureType.witherden_vincent)
+    assert (Qwts > 0).all()
+    for e in _monomials(Qpts.shape[1], m):
+        s = (Qwts * np.prod(Qpts**e, axis=1)).sum()
+        assert np.isclose(s, float(_monomial_integral(celltype, e)), atol=1e-12)
+
+
+@pytest.mark.parametrize("m", range(16))
+def test_witherden_vincent_interval(m):
+    Qpts, Qwts = basix.make_quadrature(
+        basix.CellType.interval, m, rule=basix.QuadratureType.witherden_vincent
+    )
+    assert (Qwts > 0).all()
+    for a in range(m + 1):
+        assert np.isclose((Qwts * Qpts[:, 0] ** a).sum(), 1 / (a + 1), atol=1e-12)
+
+
+@pytest.mark.parametrize("celltype", _WITHERDEN_VINCENT_MAX_DEGREE)
+def test_witherden_vincent_degree_too_high(celltype):
+    m = _WITHERDEN_VINCENT_MAX_DEGREE[celltype] + 1
+    with pytest.raises(ValueError):
+        basix.make_quadrature(celltype, m, rule=basix.QuadratureType.witherden_vincent)

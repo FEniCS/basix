@@ -45,21 +45,18 @@ constexpr std::array<T, 3> jrc(int a, int n)
   return {an, bn, cn};
 }
 //-----------------------------------------------------------------------------
-// At a point, only the constant polynomial can be used. This has value
-// 1 and derivative 0.
+// The empty multi-index is the only one on a point. It gives the value
+// of the constant polynomial for every requested derivative order.
 template <typename T>
-void tabulate_polyset_point_derivs(
-    md::mdspan<T, md::dextents<std::size_t, 3>> P, std::size_t,
-    std::size_t nderiv, md::mdspan<const T, md::dextents<std::size_t, 2>> x)
+void tabulate_polyset_point(md::mdspan<T, md::dextents<std::size_t, 3>> P,
+                            md::mdspan<const T, md::dextents<std::size_t, 2>> x)
 {
   assert(x.extent(0) > 0);
-  assert(P.extent(0) == nderiv + 1);
+  assert(P.extent(0) == 1);
   assert(P.extent(1) == 1);
   assert(P.extent(2) == x.extent(0));
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
-  for (std::size_t i = 0; i < P.extent(2); ++i)
-    P(0, 0, i) = 1.0;
+  std::fill_n(P.data_handle(), P.size(), T(1));
 }
 //-----------------------------------------------------------------------------
 
@@ -924,8 +921,9 @@ void tabulate_polyset_triangle_macroedge_derivs(
   }
   else
   {
-    throw std::invalid_argument("Only degree 0 to 2 macro polysets are currently "
-                             "implemented on a triangle.");
+    throw std::invalid_argument(
+        "Only degree 0 to 2 macro polysets are currently "
+        "implemented on a triangle.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -1257,8 +1255,9 @@ void tabulate_polyset_tetrahedron_macroedge_derivs(
   }
   else
   {
-    throw std::invalid_argument("Only degree 0 and 1 macro polysets are currently "
-                             "implemented on a tetrahedron.");
+    throw std::invalid_argument(
+        "Only degree 0 and 1 macro polysets are currently "
+        "implemented on a tetrahedron.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -2942,7 +2941,7 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
     switch (celltype)
     {
     case cell::type::point:
-      tabulate_polyset_point_derivs(P, d, n, x);
+      tabulate_polyset_point(P, x);
       return;
     case cell::type::interval:
       tabulate_polyset_line_derivs(P, d, n, x);
@@ -2972,7 +2971,7 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
     switch (celltype)
     {
     case cell::type::point:
-      tabulate_polyset_point_derivs(P, d, n, x);
+      tabulate_polyset_point(P, x);
       return;
     case cell::type::interval:
       tabulate_polyset_line_macroedge_derivs(P, d, n, x);

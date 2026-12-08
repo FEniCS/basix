@@ -23,7 +23,8 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
                                                bool discontinuous)
 {
   if (discontinuous)
-    throw std::invalid_argument("Cannot create a discontinuous bubble element.");
+    throw std::invalid_argument(
+        "Cannot create a discontinuous bubble element.");
 
   switch (celltype)
   {
@@ -52,7 +53,7 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
     if (degree < 2)
     {
       throw std::invalid_argument("Bubble element on a quadrilateral interval "
-                               "must have degree at least 2");
+                                  "must have degree at least 2");
     }
     break;
   case cell::type::hexahedron:

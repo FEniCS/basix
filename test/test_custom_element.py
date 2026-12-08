@@ -295,13 +295,13 @@ def test_create_lagrange1_quad():
 
 
 def test_wcoeffs_wrong_shape():
-    """Test that a runtime error is thrown when wcoeffs is incorrect shape."""
+    """Test that a ValueError is raised when wcoeffs is incorrect shape."""
     with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of")):
         create_lagrange1_quad(wcoeffs=np.eye(3))
 
 
 def test_wcoeffs_too_few_rows():
-    """Test that a runtime error is thrown when wcoeffs has too few rows."""
+    """Test that a ValueError is raised when wcoeffs has too few rows."""
     with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of rows")):
         create_lagrange1_quad(
             wcoeffs=np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]])
@@ -309,7 +309,7 @@ def test_wcoeffs_too_few_rows():
 
 
 def test_wcoeffs_too_few_cols():
-    """Test that a runtime error is thrown when wcoeffs has too few columns."""
+    """Test that a ValueError is raised when wcoeffs has too few columns."""
     with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of columns")):
         create_lagrange1_quad(
             wcoeffs=np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0]])
@@ -317,7 +317,7 @@ def test_wcoeffs_too_few_cols():
 
 
 def test_wcoeffs_zero_row():
-    """Test that a runtime error is thrown when wcoeffs has a row of zeros."""
+    """Test that a RuntimeError is raised when wcoeffs has a row of zeros."""
     with pytest.raises(
         RuntimeError, match="Cannot orthogonalise the rows of a matrix with incomplete row rank"
     ):
@@ -334,7 +334,7 @@ def test_wcoeffs_zero_row():
 
 
 def test_wcoeffs_equal_rows():
-    """Test that a runtime error is thrown when wcoeffs has two equal rows."""
+    """Test that a RuntimeError is raised when wcoeffs has two equal rows."""
     with pytest.raises(
         RuntimeError, match="Cannot orthogonalise the rows of a matrix with incomplete row rank"
     ):
@@ -351,7 +351,7 @@ def test_wcoeffs_equal_rows():
 
 
 def test_x_wrong_tdim():
-    """Test that a runtime error is thrown when a point in x has incorrect tdim."""
+    """Test that a ValueError is raised when a point in x has incorrect tdim."""
     z = np.zeros((0, 2))
     x = [
         [
@@ -369,7 +369,7 @@ def test_x_wrong_tdim():
 
 
 def test_x_too_many_points():
-    """Test that a runtime error is thrown when x has too many points."""
+    """Test that a ValueError is raised when x has too many points."""
     z = np.zeros((0, 2))
     x = [
         [
@@ -400,7 +400,7 @@ def test_x_point_tdim_too_high():
 
 
 def test_x_wrong_entity_count():
-    """Test that a runtime error is thrown when x has incorrect number of edges."""
+    """Test that a ValueError is raised when x has incorrect number of edges."""
     z = np.zeros((0, 2))
     x = [
         [
@@ -418,7 +418,7 @@ def test_x_wrong_entity_count():
 
 
 def test_M_wrong_value_size():
-    """Test that a runtime error is thrown when M has incorrect shape."""
+    """Test that a ValueError is raised when M has incorrect shape."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [
@@ -436,7 +436,7 @@ def test_M_wrong_value_size():
 
 
 def test_M_too_many_points():
-    """Test that a runtime error is thrown when M is incorrect shape."""
+    """Test that a ValueError is raised when M is incorrect shape."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [
@@ -469,7 +469,7 @@ def test_M_too_many_points():
 
 
 def test_M_wrong_entities():
-    """Test that a runtime error is thrown when the shape of M does not match x."""
+    """Test that a ValueError is raised when the shape of M does not match x."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [np.array([[[[1.0]]]]), np.array([[[[1.0]]]]), np.array([[[[1.0]]], [[[1.0]]]]), z],
@@ -482,7 +482,7 @@ def test_M_wrong_entities():
 
 
 def test_M_too_many_derivs():
-    """Test that a runtime error is thrown when M is incorrect shape."""
+    """Test that a ValueError is raised when M is incorrect shape."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [
@@ -500,7 +500,7 @@ def test_M_too_many_derivs():
 
 
 def test_M_zero_row():
-    """Test that a runtime error is thrown when M has a zero row."""
+    """Test that a ValueError is raised when M has a zero row."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [
@@ -518,31 +518,31 @@ def test_M_zero_row():
 
 
 def test_wrong_value_shape():
-    """Test that a runtime error is thrown when value shape is wrong."""
+    """Test that a ValueError is raised when value shape is wrong."""
     with pytest.raises(ValueError, match="wcoeffs has incorrect number of columns"):
         create_lagrange1_quad(value_shape=[2])
 
 
 def test_wrong_cell_type():
-    """Test that a runtime error is thrown when cell type is wrong."""
+    """Test that a ValueError is raised when cell type is wrong."""
     with pytest.raises(ValueError, match="x has a point with incorrect tdim"):
         create_lagrange1_quad(cell_type=CellType.hexahedron)
 
 
 def test_wrong_degree():
-    """Test that a runtime error is thrown when degree is wrong."""
+    """Test that a ValueError is raised when degree is wrong."""
     with pytest.raises(ValueError, match="wcoeffs has incorrect number of columns"):
         create_lagrange1_quad(degree=0)
 
 
 def test_wrong_discontinuous():
-    """Test that a runtime error is thrown when discontinuous is wrong."""
+    """Test that a ValueError is raised when discontinuous is wrong."""
     with pytest.raises(ValueError, match="Discontinuous element can only have interior DOFs"):
         create_lagrange1_quad(discontinuous=True)
 
 
 def test_wrong_interpolation_nderivs():
-    """Test that a runtime error is thrown when number of interpolation derivatives is wrong."""
+    """Test that a ValueError is raised when number of interpolation derivatives is wrong."""
     with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(interpolation_nderivs=1)
 

@@ -188,19 +188,19 @@ TEST_CASE("The number of derivatives is C(n + tdim, tdim)", "[polyset]")
   for (std::size_t i = 0; i < orders.size(); ++i)
     CHECK(polyset::nderivs(celltype, orders[i]) == expected[tdim][i]);
 
-  CHECK_THROWS_AS(polyset::nderivs(celltype, -1), std::runtime_error);
+  CHECK_THROWS_AS(polyset::nderivs(celltype, -1), std::invalid_argument);
 }
 
 TEST_CASE("Derivative counts that do not fit in an int throw", "[polyset]")
 {
   // C(3003, 3) and C(70003, 2) exceed INT_MAX
   CHECK_THROWS_AS(polyset::nderivs(cell::type::tetrahedron, 3000),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(polyset::nderivs(cell::type::triangle, 70000),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(
       polyset::nderivs(cell::type::interval, std::numeric_limits<int>::max()),
-      std::runtime_error);
+      std::invalid_argument);
 }
 
 TEST_CASE("Derivative indexing handles large representable indices",

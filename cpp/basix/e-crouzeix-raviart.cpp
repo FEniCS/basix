@@ -25,12 +25,12 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
                                            bool discontinuous)
 {
   if (degree != 1)
-    throw std::runtime_error("Degree must be 1 for Crouzeix-Raviart");
+    throw std::invalid_argument("Degree must be 1 for Crouzeix-Raviart");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
   if (tdim < 2)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "topological dim must be 2 or 3 for Crouzeix-Raviart");
   }
 
@@ -38,8 +38,9 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
       and celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Crouzeix-Raviart is only defined on triangles, "
-                             "quadrilaterals, tetrahedra and hexahedra.");
+    throw std::invalid_argument(
+        "Crouzeix-Raviart is only defined on triangles, "
+        "quadrilaterals, tetrahedra and hexahedra.");
   }
 
   const std::vector<std::vector<std::vector<int>>> topology
@@ -183,7 +184,7 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
   }
   else
   {
-    throw std::runtime_error("Invalid cell type");
+    throw std::invalid_argument("Invalid cell type");
   }
 }
 //-----------------------------------------------------------------------------

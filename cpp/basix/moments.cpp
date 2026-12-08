@@ -44,7 +44,7 @@ std::vector<int> axis_points(const cell::type celltype)
   case cell::type::hexahedron:
     return {1, 2, 4};
   default:
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Integrals of this entity type not yet implemented.");
   }
 }
@@ -116,7 +116,7 @@ moments::make_integral_moments(const FiniteElement<T>& V, cell::type celltype,
   const cell::type sub_celltype = V.cell_type();
   const std::size_t entity_dim = cell::topological_dimension(sub_celltype);
   if (entity_dim == 0)
-    throw std::runtime_error("Cannot integrate over a dimension 0 entity.");
+    throw std::invalid_argument("Cannot integrate over a dimension 0 entity.");
   const std::size_t num_entities = cell::num_sub_entities(celltype, entity_dim);
 
   // Get the quadrature points and weights
@@ -303,7 +303,7 @@ moments::make_tangent_integral_moments(const FiniteElement<T>& V,
   assert(tdim == value_size);
 
   if (entity_dim != 1)
-    throw std::runtime_error("Tangent is only well-defined on an edge.");
+    throw std::invalid_argument("Tangent is only well-defined on an edge.");
 
   const quadrature::type rule
       = sub_celltype == celltype
@@ -382,7 +382,7 @@ moments::make_normal_integral_moments(const FiniteElement<T>& V,
   const std::size_t num_entities = cell::num_sub_entities(celltype, entity_dim);
 
   if (static_cast<int>(entity_dim) != static_cast<int>(tdim) - 1)
-    throw std::runtime_error("Normal is only well-defined on a facet.");
+    throw std::invalid_argument("Normal is only well-defined on a facet.");
 
   // Compute quadrature points for evaluating integral
   const auto [_pts, wts] = quadrature::make_quadrature<T>(
@@ -455,7 +455,7 @@ moments::make_normal_integral_moments(const FiniteElement<T>& V,
       normal = math::cross(t0, t1);
     }
     else
-      throw std::runtime_error("Normal on this cell cannot be computed.");
+      throw std::invalid_argument("Normal on this cell cannot be computed.");
 
     // Compute facet normal integral moments
     mdspan_t<T, 4>& _D = D.emplace_back(Db[e].data(), Dshape);

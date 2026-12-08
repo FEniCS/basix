@@ -91,7 +91,7 @@ quadrature::type get_default_rule(cell::type celltype, int m);
 /// @param[in] celltype Interval, triangle or quadrilateral.
 /// @param[in] m Quadrature degree.
 /// @return Symmetric quadrature type.
-/// @throws std::runtime_error for unsupported cells or triangle degrees
+/// @throws std::invalid_argument for unsupported cells or triangle degrees
 /// above 84.
 quadrature::type get_symmetric_rule(cell::type celltype, int m);
 

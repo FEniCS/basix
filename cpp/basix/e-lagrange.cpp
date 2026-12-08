@@ -109,7 +109,7 @@ variant_to_lattice(cell::type celltype, element::lagrange_variant variant)
   case element::lagrange_variant::gl_centroid:
     return {lattice::type::gl, lattice::simplex_method::centroid, false};
   default:
-    throw std::runtime_error("Unsupported variant");
+    throw std::invalid_argument("Unsupported variant");
   }
 }
 //-----------------------------------------------------------------------------
@@ -122,7 +122,7 @@ FiniteElement<T> create_d_lagrange(cell::type celltype, int degree,
 {
   if (celltype == cell::type::prism or celltype == cell::type::pyramid)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "This variant is not yet supported on prisms and pyramids.");
   }
 
@@ -173,7 +173,7 @@ create_d_iso(cell::type celltype, int degree, element::lagrange_variant variant,
 {
   if (celltype == cell::type::prism or celltype == cell::type::pyramid)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "This variant is not yet supported on prisms and pyramids.");
   }
 
@@ -224,7 +224,7 @@ FiniteElement<T> create_legendre(cell::type celltype, int degree,
                                  std::vector<int> dof_ordering)
 {
   if (!discontinuous)
-    throw std::runtime_error("Legendre variant must be discontinuous");
+    throw std::invalid_argument("Legendre variant must be discontinuous");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
   const std::size_t ndofs
@@ -299,7 +299,7 @@ bernstein_interpolation_data(cell::type celltype, int degree)
   if (celltype != cell::type::interval and celltype != cell::type::triangle
       and celltype != cell::type::tetrahedron)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Bernstein elements are currently only supported on simplices.");
   }
 
@@ -438,7 +438,8 @@ basix::element::create_lagrange(cell::type celltype, int degree,
   if (celltype == cell::type::point)
   {
     if (degree != 0)
-      throw std::runtime_error("Can only create order 0 Lagrange on a point");
+      throw std::invalid_argument(
+          "Can only create order 0 Lagrange on a point");
 
     std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
     std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
@@ -507,7 +508,7 @@ basix::element::create_lagrange(cell::type celltype, int degree,
       variant = element::lagrange_variant::gll_warped;
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Lagrange elements of degree > 2 need to be given a variant.");
     }
   }
@@ -521,8 +522,9 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     // so this variant requires that the element is discontinuous
     if (!discontinuous)
     {
-      throw std::runtime_error("This variant of Lagrange is only supported for "
-                               "discontinuous elements");
+      throw std::invalid_argument(
+          "This variant of Lagrange is only supported for "
+          "discontinuous elements");
     }
     return create_d_lagrange<T>(celltype, degree, variant, lattice_type,
                                 simplex_method, dof_ordering);
@@ -574,7 +576,7 @@ basix::element::create_lagrange(cell::type celltype, int degree,
   {
     if (!discontinuous)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Cannot create a continuous order 0 Lagrange basis function");
     }
 
@@ -666,7 +668,7 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
       && celltype != cell::type::hexahedron && celltype != cell::type::triangle
       && celltype != cell::type::tetrahedron)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Can currently only create iso elements on "
         "intervals, triangles, tetrahedra, quadrilaterals, and hexahedra");
   }
@@ -677,7 +679,7 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
       variant = element::lagrange_variant::gll_warped;
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Lagrange elements of degree > 2 need to be given a variant.");
     }
   }
@@ -691,8 +693,9 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
     // so this variant requires that the element is discontinuous
     if (!discontinuous)
     {
-      throw std::runtime_error("This variant of Lagrange is only supported for "
-                               "discontinuous elements");
+      throw std::invalid_argument(
+          "This variant of Lagrange is only supported for "
+          "discontinuous elements");
     }
     return create_d_iso<T>(celltype, degree, variant, lattice_type,
                            simplex_method);
@@ -710,7 +713,7 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
   {
     if (!discontinuous)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Cannot create a continuous order 0 Lagrange basis function");
     }
 

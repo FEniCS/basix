@@ -130,7 +130,7 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
   if (celltype != cell::type::interval and celltype != cell::type::triangle
       and celltype != cell::type::tetrahedron)
   {
-    throw std::runtime_error("not implemented yet");
+    throw std::invalid_argument("not implemented yet");
   }
 
   const std::size_t pdim = dim(polynomials::type::bernstein, celltype, d);
@@ -394,8 +394,9 @@ polynomials::impl::interior_bernstein_indices(cell::type entity, int degree)
   if (entity != cell::type::interval and entity != cell::type::triangle
       and entity != cell::type::tetrahedron)
   {
-    throw std::runtime_error("Interior Bernstein indices are only defined for "
-                             "intervals, triangles, and tetrahedra.");
+    throw std::invalid_argument(
+        "Interior Bernstein indices are only defined for "
+        "intervals, triangles, and tetrahedra.");
   }
   std::vector<int> powers(cell::topological_dimension(entity) + 1, 0);
   powers[0] = degree;
@@ -453,7 +454,7 @@ polynomials::tabulate(polynomials::type polytype, cell::type celltype, int d,
     return {std::move(values), std::move(shape)};
   }
   default:
-    throw std::runtime_error("not implemented yet");
+    throw std::invalid_argument("not implemented yet");
   }
 }
 //-----------------------------------------------------------------------------

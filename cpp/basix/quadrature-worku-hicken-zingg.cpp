@@ -43050,13 +43050,13 @@ quadrature::impl::make_worku_hicken_zingg_quadrature(cell::type celltype, int m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Worku-Hicken-Zingg not implemented for this order.");
     }
   }
   else
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Worku-Hicken-Zingg is only implemented for triangles.");
   }
 }

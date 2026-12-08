@@ -81,7 +81,7 @@ std::vector<T> create_interval_chebyshev(std::size_t n, bool exterior)
 {
   if (exterior)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Chebyshev points including endpoints are not supported.");
   }
 
@@ -97,7 +97,7 @@ std::vector<T> create_interval_gl(std::size_t n, bool exterior)
 {
   if (exterior)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "GL points including endpoints are not supported.");
   }
 
@@ -166,7 +166,7 @@ std::vector<T> create_interval(std::size_t n, lattice::type lattice_type,
     case lattice::type::gl_plus_endpoints:
       return create_interval_gl_plus_endpoints<T>(n, exterior);
     default:
-      throw std::runtime_error("Unrecognised lattice type.");
+      throw std::invalid_argument("Unrecognised lattice type.");
     }
   }
 }
@@ -474,7 +474,7 @@ create_tri_centroid(std::size_t n, lattice::type lattice_type, bool exterior)
 {
   if (exterior)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Centroid method not implemented to include boundaries");
   }
 
@@ -527,12 +527,12 @@ create_tri(std::size_t n, lattice::type lattice_type, bool exterior,
         return create_tri_warped<T>(n, lattice_type, exterior);
       else
       {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             "A simplex type must be given to create points on a triangle.");
       }
     }
     default:
-      throw std::runtime_error("Unrecognised simplex type.");
+      throw std::invalid_argument("Unrecognised simplex type.");
     }
   }
 }
@@ -675,7 +675,7 @@ create_tet_centroid(std::size_t n, lattice::type lattice_type, bool exterior)
 {
   if (exterior)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Centroid method not implemented to include boundaries");
   }
 
@@ -734,12 +734,12 @@ create_tet(std::size_t n, lattice::type lattice_type, bool exterior,
         return create_tet_warped<T>(n, lattice_type, exterior);
       else
       {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             "A simplex type must be given to create points on a triangle.");
       }
     }
     default:
-      throw std::runtime_error("Unrecognised simplex type.");
+      throw std::invalid_argument("Unrecognised simplex type.");
     }
   }
 }
@@ -970,13 +970,13 @@ create_pyramid(int n, lattice::type lattice_type, bool exterior,
       return create_pyramid_warped<T>(n, lattice_type, exterior);
     case lattice::simplex_method::isaac:
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Points matching Isaac's points on a triangle are not implemented "
           "on a pyramid yet.");
     }
     case lattice::simplex_method::centroid:
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "The centroid method is not implemented on a pyramid.");
     }
     case lattice::simplex_method::none:
@@ -986,12 +986,12 @@ create_pyramid(int n, lattice::type lattice_type, bool exterior,
         return create_pyramid_warped<T>(n, lattice_type, exterior);
       else
       {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             "A simplex type must be given to create points on a pyramid.");
       }
     }
     default:
-      throw std::runtime_error("Unrecognised simplex type.");
+      throw std::invalid_argument("Unrecognised simplex type.");
     }
   }
 }
@@ -1024,7 +1024,7 @@ lattice::create(cell::type celltype, int n, lattice::type type, bool exterior,
   case cell::type::pyramid:
     return create_pyramid<T>(n, type, exterior, simplex_method);
   default:
-    throw std::runtime_error("Unsupported cell for lattice");
+    throw std::invalid_argument("Unsupported cell for lattice");
   }
 }
 //-----------------------------------------------------------------------------

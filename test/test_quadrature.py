@@ -147,7 +147,7 @@ def test_worku_hicken_zingg_tri(m):
 
 
 def test_worku_hicken_zingg_tri_degree_limit():
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError):
         basix.make_quadrature(
             basix.CellType.triangle, 85, rule=basix.QuadratureType.worku_hicken_zingg
         )
@@ -386,5 +386,5 @@ def test_witherden_vincent_interval(m):
 @pytest.mark.parametrize("celltype", _WITHERDEN_VINCENT_MAX_DEGREE)
 def test_witherden_vincent_degree_too_high(celltype):
     m = _WITHERDEN_VINCENT_MAX_DEGREE[celltype] + 1
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError):
         basix.make_quadrature(celltype, m, rule=basix.QuadratureType.witherden_vincent)

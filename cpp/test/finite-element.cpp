@@ -111,17 +111,18 @@ TEST_CASE("Supplied DOF permutations are checked against the element",
   // Too many transformations, wrong size, not a permutation, missing
   // and extra sub-entity types
   CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}, {1, 0}}}}),
-                  std::runtime_error);
-  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}), std::runtime_error);
+                  std::invalid_argument);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}),
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{0, 0}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{0, 2}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::triangle, {{}, {}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}}},
                           {cell::type::triangle, {{}, {}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
 }
 
 TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")
@@ -376,7 +377,7 @@ TEST_CASE("Triangle cell moments accept quadrature degrees above the symmetric "
   CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
                                                  polyset::type::standard, 1,
                                                  85),
-                  std::runtime_error);
+                  std::invalid_argument);
 }
 
 TEST_CASE("Tabulate rejects a negative order and a wrongly sized output",
@@ -392,14 +393,14 @@ TEST_CASE("Tabulate rejects a negative order and a wrongly sized output",
   CHECK_NOTHROW(e.tabulate(2, x, xshape, data));
   CHECK_THROWS_AS(
       e.tabulate(2, x, xshape, std::span(data).first(data.size() - 1)),
-      std::runtime_error);
+      std::invalid_argument);
   CHECK_THROWS_AS(e.tabulate(2, std::span(x).first(x.size() - 1), xshape, data),
-                  std::runtime_error);
-  CHECK_THROWS_AS(e.tabulate(-1, x, xshape, data), std::runtime_error);
+                  std::invalid_argument);
+  CHECK_THROWS_AS(e.tabulate(-1, x, xshape, data), std::invalid_argument);
   CHECK_THROWS_AS(e.tabulate(-1, _x,
                              md::mdspan<double, md::dextents<std::size_t, 4>>(
                                  data.data(), shape)),
-                  std::runtime_error);
+                  std::invalid_argument);
 
   // Too few derivative rows, and each other extent off by one
   for (std::size_t i = 0; i < shape.size(); ++i)
@@ -411,6 +412,6 @@ TEST_CASE("Tabulate rejects a negative order and a wrongly sized output",
     CHECK_THROWS_AS(e.tabulate(2, _x,
                                md::mdspan<double, md::dextents<std::size_t, 4>>(
                                    bad.data(), bad_shape)),
-                    std::runtime_error);
+                    std::invalid_argument);
   }
 }

@@ -374,7 +374,7 @@ public:
   /// otherwise (rotation, then reflection), each of size equal to the
   /// number of DOFs on that sub-entity. If empty, the base
   /// transformations are computed from `x` and `M`.
-  /// @throws std::runtime_error if `permutations` is not empty and does
+  /// @throws std::invalid_argument if `permutations` is not empty and does
   /// not have this structure.
   FiniteElement(
       element::family family, cell::type cell_type, polyset::type poly_type,
@@ -433,7 +433,7 @@ public:
     // A negative int converted to std::size_t also lands here
     if (nd > static_cast<std::size_t>(std::numeric_limits<int>::max()))
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Derivative order must be non-negative and fit in an int.");
     }
     std::size_t ndsize = polyset::nderivs(_cell_type, static_cast<int>(nd));
@@ -466,7 +466,7 @@ public:
   /// - The fourth index is the basis function component. It has size
   /// one for scalar basis functions.
   ///
-  /// @throws std::runtime_error if `nd` is negative, or if `basis` has
+  /// @throws std::invalid_argument if `nd` is negative, or if `basis` has
   /// too few derivative rows or a point, basis function or value extent
   /// that differs from tabulate_shape().
   ///
@@ -501,7 +501,7 @@ public:
   /// - The fourth index is the basis function component. It has size
   /// one for scalar basis functions.
   ///
-  /// @throws std::runtime_error if `x` or `basis` has a size that does
+  /// @throws std::invalid_argument if `x` or `basis` has a size that does
   /// not match its shape, or if `nd` is invalid.
   void tabulate(int nd, std::span<const F> x, std::array<std::size_t, 2> xshape,
                 std::span<F> basis) const;
@@ -902,7 +902,7 @@ public:
       entity_info = cell_info >> (3 * entity_index) & 7;
       break;
     default:
-      throw std::runtime_error("Unsupported cell dimension");
+      throw std::invalid_argument("Unsupported cell dimension");
     }
     permute_subentity_closure(d, entity_info, entity_type);
   }
@@ -940,7 +940,7 @@ public:
       entity_info = cell_info >> (3 * entity_index) & 7;
       break;
     default:
-      throw std::runtime_error("Unsupported cell dimension");
+      throw std::invalid_argument("Unsupported cell dimension");
     }
     permute_subentity_closure_inv(d, entity_info, entity_type);
   }
@@ -999,7 +999,7 @@ public:
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Invalid dimension for permute_subentity_closure");
     }
   }
@@ -1054,7 +1054,7 @@ public:
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Invalid dimension for permute_subentity_closure");
     }
   }

@@ -240,7 +240,7 @@ int dim(cell::type cell, polyset::type ptype, int d);
 /// @param[in] d Highest derivative order
 /// @return Number of derivatives, `C(d + tdim, tdim)` for a cell of
 /// topological dimension `tdim`
-/// @throws std::runtime_error if `d` is negative or the number of
+/// @throws std::invalid_argument if `d` is negative or the number of
 /// derivatives does not fit in an `int`
 int nderivs(cell::type cell, int d);
 

@@ -27,7 +27,7 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
                                        bool discontinuous)
 {
   if (celltype != cell::type::triangle and celltype != cell::type::tetrahedron)
-    throw std::runtime_error("Unsupported celltype");
+    throw std::invalid_argument("Unsupported celltype");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
 

@@ -23,47 +23,48 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
                                                bool discontinuous)
 {
   if (discontinuous)
-    throw std::runtime_error("Cannot create a discontinuous bubble element.");
+    throw std::invalid_argument(
+        "Cannot create a discontinuous bubble element.");
 
   switch (celltype)
   {
   case cell::type::interval:
     if (degree < 2)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Bubble element on an interval must have degree at least 2");
     }
     break;
   case cell::type::triangle:
     if (degree < 3)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Bubble element on a triangle must have degree at least 3");
     }
     break;
   case cell::type::tetrahedron:
     if (degree < 4)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Bubble element on a tetrahedron must have degree at least 4");
     }
     break;
   case cell::type::quadrilateral:
     if (degree < 2)
     {
-      throw std::runtime_error("Bubble element on a quadrilateral interval "
-                               "must have degree at least 2");
+      throw std::invalid_argument("Bubble element on a quadrilateral interval "
+                                  "must have degree at least 2");
     }
     break;
   case cell::type::hexahedron:
     if (degree < 2)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Bubble element on a hexahedron must have degree at least 2");
     }
     break;
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -187,7 +188,7 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
     break;
   }
   default:
-    throw std::runtime_error("Unknown cell type.");
+    throw std::invalid_argument("Unknown cell type.");
   }
 
   // wcoeffs = phi1 * (wts * bubble * phi)^T, computed via BLAS (math::dot)

@@ -880,7 +880,7 @@ quadrature::impl::make_witherden_vincent_quadrature(cell::type celltype, int m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Witherden-Vincent not implemented for this order.");
     }
   }
@@ -1825,7 +1825,7 @@ quadrature::impl::make_witherden_vincent_quadrature(cell::type celltype, int m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Witherden-Vincent not implemented for this order.");
     }
   }
@@ -2615,7 +2615,7 @@ quadrature::impl::make_witherden_vincent_quadrature(cell::type celltype, int m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Witherden-Vincent not implemented for this order.");
     }
   }
@@ -3319,7 +3319,7 @@ quadrature::impl::make_witherden_vincent_quadrature(cell::type celltype, int m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Witherden-Vincent not implemented for this order.");
     }
   }
@@ -3793,7 +3793,7 @@ quadrature::impl::make_witherden_vincent_quadrature(cell::type celltype, int m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Witherden-Vincent not implemented for this order.");
     }
   }
@@ -4327,12 +4327,12 @@ quadrature::impl::make_witherden_vincent_quadrature(cell::type celltype, int m)
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Witherden-Vincent not implemented for this order.");
     }
   }
   default:
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Witherden-Vincent not implemented for this cell type.");
   }
 }

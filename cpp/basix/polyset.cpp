@@ -918,8 +918,9 @@ void tabulate_polyset_triangle_macroedge_derivs(
   }
   else
   {
-    throw std::runtime_error("Only degree 0 to 2 macro polysets are currently "
-                             "implemented on a triangle.");
+    throw std::invalid_argument(
+        "Only degree 0 to 2 macro polysets are currently "
+        "implemented on a triangle.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -1251,8 +1252,9 @@ void tabulate_polyset_tetrahedron_macroedge_derivs(
   }
   else
   {
-    throw std::runtime_error("Only degree 0 and 1 macro polysets are currently "
-                             "implemented on a tetrahedron.");
+    throw std::invalid_argument(
+        "Only degree 0 and 1 macro polysets are currently "
+        "implemented on a tetrahedron.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -2963,7 +2965,7 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
       tabulate_polyset_hex_derivs(P, d, n, x);
       return;
     default:
-      throw std::runtime_error("Polynomial set: unsupported cell type");
+      throw std::invalid_argument("Polynomial set: unsupported cell type");
     }
   case polyset::type::macroedge:
     switch (celltype)
@@ -2987,10 +2989,10 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
       tabulate_polyset_hexahedron_macroedge_derivs(P, d, n, x);
       return;
     default:
-      throw std::runtime_error("Polynomial set: unsupported cell type");
+      throw std::invalid_argument("Polynomial set: unsupported cell type");
     }
   default:
-    throw std::runtime_error("Polynomial set: unsupported polynomial type.");
+    throw std::invalid_argument("Polynomial set: unsupported polynomial type.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -3070,7 +3072,7 @@ int polyset::nderivs(cell::type celltype, int n)
 {
   if (n < 0)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         std::format("Derivative order must be non-negative, got {}.", n));
   }
 
@@ -3083,7 +3085,7 @@ int polyset::nderivs(cell::type celltype, int n)
     count = count * (static_cast<std::int64_t>(n) + i) / i;
     if (count > std::numeric_limits<int>::max())
     {
-      throw std::runtime_error(std::format(
+      throw std::invalid_argument(std::format(
           "Number of derivatives of order up to {} is too large.", n));
     }
   }
@@ -3100,7 +3102,7 @@ polyset::type polyset::superset(cell::type, polyset::type type1,
     return type2;
   if (type2 == polyset::type::standard)
     return type1;
-  throw std::runtime_error("Unsupported superset of polynomial sets.");
+  throw std::invalid_argument("Unsupported superset of polynomial sets.");
 }
 //-----------------------------------------------------------------------------
 polyset::type polyset::restriction(polyset::type ptype, cell::type cell,
@@ -3110,6 +3112,6 @@ polyset::type polyset::restriction(polyset::type ptype, cell::type cell,
     return polyset::type::standard;
   if (cell == restriction_cell)
     return ptype;
-  throw std::runtime_error("Unsupported restriction of polynomial sets.");
+  throw std::invalid_argument("Unsupported restriction of polynomial sets.");
 }
 //-----------------------------------------------------------------------------

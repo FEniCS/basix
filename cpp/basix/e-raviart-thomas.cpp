@@ -29,10 +29,10 @@ FiniteElement<T> basix::element::create_rt(cell::type celltype, int degree,
                                            bool discontinuous)
 {
   if (celltype != cell::type::triangle and celltype != cell::type::tetrahedron)
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
 
   if (degree < 1)
-    throw std::runtime_error("Degree must be at least 1");
+    throw std::invalid_argument("Degree must be at least 1");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
   const cell::type facettype

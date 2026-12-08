@@ -323,5 +323,5 @@ def test_hash_custom_element():
 def test_tabulate_negative_order():
     """A negative derivative order raises an error."""
     element = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 1)
-    with pytest.raises(RuntimeError, match="non-negative"):
+    with pytest.raises(ValueError, match="non-negative"):
         element.tabulate(-1, np.zeros((1, 2)))

@@ -66,7 +66,7 @@ constexpr int compute_value_size(maps::type map_type, int dim)
   case maps::type::doubleContravariantPiola:
     return dim * dim;
   default:
-    throw std::runtime_error("Mapping not yet implemented");
+    throw std::invalid_argument("Mapping not yet implemented");
   }
 }
 //-----------------------------------------------------------------------------
@@ -91,7 +91,7 @@ constexpr int num_transformations(cell::type cell_type)
   case cell::type::pyramid:
     return 18;
   default:
-    throw std::runtime_error("Cell type not yet supported");
+    throw std::invalid_argument("Cell type not yet supported");
   }
 }
 //-----------------------------------------------------------------------------
@@ -111,7 +111,7 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_dual_matrix(
       if (vs == 0)
         vs = Me.extent(1);
       else if (vs != Me.extent(1))
-        throw std::runtime_error("Inconsistent value size");
+        throw std::invalid_argument("Inconsistent value size");
     }
   }
 
@@ -235,7 +235,7 @@ void check_permutations(
 {
   if (permutations.size() != entity_ndofs.size())
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Permutations must be given for each sub-entity type of the cell.");
   }
   for (const auto& [type, ndofs] : entity_ndofs)
@@ -244,7 +244,7 @@ void check_permutations(
     const std::size_t ntransformations = type == cell::type::interval ? 1 : 2;
     if (it == permutations.end() or it->second.size() != ntransformations)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           std::format("Expected {} permutations for each sub-entity type of "
                       "dimension {}.",
                       ntransformations, cell::topological_dimension(type)));
@@ -254,8 +254,8 @@ void check_permutations(
       std::ranges::sort(perm);
       if (!std::ranges::equal(perm, std::views::iota(std::size_t{0}, ndofs)))
       {
-        throw std::runtime_error("Each permutation must permute the DOFs "
-                                 "of its sub-entity.");
+        throw std::invalid_argument("Each permutation must permute the DOFs "
+                                    "of its sub-entity.");
       }
     }
   }
@@ -289,13 +289,14 @@ basix::create_element(element::family family, cell::type cell, int degree,
 {
   if (family == element::family::custom)
   {
-    throw std::runtime_error("Cannot create a custom element directly. Try "
-                             "using `create_custom_element` instead");
+    throw std::invalid_argument("Cannot create a custom element directly. Try "
+                                "using `create_custom_element` instead");
   }
 
   if (degree < 0)
   {
-    throw std::runtime_error("Cannot create an element with a negative degree");
+    throw std::invalid_argument(
+        "Cannot create an element with a negative degree");
   }
 
   // Checklist of variant compatibility (lagrange, DPC) for each
@@ -315,16 +316,16 @@ basix::create_element(element::family family, cell::type cell, int degree,
   {
     if (it->second[0] == false and lvariant != element::lagrange_variant::unset)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Cannot pass a Lagrange variant to this element.");
     }
     if (it->second[1] == false and dvariant != element::dpc_variant::unset)
-      throw std::runtime_error("Cannot pass a DPC variant to this element.");
+      throw std::invalid_argument("Cannot pass a DPC variant to this element.");
   }
 
   if (!dof_ordering.empty() and family != element::family::P)
   {
-    throw std::runtime_error("DOF ordering only supported for Lagrange");
+    throw std::invalid_argument("DOF ordering only supported for Lagrange");
   }
 
   switch (family)
@@ -404,7 +405,7 @@ basix::create_element(element::family family, cell::type cell, int degree,
   case element::family::Hermite:
     return element::create_hermite<T>(cell, degree, discontinuous);
   default:
-    throw std::runtime_error("Element family not found.");
+    throw std::invalid_argument("Element family not found.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -428,7 +429,7 @@ basix::create_tp_element(element::family family, cell::type cell, int degree,
 
   if (!dof_ordering.has_value())
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Element does not have tensor product factorisation.");
   }
 
@@ -889,7 +890,7 @@ std::vector<int> basix::lex_dof_ordering(element::family family,
 
   if (perm.size() == 0)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Lexicographic ordering not implemented for this element.");
   }
   dof_ordering.resize(perm.size());
@@ -1014,14 +1015,14 @@ FiniteElement<T> basix::create_custom_element(
   // Check that wcoeffs have the correct shape
   if (wcoeffs.extent(1) != psize * value_size)
   {
-    throw std::runtime_error(std::format(
+    throw std::invalid_argument(std::format(
         "wcoeffs has incorrect number of columns ({}): should be equal to "
         "number of polynomials ({}) multiplied by value size ({})",
         wcoeffs.extent(1), psize, value_size));
   }
   if (wcoeffs.extent(0) != ndofs)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         std::format("wcoeffs has incorrect number of rows ({}): should be "
                     "equal to number of DOFs ({})",
                     wcoeffs.extent(0), ndofs));
@@ -1046,14 +1047,14 @@ FiniteElement<T> basix::create_custom_element(
                      : static_cast<std::size_t>(
                            cell::num_sub_entities(cell_type, i))))
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           std::format("x has incorrect number of entities of dimension {}", i));
     }
 
     for (const auto& xj : x[i])
     {
       if (xj.extent(1) != tdim)
-        throw std::runtime_error("x has a point with incorrect tdim");
+        throw std::invalid_argument("x has a point with incorrect tdim");
     }
   }
 
@@ -1065,27 +1066,27 @@ FiniteElement<T> basix::create_custom_element(
                      : static_cast<std::size_t>(
                            cell::num_sub_entities(cell_type, i))))
     {
-      throw std::runtime_error("M has incorrect number of entities");
+      throw std::invalid_argument("M has incorrect number of entities");
     }
     for (std::size_t j = 0; j < M[i].size(); ++j)
     {
       if (M[i][j].extent(2) != x[i][j].extent(0))
       {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             std::format("M has incorrect shape: dimension 2 is {}, should be "
                         "equal to number of points in x ({})",
                         M[i][j].extent(2), x[i][j].extent(0)));
       }
       if (M[i][j].extent(1) != value_size)
       {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             std::format("M has incorrect shape: dimension 1 is {}, should be "
                         "equal to value size ({})",
                         M[i][j].extent(1), value_size));
       }
       if (M[i][j].extent(3) != deriv_count)
       {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             std::format("M has incorrect shape: dimension 3 is {}, should be "
                         "equal to number of derivatives ({})",
                         M[i][j].extent(3), deriv_count));
@@ -1167,7 +1168,7 @@ FiniteElement<F>::FiniteElement(
       {
         if (xi.extent(0) > 0)
         {
-          throw std::runtime_error(
+          throw std::invalid_argument(
               "Discontinuous element can only have interior DOFs.");
         }
       }
@@ -1223,7 +1224,7 @@ FiniteElement<F>::FiniteElement(
   }
   catch (const std::runtime_error&)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Dual matrix is singular, there is an error in your inputs");
   }
   _coeffs.second = {_dual_matrix.second[1], wcoeffs.extent(1)};
@@ -1261,7 +1262,7 @@ FiniteElement<F>::FiniteElement(
   // Check that number of dofs is equal to number of coefficients
   if (num_dofs != _coeffs.second[0])
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Number of entity dofs does not match total number of dofs");
   }
 
@@ -1281,7 +1282,7 @@ FiniteElement<F>::FiniteElement(
           = ndofs.try_emplace(_cell_subentity_types[d][e], M[d][e].extent(0));
       if (!inserted and it->second != M[d][e].extent(0))
       {
-        throw std::runtime_error(std::format(
+        throw std::invalid_argument(std::format(
             "All sub-entities of the same type must have the same number of "
             "DOFs, but sub-entities of dimension {} have {} and {} DOFs.",
             d, it->second, M[d][e].extent(0)));
@@ -1378,17 +1379,17 @@ FiniteElement<F>::FiniteElement(
     const int ndof_order = _dof_ordering.size();
     // Safety checks
     if (ndof_order != dof)
-      throw std::runtime_error("Incorrect number of dofs in ordering.");
+      throw std::invalid_argument("Incorrect number of dofs in ordering.");
     std::vector<int> check(_dof_ordering.size(), 0);
     for (int q : _dof_ordering)
     {
       if (q < 0 or q >= ndof_order)
-        throw std::runtime_error("Out of range: dof_ordering.");
+        throw std::invalid_argument("Out of range: dof_ordering.");
       check[q] += 1;
     }
     for (int q : check)
       if (q != 1)
-        throw std::runtime_error("Dof ordering not a permutation.");
+        throw std::invalid_argument("Dof ordering not a permutation.");
 
     // Apply permutation to _edofs
     for (std::size_t d = 0; d < _cell_tdim + 1; ++d)
@@ -1928,14 +1929,14 @@ void FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x,
 {
   if (x.extent(1) != _cell_tdim)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         std::format("Point dim ({}) does not match element dim ({}).",
                     x.extent(1), _cell_tdim));
   }
 
   if (nd < 0)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         std::format("Derivative order must be non-negative, got {}.", nd));
   }
   const std::array<std::size_t, 4> shape
@@ -1947,7 +1948,7 @@ void FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x,
   if (basis_data.extent(0) < shape[0] or basis_data.extent(1) != shape[1]
       or basis_data.extent(2) != ndofs or basis_data.extent(3) != vs)
   {
-    throw std::runtime_error(std::format(
+    throw std::invalid_argument(std::format(
         "Basis data shape ({}, {}, {}, {}) does not match the tabulate "
         "shape ({}, {}, {}, {}).",
         basis_data.extent(0), basis_data.extent(1), basis_data.extent(2),
@@ -2002,15 +2003,16 @@ void FiniteElement<F>::tabulate(int nd, std::span<const F> x,
 {
   if (nd < 0)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         std::format("Derivative order must be non-negative, got {}.", nd));
   }
   std::array<std::size_t, 4> shape
       = tabulate_shape(static_cast<std::size_t>(nd), xshape[0]);
   if (!matches_size(xshape, x.size()))
-    throw std::runtime_error("Point data size does not match the point shape.");
+    throw std::invalid_argument(
+        "Point data size does not match the point shape.");
   if (!matches_size(shape, basis.size()))
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Basis data size does not match the tabulate shape.");
   tabulate(nd, mdspan_t<const F, 2>(x.data(), xshape),
            mdspan_t<F, 4>(basis.data(), shape));

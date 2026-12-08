@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <optional>
@@ -419,16 +420,23 @@ public:
   /// set of points.
   ///
   /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only. Throws if negative,
-  /// or if the number of derivatives does not fit in an `int`.
+  /// compute. Use 0 for the basis functions only. Throws if `nd`, or
+  /// the number of derivatives, does not fit in an `int` (which
+  /// includes a negative `int` converted to `std::size_t`).
   /// @param[in] num_points Number of points that basis will be computed
   /// at.
   /// @return The shape of the array to will filled when passed to
   /// tabulate().
-  std::array<std::size_t, 4> tabulate_shape(int nd,
+  std::array<std::size_t, 4> tabulate_shape(std::size_t nd,
                                             std::size_t num_points) const
   {
-    std::size_t ndsize = polyset::nderivs(_cell_type, nd);
+    // A negative int converted to std::size_t also lands here
+    if (nd > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    {
+      throw std::runtime_error(
+          "Derivative order must be non-negative and fit in an int.");
+    }
+    std::size_t ndsize = polyset::nderivs(_cell_type, static_cast<int>(nd));
     std::size_t vs = std::accumulate(_value_shape.begin(), _value_shape.end(),
                                      std::size_t{1}, std::multiplies{});
     std::size_t ndofs = _coeffs.second[0];

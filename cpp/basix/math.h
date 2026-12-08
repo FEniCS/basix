@@ -68,6 +68,7 @@ namespace impl
 /// @return \f$\binom{n}{k}\f$.
 constexpr double binomial(int n, int k)
 {
+  assert(0 <= k and k <= n);
   const int m = std::min(k, n - k);
   double out = 1;
   for (int i = 1; i <= m; ++i)

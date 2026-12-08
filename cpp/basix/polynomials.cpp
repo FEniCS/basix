@@ -61,13 +61,17 @@ void advance_bernstein_powers(std::span<int> powers)
   }
 }
 //-----------------------------------------------------------------------------
-constexpr int max_unscaled_bernstein_degree = 20;
+// Largest degree d for which d! is finite in double precision
+constexpr int max_unscaled_bernstein_degree = 170;
+
+// Largest barycentric coordinate magnitude for the unscaled path
+constexpr double max_unscaled_bernstein_coordinate = 2;
 
 template <std::floating_point T>
 void tabulate_bernstein_unscaled(mdspan_t<T, 2> values,
                                  mdspan_t<const T, 2> lambdas, int degree)
 {
-  std::array<double, max_unscaled_bernstein_degree + 1> factorials;
+  std::vector<double> factorials(static_cast<std::size_t>(degree) + 1);
   factorials[0] = 1;
   for (int k = 1; k <= degree; ++k)
     factorials[k] = factorials[k - 1] * k;
@@ -154,17 +158,15 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
     }
   }
 
-  // In this range a product of up to 20 coordinate factors and its
-  // coefficient fit in the normal double exponent range.
+  // The path is chosen by overflow risk only. With |lambda_l| <= 2 and
+  // d <= 170, d! is finite and each coefficient, power and partial
+  // product is at most 8^d <= 2^510. Small coordinates may underflow,
+  // but the final value is at most 2^d times any partial product, so
+  // the absolute error is below 2^(d - 1074) and negligible.
   if (d <= max_unscaled_bernstein_degree
-      and std::ranges::all_of(std::span(lambdas.data(), lambdas.size()),
-                              [](T lambda)
-                              {
-                                const T magnitude = std::abs(lambda);
-                                return magnitude == 0
-                                       or (magnitude >= 0x1p-48
-                                           and magnitude <= 0x1p48);
-                              }))
+      and std::ranges::all_of(
+          std::span(lambdas.data(), lambdas.size()), [](T lambda)
+          { return std::abs(lambda) <= max_unscaled_bernstein_coordinate; }))
   {
     tabulate_bernstein_unscaled<T>(values, lambdas.to_mdspan(), d);
     return {std::move(values_b), shape};

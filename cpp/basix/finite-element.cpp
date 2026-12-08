@@ -260,6 +260,23 @@ void check_permutations(
   }
 }
 //-----------------------------------------------------------------------------
+/// Return true if the product of `extents` equals `size`, without
+/// overflowing.
+bool matches_size(std::span<const std::size_t> extents, std::size_t size)
+{
+  if (std::ranges::find(extents, 0) != extents.end())
+    return size == 0;
+
+  std::size_t product = 1;
+  for (std::size_t extent : extents)
+  {
+    if (product > size / extent)
+      return false;
+    product *= extent;
+  }
+  return product == size;
+}
+//-----------------------------------------------------------------------------
 } // namespace
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -1921,8 +1938,13 @@ void FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x,
                              + std::to_string(_cell_tdim) + ").");
   }
 
-  // Throws for a negative nd
-  const std::array<std::size_t, 4> shape = tabulate_shape(nd, x.extent(0));
+  if (nd < 0)
+  {
+    throw std::runtime_error("Derivative order must be non-negative, got "
+                             + std::to_string(nd) + ".");
+  }
+  const std::array<std::size_t, 4> shape
+      = tabulate_shape(static_cast<std::size_t>(nd), x.extent(0));
   const std::size_t ndofs = shape[2];
   const std::size_t vs = shape[3];
 
@@ -1988,21 +2010,13 @@ void FiniteElement<F>::tabulate(int nd, std::span<const F> x,
                                 std::array<std::size_t, 2> xshape,
                                 std::span<F> basis) const
 {
-  std::array<std::size_t, 4> shape = tabulate_shape(nd, xshape[0]);
-  auto matches_size = [](std::span<const std::size_t> extents, std::size_t size)
+  if (nd < 0)
   {
-    if (std::ranges::find(extents, 0) != extents.end())
-      return size == 0;
-
-    std::size_t product = 1;
-    for (std::size_t extent : extents)
-    {
-      if (product > size / extent)
-        return false;
-      product *= extent;
-    }
-    return product == size;
-  };
+    throw std::runtime_error("Derivative order must be non-negative, got "
+                             + std::to_string(nd) + ".");
+  }
+  std::array<std::size_t, 4> shape
+      = tabulate_shape(static_cast<std::size_t>(nd), xshape[0]);
   if (!matches_size(xshape, x.size()))
     throw std::runtime_error("Point data size does not match the point shape.");
   if (!matches_size(shape, basis.size()))

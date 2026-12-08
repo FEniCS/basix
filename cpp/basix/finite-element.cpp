@@ -245,9 +245,9 @@ void check_permutations(
     if (it == permutations.end() or it->second.size() != ntransformations)
     {
       throw std::runtime_error(
-          "Expected " + std::to_string(ntransformations)
-          + " permutations for each sub-entity type of dimension "
-          + std::to_string(cell::topological_dimension(type)) + ".");
+          std::format("Expected {} permutations for each sub-entity type of "
+                      "dimension {}.",
+                      ntransformations, cell::topological_dimension(type)));
     }
     for (std::vector<std::size_t> perm : it->second)
     {
@@ -1014,19 +1014,17 @@ FiniteElement<T> basix::create_custom_element(
   // Check that wcoeffs have the correct shape
   if (wcoeffs.extent(1) != psize * value_size)
   {
-    throw std::runtime_error("wcoeffs has incorrect number of columns ("
-                             + std::to_string(wcoeffs.extent(1))
-                             + "): should be equal to number of polynomials ("
-                             + std::to_string(psize)
-                             + ") multiplied by value size ("
-                             + std::to_string(value_size) + ")");
+    throw std::runtime_error(std::format(
+        "wcoeffs has incorrect number of columns ({}): should be equal to "
+        "number of polynomials ({}) multiplied by value size ({})",
+        wcoeffs.extent(1), psize, value_size));
   }
   if (wcoeffs.extent(0) != ndofs)
   {
-    throw std::runtime_error("wcoeffs has incorrect number of rows ("
-                             + std::to_string(wcoeffs.extent(0))
-                             + "): should be equal to number of DOFs ("
-                             + std::to_string(ndofs) + ")");
+    throw std::runtime_error(
+        std::format("wcoeffs has incorrect number of rows ({}): should be "
+                    "equal to number of DOFs ({})",
+                    wcoeffs.extent(0), ndofs));
   }
 
   std::vector<T> wcoeffs_ortho_b(wcoeffs.extent(0) * wcoeffs.extent(1));
@@ -1049,8 +1047,7 @@ FiniteElement<T> basix::create_custom_element(
                            cell::num_sub_entities(cell_type, i))))
     {
       throw std::runtime_error(
-          "x has incorrect number of entities of dimension "
-          + std::to_string(i));
+          std::format("x has incorrect number of entities of dimension {}", i));
     }
 
     for (const auto& xj : x[i])
@@ -1075,25 +1072,23 @@ FiniteElement<T> basix::create_custom_element(
       if (M[i][j].extent(2) != x[i][j].extent(0))
       {
         throw std::runtime_error(
-            "M has incorrect shape: dimension 2 is "
-            + std::to_string(M[i][j].extent(2))
-            + ", should be equal to number of points in x ("
-            + std::to_string(x[i][j].extent(0)) + ")");
+            std::format("M has incorrect shape: dimension 2 is {}, should be "
+                        "equal to number of points in x ({})",
+                        M[i][j].extent(2), x[i][j].extent(0)));
       }
       if (M[i][j].extent(1) != value_size)
       {
-        throw std::runtime_error("M has incorrect shape: dimension 1 is "
-                                 + std::to_string(M[i][j].extent(1))
-                                 + ", should be equal to value size ("
-                                 + std::to_string(value_size) + ")");
+        throw std::runtime_error(
+            std::format("M has incorrect shape: dimension 1 is {}, should be "
+                        "equal to value size ({})",
+                        M[i][j].extent(1), value_size));
       }
       if (M[i][j].extent(3) != deriv_count)
       {
         throw std::runtime_error(
-            "M has incorrect shape: dimension 3 is "
-            + std::to_string(M[i][j].extent(3))
-            + ", should be equal to number of derivatives ("
-            + std::to_string(deriv_count) + ")");
+            std::format("M has incorrect shape: dimension 3 is {}, should be "
+                        "equal to number of derivatives ({})",
+                        M[i][j].extent(3), deriv_count));
       }
     }
   }
@@ -1286,11 +1281,10 @@ FiniteElement<F>::FiniteElement(
           = ndofs.try_emplace(_cell_subentity_types[d][e], M[d][e].extent(0));
       if (!inserted and it->second != M[d][e].extent(0))
       {
-        throw std::runtime_error(
+        throw std::runtime_error(std::format(
             "All sub-entities of the same type must have the same number of "
-            "DOFs, but sub-entities of dimension "
-            + std::to_string(d) + " have " + std::to_string(it->second)
-            + " and " + std::to_string(M[d][e].extent(0)) + " DOFs.");
+            "DOFs, but sub-entities of dimension {} have {} and {} DOFs.",
+            d, it->second, M[d][e].extent(0)));
       }
     }
   }
@@ -1934,9 +1928,9 @@ void FiniteElement<F>::tabulate(int nd, impl::mdspan_t<const F, 2> x,
 {
   if (x.extent(1) != _cell_tdim)
   {
-    throw std::runtime_error("Point dim (" + std::to_string(x.extent(1))
-                             + ") does not match element dim ("
-                             + std::to_string(_cell_tdim) + ").");
+    throw std::runtime_error(
+        std::format("Point dim ({}) does not match element dim ({}).",
+                    x.extent(1), _cell_tdim));
   }
 
   if (nd < 0)

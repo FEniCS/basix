@@ -14,10 +14,10 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <format>
 #include <limits>
 #include <span>
 #include <stdexcept>
-#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -251,7 +251,7 @@ std::vector<T> solve(md::mdspan<const T, md::dextents<std::size_t, 2>> A,
   else if constexpr (std::is_same_v<T, double>)
     dgesv_(&N, &nrhs, _A.data(), &lda, piv.data(), _B.data(), &ldb, &info);
   if (info != 0)
-    throw std::runtime_error("Call to dgesv failed: " + std::to_string(info));
+    throw std::runtime_error(std::format("Call to dgesv failed: {}", info));
 
   // Copy result to row-major storage
   std::vector<T> rb(_B.extent(0) * _B.extent(1));
@@ -298,8 +298,8 @@ bool is_singular(md::mdspan<const T, md::dextents<std::size_t, 2>> A)
 
   if (info < 0)
   {
-    throw std::runtime_error("dgesv failed due to invalid value: "
-                             + std::to_string(info));
+    throw std::runtime_error(
+        std::format("dgesv failed due to invalid value: {}", info));
   }
   else if (info > 0)
     return true;
@@ -331,8 +331,7 @@ transpose_lu(std::pair<std::vector<T>, std::array<std::size_t, 2>>& A)
 
   if (info != 0)
   {
-    throw std::runtime_error("LU decomposition failed: "
-                             + std::to_string(info));
+    throw std::runtime_error(std::format("LU decomposition failed: {}", info));
   }
 
   std::vector<std::size_t> perm(dim);

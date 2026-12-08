@@ -280,12 +280,18 @@ def test_tabulate_high_derivative_shape(cell, n):
     assert values.shape == (math.comb(n + tdim, tdim), 1, element.dim, 1)
 
     # P1 is a partition of unity, so every derivative of the sum is zero.
-    # Pyramid derivatives are large at high orders, so scale the tolerance.
-    sums = values[:, 0, :, 0].sum(axis=1)
-    expected = np.zeros_like(sums)
+    # Pyramid derivatives are large at high orders, so scale the tolerance
+    # by each row's largest value.
+    rows = values[:, 0, :, 0]
+    expected = np.zeros(rows.shape[0])
     expected[0] = 1.0
-    scale = max(1.0, np.abs(values).max())
-    assert np.allclose(sums, expected, rtol=0, atol=1e-12 * scale)
+    scale = np.maximum(1.0, np.abs(rows).max(axis=1))
+    assert np.allclose(rows.sum(axis=1), expected, rtol=0, atol=1e-12 * scale)
+
+    # The leading rows match the order 2 tabulation
+    low = element.tabulate(2, np.full((1, tdim), 0.2))
+    m = min(values.shape[0], low.shape[0])
+    assert np.allclose(values[:m], low[:m], rtol=0, atol=1e-12)
 
     # On simplices P1 is linear, so derivatives of order 2 and higher are zero
     if cell in (basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron):

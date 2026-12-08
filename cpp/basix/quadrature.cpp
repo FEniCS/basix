@@ -12,13 +12,13 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <format>
 #include <iterator>
 #include <limits>
 #include <numbers>
 #include <numeric>
 #include <span>
 #include <stdexcept>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -910,8 +910,8 @@ quadrature::make_quadrature(quadrature::type rule, cell::type celltype,
 
   if (m < 0)
   {
-    throw std::invalid_argument("Quadrature degree must be non-negative, got "
-                                + std::to_string(m) + ".");
+    throw std::invalid_argument(
+        std::format("Quadrature degree must be non-negative, got {}.", m));
   }
 
   switch (polytype)

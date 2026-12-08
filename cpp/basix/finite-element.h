@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <optional>
@@ -419,7 +420,9 @@ public:
   /// set of points.
   ///
   /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
+  /// compute. Use 0 for the basis functions only. Throws if `nd`, or
+  /// the number of derivatives, does not fit in an `int` (which
+  /// includes a negative `int` converted to `std::size_t`).
   /// @param[in] num_points Number of points that basis will be computed
   /// at.
   /// @return The shape of the array to will filled when passed to
@@ -427,11 +430,13 @@ public:
   std::array<std::size_t, 4> tabulate_shape(std::size_t nd,
                                             std::size_t num_points) const
   {
-    std::size_t ndsize = 1;
-    for (std::size_t i = 1; i <= nd; ++i)
-      ndsize *= (_cell_tdim + i);
-    for (std::size_t i = 1; i <= nd; ++i)
-      ndsize /= i;
+    // A negative int converted to std::size_t also lands here
+    if (nd > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    {
+      throw std::invalid_argument(
+          "Derivative order must be non-negative and fit in an int.");
+    }
+    std::size_t ndsize = polyset::nderivs(_cell_type, static_cast<int>(nd));
     std::size_t vs = std::accumulate(_value_shape.begin(), _value_shape.end(),
                                      std::size_t{1}, std::multiplies{});
     std::size_t ndofs = _coeffs.second[0];
@@ -460,6 +465,10 @@ public:
   /// - The third index is the basis function index
   /// - The fourth index is the basis function component. It has size
   /// one for scalar basis functions.
+  ///
+  /// @throws std::invalid_argument if `nd` is negative, or if `basis` has
+  /// too few derivative rows or a point, basis function or value extent
+  /// that differs from tabulate_shape().
   ///
   /// @todo Remove all internal dynamic memory allocation, pass scratch
   /// space as required
@@ -491,6 +500,9 @@ public:
   /// - The third index is the basis function index
   /// - The fourth index is the basis function component. It has size
   /// one for scalar basis functions.
+  ///
+  /// @throws std::invalid_argument if `x` or `basis` has a size that does
+  /// not match its shape, or if `nd` is invalid.
   void tabulate(int nd, std::span<const F> x, std::array<std::size_t, 2> xshape,
                 std::span<F> basis) const;
 

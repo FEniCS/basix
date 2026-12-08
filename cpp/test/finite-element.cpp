@@ -379,3 +379,39 @@ TEST_CASE("Triangle cell moments accept quadrature degrees above the symmetric "
                                                  85),
                   std::invalid_argument);
 }
+
+TEST_CASE("Tabulate rejects a negative order and a wrongly sized output",
+          "[finite-element]")
+{
+  const FiniteElement<double> e = lagrange(cell::type::triangle, 2);
+  const std::vector<double> x = {0.2, 0.3, 0.5, 0.1};
+  const std::array<std::size_t, 2> xshape = {2, 2};
+  md::mdspan<const double, md::dextents<std::size_t, 2>> _x(x.data(), xshape);
+
+  const std::array<std::size_t, 4> shape = e.tabulate_shape(2, xshape[0]);
+  std::vector<double> data(shape[0] * shape[1] * shape[2] * shape[3]);
+  CHECK_NOTHROW(e.tabulate(2, x, xshape, data));
+  CHECK_THROWS_AS(
+      e.tabulate(2, x, xshape, std::span(data).first(data.size() - 1)),
+      std::invalid_argument);
+  CHECK_THROWS_AS(e.tabulate(2, std::span(x).first(x.size() - 1), xshape, data),
+                  std::invalid_argument);
+  CHECK_THROWS_AS(e.tabulate(-1, x, xshape, data), std::invalid_argument);
+  CHECK_THROWS_AS(e.tabulate(-1, _x,
+                             md::mdspan<double, md::dextents<std::size_t, 4>>(
+                                 data.data(), shape)),
+                  std::invalid_argument);
+
+  // Too few derivative rows, and each other extent off by one
+  for (std::size_t i = 0; i < shape.size(); ++i)
+  {
+    std::array<std::size_t, 4> bad_shape = shape;
+    bad_shape[i] += (i == 0) ? -1 : 1;
+    std::vector<double> bad(bad_shape[0] * bad_shape[1] * bad_shape[2]
+                            * bad_shape[3]);
+    CHECK_THROWS_AS(e.tabulate(2, _x,
+                               md::mdspan<double, md::dextents<std::size_t, 4>>(
+                                   bad.data(), bad_shape)),
+                    std::invalid_argument);
+  }
+}

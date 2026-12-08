@@ -177,7 +177,7 @@ void tabulate_polyset_line_macroedge_derivs(
       factorials[k] = (k % 2 == 0 ? 1 : -1)
                       * math::impl::binomial(2 * n + 1 - k, j - k)
                       * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * sqrt(4 * (n - j) + 2);
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t d = 0; d <= nderiv; ++d)
     {
@@ -288,7 +288,7 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
       factorials[k] = (k % 2 == 0 ? 1 : -1)
                       * math::impl::binomial(2 * n + 1 - k, j - k)
                       * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * sqrt(4 * (n - j) + 2);
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dx = 0; dx <= nderiv; ++dx)
     {
@@ -377,7 +377,7 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
       factorials[k] = (k % 2 == 0 ? 1 : -1)
                       * math::impl::binomial(2 * n + 1 - k, j - k)
                       * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * sqrt(4 * (n - j) + 2);
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dy = 0; dy <= nderiv; ++dy)
     {
@@ -1329,7 +1329,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       factorials[k] = (k % 2 == 0 ? 1 : -1)
                       * math::impl::binomial(2 * n + 1 - k, j - k)
                       * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * sqrt(4 * (n - j) + 2);
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dx = 0; dx <= nderiv; ++dx)
     {
@@ -1424,7 +1424,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       factorials[k] = (k % 2 == 0 ? 1 : -1)
                       * math::impl::binomial(2 * n + 1 - k, j - k)
                       * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * sqrt(4 * (n - j) + 2);
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dy = 0; dy <= nderiv; ++dy)
     {
@@ -1537,7 +1537,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       factorials[k] = (k % 2 == 0 ? 1 : -1)
                       * math::impl::binomial(2 * n + 1 - k, j - k)
                       * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * sqrt(4 * (n - j) + 2);
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dz = 0; dz <= nderiv; ++dz)
     {

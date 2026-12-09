@@ -204,35 +204,34 @@ for c, cell in enumerate(cells):
 assert np.allclose(np.sum(A * dof_values[dofmap[point_cells]], axis=1), u(x))
 print(f"Interpolated {num_points} points exactly.")
 
-# Comparing with a Python loop
-# ============================
+# Timing pointwise tabulation
+# ===========================
 #
-# The Python loop uses the same affine pull-back and reuses the point
-# buffer, then calls `element.tabulate` once per point. We time fewer
-# points in Python and report both timings per point.
+# To measure tabulation, use the reference points sampled earlier.
+# Each loop tabulates the element once per point into one row.
+
+
+@numba.njit(cache=True)
+def tabulate_points(address, X, basis):
+    """Tabulate each reference point into one row."""
+    for k in range(X.shape[0]):
+        if tabulate(address, 0, X[k].ctypes.data, 1, basis[k].ctypes.data) != 0:
+            raise RuntimeError("Basix tabulation failed.")
+
+
+X = np.column_stack((s[:20000], t[:20000]))
+basis = np.empty_like(A[: len(X)])
+tabulate_points(handle.address, X, basis)
+assert np.allclose(basis, A[: len(X)])
 
 start = time.perf_counter()
-interpolation_matrix(handle.address, x, point_cells, points, cells, A)
-numba_time = (time.perf_counter() - start) / num_points
+tabulate_points(handle.address, X, basis)
+numba_time = (time.perf_counter() - start) / len(X)
 
-num_python_points = 20000
-X = np.zeros((1, 2))
 start = time.perf_counter()
-for k in range(num_python_points):
-    c = point_cells[k]
-    v0 = points[cells[c, 0]]
-    j00 = points[cells[c, 1], 0] - v0[0]
-    j10 = points[cells[c, 1], 1] - v0[1]
-    j01 = points[cells[c, 2], 0] - v0[0]
-    j11 = points[cells[c, 2], 1] - v0[1]
-    detJ = j00 * j11 - j01 * j10
-
-    dx0 = x[k, 0] - v0[0]
-    dx1 = x[k, 1] - v0[1]
-    X[0, 0] = (j11 * dx0 - j01 * dx1) / detJ
-    X[0, 1] = (-j10 * dx0 + j00 * dx1) / detJ
-    A[k] = element.tabulate(0, X)[0, 0, :, 0]
-python_time = (time.perf_counter() - start) / num_python_points
+for k in range(len(X)):
+    basis[k] = element.tabulate(0, X[k : k + 1])[0, 0, :, 0]
+python_time = (time.perf_counter() - start) / len(X)
 
 print(f"Numba kernel: {numba_time * 1e6:.2f} us/point")
 print(f"Python loop:  {python_time * 1e6:.2f} us/point")
@@ -262,14 +261,14 @@ apply_map = map_fn(rt.dtype)
 
 
 @numba.njit(cache=True)
-def push_forward(address, num_cells, num_points, gdim, U, J, detJ, K, u):
+def push_forward(address, U, J, detJ, K, u):
     """Push reference values forward to each physical cell."""
     return apply_map(
         address,
         0,
-        num_cells,
-        num_points,
-        gdim,
+        U.shape[0],
+        U.shape[1],
+        J.shape[1],
         U.ctypes.data,
         J.ctypes.data,
         detJ.ctypes.data,
@@ -278,7 +277,7 @@ def push_forward(address, num_cells, num_points, gdim, U, J, detJ, K, u):
     )
 
 
-# Tabulate the Raviart-Thomas basis at the midpoint of the reference
+# Tabulate the Raviart-Thomas basis at the centroid of the reference
 # triangle, then push it forward to the first few cells of the mesh.
 #
 # The Jacobian of each cell at that point is computed from the gradients
@@ -301,7 +300,7 @@ K = np.linalg.inv(J)
 # One group of values per cell, with `rt.dim` values in each group
 U = np.ascontiguousarray(np.broadcast_to(reference, (num_mapped_cells, rt.dim, 2)))
 mapped = np.zeros_like(U)
-assert push_forward(rt_handle.address, num_mapped_cells, rt.dim, 2, U, J, detJ, K, mapped) == 0
+assert push_forward(rt_handle.address, U, J, detJ, K, mapped) == 0
 
 assert np.allclose(mapped, rt.push_forward(U, J, detJ, K))
 print(f"Pushed the Raviart-Thomas basis forward to {num_mapped_cells} cells.")

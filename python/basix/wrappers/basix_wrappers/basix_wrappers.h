@@ -102,35 +102,6 @@ R dispatch_dtype(char dtype, F&& f)
 
 namespace impl
 {
-/// @brief Value size of data on a physical cell for a given map type.
-///
-/// This matches the convention used by `FiniteElement::push_forward`
-/// and `FiniteElement::pull_back`.
-/// @param[in] map_type The map type.
-/// @param[in] gdim The geometric dimension of the physical cell.
-/// @param[in] reference_value_size The value size of data on the
-/// reference cell.
-/// @return The physical value size, or 0 if `map_type` is not
-/// supported.
-constexpr std::size_t physical_value_size(basix::maps::type map_type,
-                                          std::size_t gdim,
-                                          std::size_t reference_value_size)
-{
-  switch (map_type)
-  {
-  case basix::maps::type::identity:
-    return reference_value_size;
-  case basix::maps::type::covariantPiola:
-  case basix::maps::type::contravariantPiola:
-    return gdim;
-  case basix::maps::type::doubleCovariantPiola:
-  case basix::maps::type::doubleContravariantPiola:
-    return gdim * gdim;
-  default:
-    return 0;
-  }
-}
-
 /// @brief Tabulate basis functions, for calling from a Numba-compiled
 /// kernel.
 ///
@@ -147,23 +118,18 @@ constexpr std::size_t physical_value_size(basix::maps::type map_type,
 /// @param[in] num_points The number of points.
 /// @param[out] basis Buffer for the basis values, with row-major layout
 /// and shape `element.tabulate_shape(nd, num_points)`.
-/// @return 0 on success, -1 if `nd` is negative or the call raised an
-/// exception.
+/// @return 0 on success, -1 if the call raised an exception.
 template <typename T>
 int numba_tabulate(const void* element, int nd, const T* x,
                    std::size_t num_points, T* basis) noexcept
 {
-  // tabulate_shape takes nd as std::size_t, so a negative value would
-  // wrap round and the shape computation would not terminate
-  if (nd < 0)
-    return -1;
-
   try
   {
     const basix::FiniteElement<T>& e
         = *static_cast<const basix::FiniteElement<T>*>(element);
     const std::size_t tdim = basix::cell::topological_dimension(e.cell_type());
-    const std::array<std::size_t, 4> shape = e.tabulate_shape(nd, num_points);
+    const std::array<std::size_t, 4> shape
+        = e.tabulate_shape(static_cast<std::size_t>(nd), num_points);
     e.tabulate(nd, mdspan_t<const T, 2>(x, num_points, tdim),
                mdspan_t<T, 4>(basis, shape));
     return 0;
@@ -209,8 +175,8 @@ int numba_tabulate(const void* element, int nd, const T* x,
 /// and shape `(num_jacobians, num_points, vs)`, where `vs` is the
 /// reference value size for a pull-back and the physical value size for
 /// a push-forward.
-/// @return 0 on success, -1 if the map is not supported or the call
-/// raised an exception.
+/// @return 0 on success, -1 if the physical value size is zero or the
+/// call raised an exception.
 template <typename T>
 int numba_map(const void* element, int inverse, std::size_t num_jacobians,
               std::size_t num_points, std::size_t gdim, const T* values,
@@ -224,7 +190,8 @@ int numba_map(const void* element, int inverse, std::size_t num_jacobians,
     const std::size_t rvs
         = std::accumulate(e.value_shape().begin(), e.value_shape().end(),
                           std::size_t{1}, std::multiplies{});
-    const std::size_t pvs = physical_value_size(e.map_type(), gdim, rvs);
+    const std::size_t pvs
+        = basix::maps::impl::physical_value_size(e.map_type(), gdim, rvs);
     if (pvs == 0)
       return -1;
 

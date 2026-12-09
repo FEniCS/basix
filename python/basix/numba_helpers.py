@@ -125,20 +125,27 @@ class ElementHandle:
         :func:`tabulate_fn` or :func:`map_fn` with its address.
 
     Example:
-        Tabulate an element at one point per cell::
+        Tabulate an element at two points in the reference triangle::
+
+            import numba
+            import numpy as np
+
+            import basix
+            from basix.numba_helpers import ElementHandle, tabulate_fn
 
             element = basix.create_element(basix.ElementFamily.P, basix.CellType.triangle, 2)
-            handle = basix.numba_helpers.ElementHandle(element)
-            tabulate = basix.numba_helpers.tabulate_fn(element.dtype)
+            handle = ElementHandle(element)
+            tabulate = tabulate_fn(element.dtype)
 
 
             @numba.njit
             def kernel(address, x, basis):
-                for i in range(x.shape[0]):
-                    if tabulate(address, 0, x[i].ctypes.data, 1, basis.ctypes.data) != 0:
-                        raise RuntimeError("Basix tabulation failed.")
+                if tabulate(address, 0, x.ctypes.data, x.shape[0], basis.ctypes.data) != 0:
+                    raise RuntimeError("Basix tabulation failed.")
 
 
+            x = np.array([[0.2, 0.1], [0.3, 0.3]], dtype=element.dtype)
+            basis = np.empty(element.tabulate_shape(0, len(x)), dtype=element.dtype)
             kernel(handle.address, x, basis)
     """
 

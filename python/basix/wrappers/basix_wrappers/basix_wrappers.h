@@ -180,7 +180,7 @@ int numba_tabulate(const void* element, int nd, const T* x,
 /// Values are mapped in groups that share a Jacobian. Unlike
 /// `FiniteElement::push_forward` and `FiniteElement::pull_back`, this
 /// function writes into a caller-provided buffer and performs no heap
-/// allocation.
+/// allocation. The output buffer must not overlap any input buffer.
 ///
 /// This function uses no Python API, allows no C++ exception to escape
 /// into just-in-time compiled code, and does not require the GIL. Its

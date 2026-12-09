@@ -180,13 +180,15 @@ def tabulate_fn(dtype: npt.DTypeLike) -> _types.ExternalFunction:
       C-contiguous array of shape
       ``element.tabulate_shape(nd, num_points)``.
 
-    Array addresses are obtained inside a kernel with
-    ``array.ctypes.data``. The return value is 0 on success and -1 if
-    the call failed, for instance because an argument was invalid.
+    The element and both arrays must have the selected native-endian
+    dtype, and ``basis`` must be writable. Array addresses are obtained
+    inside a kernel with ``array.ctypes.data``. The return value is 0 on
+    success and -1 if the call failed, for instance because the
+    derivative order was invalid.
 
     Note:
-        No checks are made on the sizes of ``x`` and ``basis``. Passing
-        buffers that are too small corrupts memory.
+        Buffer sizes, dtypes and writability are unchecked. Passing a
+        buffer with the wrong size or dtype can corrupt memory.
 
     Note:
         The function does not use the Python API, so kernels that call
@@ -235,15 +237,17 @@ def map_fn(dtype: npt.DTypeLike) -> _types.ExternalFunction:
 
     The value size ``vs`` is the reference value size for values on the
     reference cell and the physical value size for values on the
-    physical cell. All arrays must be
-    C-contiguous, and their addresses are obtained inside a kernel with
+    physical cell. All arrays must be C-contiguous and have the same
+    native-endian dtype as the element and the selected function. The
+    output buffer must be writable and must not overlap any input
+    buffer. Array addresses are obtained inside a kernel with
     ``array.ctypes.data``. The return value is 0 on success and -1 if
     the call failed, for instance because the element uses a map that is
     not supported.
 
     Note:
-        No checks are made on the sizes of the arrays. Passing buffers
-        that are too small corrupts memory.
+        Buffer sizes, dtypes, writability and overlap are unchecked.
+        Passing a buffer with the wrong size or dtype can corrupt memory.
 
     Note:
         The function does not use the Python API, so kernels that call

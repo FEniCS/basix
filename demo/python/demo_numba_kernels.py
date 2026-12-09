@@ -207,21 +207,30 @@ print(f"Interpolated {num_points} points exactly.")
 # Comparing with a Python loop
 # ============================
 #
-# The same assembly written as a Python loop calls `element.tabulate`
-# once per point. We time a smaller number of points and scale, since
-# the Python version is considerably slower.
+# The Python loop uses the same affine pull-back and reuses the point
+# buffer, then calls `element.tabulate` once per point. We time fewer
+# points in Python and report both timings per point.
 
 start = time.perf_counter()
 interpolation_matrix(handle.address, x, point_cells, points, cells, A)
 numba_time = (time.perf_counter() - start) / num_points
 
 num_python_points = 20000
+X = np.zeros((1, 2))
 start = time.perf_counter()
 for k in range(num_python_points):
     c = point_cells[k]
-    v0, v1, v2 = points[cells[c]]
-    J = np.column_stack([v1 - v0, v2 - v0])
-    X = np.linalg.solve(J, x[k] - v0).reshape(1, 2)
+    v0 = points[cells[c, 0]]
+    j00 = points[cells[c, 1], 0] - v0[0]
+    j10 = points[cells[c, 1], 1] - v0[1]
+    j01 = points[cells[c, 2], 0] - v0[0]
+    j11 = points[cells[c, 2], 1] - v0[1]
+    detJ = j00 * j11 - j01 * j10
+
+    dx0 = x[k, 0] - v0[0]
+    dx1 = x[k, 1] - v0[1]
+    X[0, 0] = (j11 * dx0 - j01 * dx1) / detJ
+    X[0, 1] = (-j10 * dx0 + j00 * dx1) / detJ
     A[k] = element.tabulate(0, X)[0, 0, :, 0]
 python_time = (time.perf_counter() - start) / num_python_points
 

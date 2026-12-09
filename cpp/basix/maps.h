@@ -16,8 +16,43 @@
 namespace basix::maps
 {
 
+/// Map type
+enum class type
+{
+  identity = 0,
+  L2Piola = 1,
+  covariantPiola = 2,
+  contravariantPiola = 3,
+  doubleCovariantPiola = 4,
+  doubleContravariantPiola = 5,
+};
+
 namespace impl
 {
+/// @private Value size on a physical cell.
+/// @param[in] map_type Map used by the finite element.
+/// @param[in] gdim Geometric dimension of the physical cell.
+/// @param[in] reference_value_size Value size on the reference cell.
+/// @return Physical value size.
+/// @throws std::invalid_argument If the map is unsupported.
+constexpr std::size_t physical_value_size(type map_type, std::size_t gdim,
+                                          std::size_t reference_value_size)
+{
+  switch (map_type)
+  {
+  case type::identity:
+    return reference_value_size;
+  case type::covariantPiola:
+  case type::contravariantPiola:
+    return gdim;
+  case type::doubleCovariantPiola:
+  case type::doubleContravariantPiola:
+    return gdim * gdim;
+  default:
+    throw std::invalid_argument("Mapping not yet implemented");
+  }
+}
+
 /// @private These structs are used to get the float/value type from a
 /// template argument, including support for complex types.
 template <typename T, typename = void>
@@ -36,17 +71,6 @@ struct scalar_value_type<T, std::void_t<typename T::value_type>>
 template <typename T>
 using scalar_value_type_t = typename scalar_value_type<T>::value_type;
 } // namespace impl
-
-/// Map type
-enum class type
-{
-  identity = 0,
-  L2Piola = 1,
-  covariantPiola = 2,
-  contravariantPiola = 3,
-  doubleCovariantPiola = 4,
-  doubleContravariantPiola = 5,
-};
 
 /// @brief L2 Piola map.
 ///

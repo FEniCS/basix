@@ -93,7 +93,7 @@ def test_qorder_tri(m, scheme):
     assert np.isclose(float(q), float(s))
 
 
-@pytest.mark.parametrize("m", range(1, 20))
+@pytest.mark.parametrize("m", range(0, 20))
 @pytest.mark.parametrize("scheme", [basix.QuadratureType.xiao_gimbutas])
 def test_xiao_gimbutas_tri(m, scheme):
     Qpts, Qwts = basix.make_quadrature(basix.CellType.triangle, m, rule=scheme)
@@ -122,7 +122,7 @@ def test_xiao_gimbutas_tri_high_degree(m):
             assert np.isclose(approx, exact, rtol=1e-12, atol=0)
 
 
-@pytest.mark.parametrize("m", range(1, 85))
+@pytest.mark.parametrize("m", range(0, 85))
 def test_worku_hicken_zingg_tri(m):
     """Rules are exact on all monomials, positive-interior and invariant under the symmetries."""
     pts, wts = basix.make_quadrature(
@@ -147,13 +147,13 @@ def test_worku_hicken_zingg_tri(m):
 
 
 def test_worku_hicken_zingg_tri_degree_limit():
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError):
         basix.make_quadrature(
             basix.CellType.triangle, 85, rule=basix.QuadratureType.worku_hicken_zingg
         )
 
 
-@pytest.mark.parametrize("m", range(1, 16))
+@pytest.mark.parametrize("m", range(0, 16))
 @pytest.mark.parametrize("scheme", [basix.QuadratureType.xiao_gimbutas])
 def test_xiao_gimbutas_tet(m, scheme):
     Qpts, Qwts = basix.make_quadrature(basix.CellType.tetrahedron, m, rule=scheme)
@@ -386,5 +386,5 @@ def test_witherden_vincent_interval(m):
 @pytest.mark.parametrize("celltype", _WITHERDEN_VINCENT_MAX_DEGREE)
 def test_witherden_vincent_degree_too_high(celltype):
     m = _WITHERDEN_VINCENT_MAX_DEGREE[celltype] + 1
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError):
         basix.make_quadrature(celltype, m, rule=basix.QuadratureType.witherden_vincent)

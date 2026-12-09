@@ -238,7 +238,10 @@ int dim(cell::type cell, polyset::type ptype, int d);
 /// the given cell.
 /// @param[in] cell Cell type
 /// @param[in] d Highest derivative order
-/// @return Number of derivatives
+/// @return Number of derivatives, `C(d + tdim, tdim)` for a cell of
+/// topological dimension `tdim`
+/// @throws std::invalid_argument if `d` is negative or the number of
+/// derivatives does not fit in an `int`
 int nderivs(cell::type cell, int d);
 
 /// @brief Get the polyset type that is a superset of two given types

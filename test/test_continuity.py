@@ -64,7 +64,7 @@ def test_continuity_interval_facet(degree, element, variant):
     for cell in [basix.CellType.triangle, basix.CellType.quadrilateral]:
         try:
             elements[cell] = cached_create_element(element, cell, degree, tuple(variant))
-        except RuntimeError:
+        except ValueError:
             pass
 
     if len(elements) <= 1:
@@ -104,7 +104,7 @@ def test_continuity_triangle_facet(degree, element, variant):
     for cell in [basix.CellType.tetrahedron, basix.CellType.prism, basix.CellType.pyramid]:
         try:
             elements[cell] = cached_create_element(element, cell, degree, tuple(variant))
-        except RuntimeError:
+        except ValueError:
             pass
 
     if len(elements) <= 1:
@@ -155,7 +155,7 @@ def test_continuity_quadrilateral_facet(degree, element, variant):
     for cell in [basix.CellType.hexahedron, basix.CellType.prism, basix.CellType.pyramid]:
         try:
             elements[cell] = cached_create_element(element, cell, degree, tuple(variant))
-        except RuntimeError:
+        except ValueError:
             pass
 
     if len(elements) <= 1:

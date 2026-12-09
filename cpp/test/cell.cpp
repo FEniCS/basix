@@ -10,6 +10,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <cstddef>
+#include <stdexcept>
 #include <tuple>
 #include <vector>
 
@@ -266,4 +267,20 @@ TEST_CASE("Cell data is the same in single and double precision", "[cell]")
   REQUIRE(shape32 == shape64);
   for (std::size_t i = 0; i < x32.size(); ++i)
     CHECK(x32[i] == Catch::Approx(x64[i]).epsilon(1e-6));
+}
+
+TEST_CASE("Sub-entity geometry rejects out-of-range dimensions and indices",
+          "[cell]")
+{
+  // A triangle has dimensions 0 to 2 and three edges
+  CHECK_THROWS_AS(
+      cell::sub_entity_geometry<double>(cell::type::triangle, -1, 0),
+      std::out_of_range);
+  CHECK_THROWS_AS(cell::sub_entity_geometry<double>(cell::type::triangle, 3, 0),
+                  std::out_of_range);
+  CHECK_THROWS_AS(
+      cell::sub_entity_geometry<double>(cell::type::triangle, 1, -1),
+      std::out_of_range);
+  CHECK_THROWS_AS(cell::sub_entity_geometry<double>(cell::type::triangle, 1, 3),
+                  std::out_of_range);
 }

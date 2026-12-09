@@ -63,6 +63,8 @@ sub_entity_connectivity(cell::type celltype);
 /// @param dim Dimension of sub-entity
 /// @param index Local index of sub-entity
 /// @return Set of vertex points of the sub-entity. Shape is (npoints, gdim)
+/// @throws std::out_of_range if `dim` or `index` is out of range for
+/// `celltype`.
 template <std::floating_point T>
 std::pair<std::vector<T>, std::array<std::size_t, 2>>
 sub_entity_geometry(cell::type celltype, int dim, int index);

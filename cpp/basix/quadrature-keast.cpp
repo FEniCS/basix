@@ -244,10 +244,10 @@ quadrature::impl::make_keast_quadrature(cell::type celltype, std::size_t m)
       return {std::move(x), std::move(w)};
     }
     else
-      throw std::runtime_error("Keast not implemented for this order.");
+      throw std::invalid_argument("Keast not implemented for this order.");
   }
   else
-    throw std::runtime_error("Keast not implemented for this cell type.");
+    throw std::invalid_argument("Keast not implemented for this cell type.");
 }
 //-----------------------------------------------------------------------------
 template std::array<std::vector<float>, 2>

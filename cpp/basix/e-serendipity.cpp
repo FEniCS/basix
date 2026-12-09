@@ -687,7 +687,7 @@ FiniteElement<T> create_legendre_dpc(cell::type celltype, int degree,
                                      bool discontinuous)
 {
   if (!discontinuous)
-    throw std::runtime_error("Legendre variant must be discontinuous");
+    throw std::invalid_argument("Legendre variant must be discontinuous");
 
   cell::type simplex_type;
   switch (celltype)
@@ -699,7 +699,7 @@ FiniteElement<T> create_legendre_dpc(cell::type celltype, int degree,
     simplex_type = cell::type::tetrahedron;
     break;
   default:
-    throw std::runtime_error("Invalid cell type");
+    throw std::invalid_argument("Invalid cell type");
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -819,7 +819,7 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
       return to_mdarray(data, shape);
     }
     default:
-      throw std::runtime_error("Invalid cell type");
+      throw std::invalid_argument("Invalid cell type");
     }
   }
   else if (variant == element::dpc_variant::horizontal_equispaced
@@ -882,7 +882,7 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
       return pts;
     }
     default:
-      throw std::runtime_error("Invalid cell type");
+      throw std::invalid_argument("Invalid cell type");
     }
   }
   else if (variant == element::dpc_variant::diagonal_equispaced
@@ -976,11 +976,11 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
       return pts;
     }
     default:
-      throw std::runtime_error("Invalid cell type");
+      throw std::invalid_argument("Invalid cell type");
     }
   }
   else
-    throw std::runtime_error("Unsupported_variant");
+    throw std::invalid_argument("Unsupported_variant");
 }
 //----------------------------------------------------------------------------
 } // namespace
@@ -993,12 +993,12 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
                                              bool discontinuous)
 {
   if (degree == 0)
-    throw std::runtime_error("Cannot create degree 0 serendipity");
+    throw std::invalid_argument("Cannot create degree 0 serendipity");
 
   if (celltype != cell::type::interval and celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Invalid celltype");
+    throw std::invalid_argument("Invalid celltype");
   }
 
   if (lvariant == element::lagrange_variant::unset)
@@ -1007,8 +1007,9 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
       lvariant = element::lagrange_variant::equispaced;
     else
     {
-      throw std::runtime_error("serendipity elements of degree > 2 need to be "
-                               "given a Lagrange variant.");
+      throw std::invalid_argument(
+          "serendipity elements of degree > 2 need to be "
+          "given a Lagrange variant.");
     }
   }
 
@@ -1019,7 +1020,7 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
       dvariant = element::dpc_variant::simplex_equispaced;
     if (degree > 4)
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "serendipity elements of degree > 4 need to be given a DPC variant.");
     }
   }
@@ -1130,7 +1131,7 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
   }
   else
   {
-    throw std::runtime_error("Unsupported tdim");
+    throw std::invalid_argument("Unsupported tdim");
   }
 
   std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
@@ -1165,7 +1166,7 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
   // Only tabulate for scalar. Vector spaces can easily be built from
   // the scalar space.
   if (!discontinuous)
-    throw std::runtime_error("Cannot create a continuous DPC element.");
+    throw std::invalid_argument("Cannot create a continuous DPC element.");
 
   if (variant == element::dpc_variant::unset)
   {
@@ -1173,7 +1174,7 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
       variant = element::dpc_variant::simplex_equispaced;
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "DPC elements of degree > 0 need to be given a variant.");
     }
   }
@@ -1188,7 +1189,7 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
     simplex_type = cell::type::tetrahedron;
     break;
   default:
-    throw std::runtime_error("Invalid cell type");
+    throw std::invalid_argument("Invalid cell type");
   }
 
   if (variant == element::dpc_variant::legendre)
@@ -1254,12 +1255,12 @@ FiniteElement<T> element::create_serendipity_div(
     element::dpc_variant dvariant, bool discontinuous)
 {
   if (degree == 0)
-    throw std::runtime_error("Cannot create degree 0 serendipity");
+    throw std::invalid_argument("Cannot create degree 0 serendipity");
 
   if (celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Invalid celltype");
+    throw std::invalid_argument("Invalid celltype");
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -1328,7 +1329,7 @@ FiniteElement<T> element::create_serendipity_div(
     wshape = {w.extent(0), w.extent(1)};
   }
   else
-    throw std::runtime_error("Unsupported tdim");
+    throw std::invalid_argument("Unsupported tdim");
 
   std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
   std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
@@ -1359,12 +1360,12 @@ FiniteElement<T> element::create_serendipity_curl(
     element::dpc_variant dvariant, bool discontinuous)
 {
   if (degree == 0)
-    throw std::runtime_error("Cannot create degree 0 serendipity");
+    throw std::invalid_argument("Cannot create degree 0 serendipity");
 
   if (celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Invalid celltype");
+    throw std::invalid_argument("Invalid celltype");
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -1392,7 +1393,7 @@ FiniteElement<T> element::create_serendipity_curl(
   }
   else
   {
-    throw std::runtime_error("Unsupported tdim");
+    throw std::invalid_argument("Unsupported tdim");
   }
 
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;

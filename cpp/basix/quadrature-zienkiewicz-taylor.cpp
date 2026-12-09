@@ -28,7 +28,7 @@ quadrature::impl::make_zienkiewicz_taylor_quadrature(cell::type celltype,
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Zienkiewicz-Taylor not implemented for this order.");
     }
   }
@@ -64,12 +64,12 @@ quadrature::impl::make_zienkiewicz_taylor_quadrature(cell::type celltype,
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Zienkiewicz-Taylor not implemented for this order.");
     }
   }
 
-  throw std::runtime_error(
+  throw std::invalid_argument(
       "Zienkiewicz-Taylor not implemented for this cell type.");
 }
 //-----------------------------------------------------------------------------

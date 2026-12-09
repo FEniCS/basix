@@ -97,7 +97,7 @@ R dispatch_dtype(char dtype, F&& f)
   else if (dtype == 'f')
     return f.template operator()<float>();
   else
-    throw std::runtime_error("Unsupported finite element dtype.");
+    throw std::invalid_argument("Unsupported finite element dtype.");
 }
 
 namespace impl
@@ -647,9 +647,9 @@ void declare_float(nanobind::module_& m, const std::string& type)
          basix::polyset::type poly_type) -> FiniteElement<T>
       {
         if (x.size() > 4)
-          throw std::runtime_error("x has the wrong size");
+          throw std::invalid_argument("x has the wrong size");
         if (M.size() > 4)
-          throw std::runtime_error("M has the wrong size");
+          throw std::invalid_argument("M has the wrong size");
 
         std::array<std::vector<mdspan_t<const T, 2>>, 4> _x;
         for (std::size_t i = 0; i < x.size(); ++i)

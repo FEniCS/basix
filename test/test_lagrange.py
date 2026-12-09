@@ -1190,8 +1190,8 @@ def test_variant_points(celltype, degree, variant):
 )
 def test_continuous_lagrange(celltype, variant):
     # The variants used in this test can only be used for discontinuous
-    # Lagrange, so trying to create them should throw a runtime error
-    with pytest.raises(RuntimeError):
+    # Lagrange, so trying to create them should raise a ValueError
+    with pytest.raises(ValueError):
         basix.create_element(basix.ElementFamily.P, celltype, 4, variant, discontinuous=False)
 
 

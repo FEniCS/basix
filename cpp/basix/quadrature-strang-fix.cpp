@@ -90,10 +90,10 @@ quadrature::impl::make_strang_fix_quadrature(cell::type celltype, std::size_t m)
       return {std::move(x), std::move(w)};
     }
     else
-      throw std::runtime_error("Strang-Fix not implemented for this order.");
+      throw std::invalid_argument("Strang-Fix not implemented for this order.");
   }
 
-  throw std::runtime_error("Strang-Fix not implemented for this cell type.");
+  throw std::invalid_argument("Strang-Fix not implemented for this cell type.");
 }
 //-----------------------------------------------------------------------------
 template std::array<std::vector<float>, 2>

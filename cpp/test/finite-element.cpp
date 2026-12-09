@@ -111,17 +111,18 @@ TEST_CASE("Supplied DOF permutations are checked against the element",
   // Too many transformations, wrong size, not a permutation, missing
   // and extra sub-entity types
   CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}, {1, 0}}}}),
-                  std::runtime_error);
-  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}), std::runtime_error);
+                  std::invalid_argument);
+  CHECK_THROWS_AS(create({{cell::type::interval, {{0}}}}),
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{0, 0}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{0, 2}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::triangle, {{}, {}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
   CHECK_THROWS_AS(create({{cell::type::interval, {{1, 0}}},
                           {cell::type::triangle, {{}, {}}}}),
-                  std::runtime_error);
+                  std::invalid_argument);
 }
 
 TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")
@@ -376,5 +377,113 @@ TEST_CASE("Triangle cell moments accept quadrature degrees above the symmetric "
   CHECK_THROWS_AS(moments::make_integral_moments(V, cell::type::tetrahedron,
                                                  polyset::type::standard, 1,
                                                  85),
-                  std::runtime_error);
+                  std::invalid_argument);
+}
+
+TEST_CASE("Tabulate rejects a negative order and a wrongly sized output",
+          "[finite-element]")
+{
+  const FiniteElement<double> e = lagrange(cell::type::triangle, 2);
+  const std::vector<double> x = {0.2, 0.3, 0.5, 0.1};
+  const std::array<std::size_t, 2> xshape = {2, 2};
+  md::mdspan<const double, md::dextents<std::size_t, 2>> _x(x.data(), xshape);
+
+  const std::array<std::size_t, 4> shape = e.tabulate_shape(2, xshape[0]);
+  std::vector<double> data(shape[0] * shape[1] * shape[2] * shape[3]);
+  CHECK_NOTHROW(e.tabulate(2, x, xshape, data));
+  CHECK_THROWS_AS(
+      e.tabulate(2, x, xshape, std::span(data).first(data.size() - 1)),
+      std::invalid_argument);
+  CHECK_THROWS_AS(e.tabulate(2, std::span(x).first(x.size() - 1), xshape, data),
+                  std::invalid_argument);
+  CHECK_THROWS_AS(e.tabulate(-1, x, xshape, data), std::invalid_argument);
+  CHECK_THROWS_AS(e.tabulate(-1, _x,
+                             md::mdspan<double, md::dextents<std::size_t, 4>>(
+                                 data.data(), shape)),
+                  std::invalid_argument);
+
+  // Too few derivative rows, and each other extent off by one
+  for (std::size_t i = 0; i < shape.size(); ++i)
+  {
+    std::array<std::size_t, 4> bad_shape = shape;
+    bad_shape[i] += (i == 0) ? -1 : 1;
+    std::vector<double> bad(bad_shape[0] * bad_shape[1] * bad_shape[2]
+                            * bad_shape[3]);
+    CHECK_THROWS_AS(e.tabulate(2, _x,
+                               md::mdspan<double, md::dextents<std::size_t, 4>>(
+                                   bad.data(), bad_shape)),
+                    std::invalid_argument);
+  }
+}
+
+TEST_CASE("Tabulate shape and values are right at high derivative orders",
+          "[finite-element]")
+{
+  auto celltype = GENERATE(cell::type::interval, cell::type::triangle,
+                           cell::type::tetrahedron, cell::type::quadrilateral,
+                           cell::type::hexahedron, cell::type::prism,
+                           cell::type::pyramid);
+  const std::size_t tdim = cell::topological_dimension(celltype);
+  const FiniteElement<double> e = lagrange(celltype, 1);
+
+  // C(nd + tdim, tdim) for tdim = 1, 2, 3. The product of all factors
+  // before dividing overflowed 64 bits from nd = 19 (nd = 20 on the
+  // interval) (#1100).
+  const std::array<int, 6> orders = {0, 1, 2, 19, 20, 25};
+  const std::array<std::array<std::size_t, 6>, 3> counts = {{
+      {1, 2, 3, 20, 21, 26},
+      {1, 3, 6, 210, 231, 351},
+      {1, 4, 10, 1540, 1771, 3276},
+  }};
+  const bool simplex = celltype == cell::type::interval
+                       or celltype == cell::type::triangle
+                       or celltype == cell::type::tetrahedron;
+
+  const std::vector<double> x(tdim, 0.2);
+  const std::size_t ndofs = e.dim();
+
+  // Reference tabulation up to order 2, to check the leading rows of
+  // each higher-order tabulation against
+  const std::array<std::size_t, 4> shape2 = e.tabulate_shape(2, 1);
+  std::vector<double> data2(shape2[0] * shape2[1] * shape2[2] * shape2[3]);
+  e.tabulate(2, x, {1, tdim}, data2);
+
+  for (std::size_t i = 0; i < orders.size(); ++i)
+  {
+    const std::array<std::size_t, 4> shape = e.tabulate_shape(orders[i], 1);
+    CHECK(shape
+          == std::array<std::size_t, 4>{counts[tdim - 1][i], 1, ndofs, 1});
+
+    std::vector<double> data(shape[0] * shape[1] * shape[2] * shape[3]);
+    e.tabulate(orders[i], x, {1, tdim}, data);
+    for (std::size_t d = 0; d < shape[0]; ++d)
+    {
+      const std::span<const double> row
+          = std::span(data).subspan(d * ndofs, ndofs);
+
+      // P1 is a partition of unity, so every derivative of the sum is
+      // zero. Pyramid derivatives are large at high orders, so scale the
+      // tolerance by each row's largest value.
+      double scale = 1.0;
+      for (double v : row)
+        scale = std::max(scale, std::abs(v));
+      const double sum = std::accumulate(row.begin(), row.end(), 0.0);
+      CHECK(std::abs(sum - (d == 0 ? 1.0 : 0.0)) <= 1e-12 * scale);
+
+      // The leading rows match the order 2 tabulation
+      if (d < shape2[0])
+      {
+        for (std::size_t k = 0; k < ndofs; ++k)
+          CHECK(row[k] == Catch::Approx(data2[d * ndofs + k]).margin(1e-12));
+      }
+
+      // On simplices P1 is linear, so derivatives of order 2 and higher
+      // are zero
+      if (simplex and d > tdim)
+      {
+        for (double v : row)
+          CHECK(std::abs(v) <= 1e-12);
+      }
+    }
+  }
 }

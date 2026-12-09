@@ -28,7 +28,7 @@ basix::compute_interpolation_operator(const FiniteElement<T>& element_from,
 {
   if (element_from.cell_type() != element_to.cell_type())
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Cannot interpolate between elements defined on different cell types.");
   }
 
@@ -84,8 +84,9 @@ basix::compute_interpolation_operator(const FiniteElement<T>& element_from,
     }
     else
     {
-      throw std::runtime_error("Cannot interpolate between elements with this "
-                               "combination of value sizes.");
+      throw std::invalid_argument(
+          "Cannot interpolate between elements with this "
+          "combination of value sizes.");
     }
   }
   else

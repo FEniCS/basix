@@ -344,5 +344,5 @@ def test_numba_map_reports_errors():
     out = np.zeros((1, 1, 1))
     assert kernel(handle.address, values, J, np.ones(1), J, out) == -1
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError):
         e.push_forward(values, J.reshape(1, 2, 2), np.ones(1), J.reshape(1, 2, 2))

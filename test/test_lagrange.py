@@ -8,6 +8,8 @@ import sympy
 
 import basix
 
+from .utils import cached_create_lattice, evaluate_at_points
+
 
 def sympy_lagrange(celltype, n):
     # These basis functions were computed using symfem. They can be recomputed
@@ -754,12 +756,15 @@ def sympy_lagrange(celltype, n):
     raise NotImplementedError
 
 
-def test_point():
+@pytest.mark.parametrize("order", [0, 1, 2])
+@pytest.mark.parametrize("num_points", [1, 2])
+def test_point(order, num_points):
     lagrange = basix.create_element(
         basix.ElementFamily.P, basix.CellType.point, 0, discontinuous=True
     )
-    assert np.allclose(lagrange.tabulate(0, np.array([[]])), [[[1]]])
-    assert np.allclose(lagrange.tabulate(0, np.array([[], []])), [[[1, 1]]])
+    values = lagrange.tabulate(order, np.empty((num_points, 0)))
+    np.testing.assert_array_equal(values, np.ones((1, num_points, 1, 1)))
+    assert basix.index() == 0
 
 
 @pytest.mark.parametrize("n", [1, 2, 3, 4, 5])
@@ -770,15 +775,14 @@ def test_line(n):
     lagrange = basix.create_element(
         basix.ElementFamily.P, celltype, n, basix.LagrangeVariant.equispaced
     )
-    pts = basix.create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
+    pts = cached_create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
     nderiv = n
     wtab = lagrange.tabulate(nderiv, pts)
     for k in range(nderiv + 1):
         wsym = np.zeros_like(wtab[k])
         for i in range(n + 1):
             wd = sympy.diff(g[i], x, k)
-            for j, p in enumerate(pts):
-                wsym[j, i] = wd.subs(x, p[0])
+            wsym[:, i, 0] = evaluate_at_points(wd, (x,), pts)
         assert np.allclose(wtab[k], wsym)
 
 
@@ -788,15 +792,14 @@ def test_line_without_variant(n):
     g = sympy_lagrange(celltype, n)
     x = sympy.Symbol("x")
     lagrange = basix.create_element(basix.ElementFamily.P, basix.CellType.interval, n)
-    pts = basix.create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
+    pts = cached_create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
     nderiv = n
     wtab = lagrange.tabulate(nderiv, pts)
     for k in range(nderiv + 1):
         wsym = np.zeros_like(wtab[k])
         for i in range(n + 1):
             wd = sympy.diff(g[i], x, k)
-            for j, p in enumerate(pts):
-                wsym[j, i] = wd.subs(x, p[0])
+            wsym[:, i, 0] = evaluate_at_points(wd, (x,), pts)
         assert np.allclose(wtab[k], wsym)
 
 
@@ -809,7 +812,7 @@ def test_tri(degree):
     lagrange = basix.create_element(
         basix.ElementFamily.P, basix.CellType.triangle, degree, basix.LagrangeVariant.equispaced
     )
-    pts = basix.create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
+    pts = cached_create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
     nderiv = 3
     wtab = lagrange.tabulate(nderiv, pts)
     for kx in range(nderiv):
@@ -817,8 +820,7 @@ def test_tri(degree):
             wsym = np.zeros_like(wtab[0])
             for i in range(len(g)):
                 wd = sympy.diff(g[i], x, kx, y, ky)
-                for j, p in enumerate(pts):
-                    wsym[j, i] = wd.subs([(x, p[0]), (y, p[1])])
+                wsym[:, i, 0] = evaluate_at_points(wd, (x, y), pts)
             assert np.allclose(wtab[basix.index(kx, ky)], wsym)
 
 
@@ -832,7 +834,7 @@ def test_tet(degree):
     lagrange = basix.create_element(
         basix.ElementFamily.P, basix.CellType.tetrahedron, degree, basix.LagrangeVariant.equispaced
     )
-    pts = basix.create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
+    pts = cached_create_lattice(celltype, 6, basix.LatticeType.equispaced, True)
     nderiv = 1
     wtab = lagrange.tabulate(nderiv, pts)
     for k in range(nderiv + 1):
@@ -843,8 +845,7 @@ def test_tet(degree):
                 wsym = np.zeros_like(wtab[0])
                 for i in range(len(g)):
                     wd = sympy.diff(g[i], x, kx, y, ky, z, kz)
-                    for j, p in enumerate(pts):
-                        wsym[j, i] = wd.subs([(x, p[0]), (y, p[1]), (z, p[2])])
+                    wsym[:, i, 0] = evaluate_at_points(wd, (x, y, z), pts)
                 assert np.allclose(wtab[basix.index(kx, ky, kz)], wsym)
 
 
@@ -861,7 +862,7 @@ def test_lagrange(celltype, degree):
     lagrange = basix.create_element(
         basix.ElementFamily.P, celltype[1], degree, basix.LagrangeVariant.equispaced
     )
-    pts = basix.create_lattice(celltype[0], 6, basix.LatticeType.equispaced, True)
+    pts = cached_create_lattice(celltype[0], 6, basix.LatticeType.equispaced, True)
     w = lagrange.tabulate(0, pts)[0]
     assert np.isclose(np.sum(w, axis=1), 1.0).all()
 
@@ -974,6 +975,121 @@ def test_lagrange_transform(celltype, dtype):
         assert e.dof_transformations_are_permutations
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_equispaced_pyramid_orientations(dtype):
+    degree = 9
+    element = basix.create_element(
+        basix.ElementFamily.P,
+        basix.CellType.pyramid,
+        degree,
+        basix.LagrangeVariant.equispaced,
+        dtype=dtype,
+    )
+    assert element.dof_transformations_are_permutations
+    transformations = element.entity_transformations()
+    for entity in (basix.CellType.interval, basix.CellType.triangle, basix.CellType.quadrilateral):
+        points = basix.create_lattice(entity, degree, basix.LatticeType.equispaced, False)
+        nodes = np.rint(degree * points).astype(int)
+        if entity == basix.CellType.interval:
+            images = [degree - nodes]
+        else:
+            x, y = nodes.T
+            rotated_x = degree - x - y if entity == basix.CellType.triangle else degree - y
+            images = [np.column_stack((rotated_x, x)), nodes[:, ::-1]]
+        for matrix, image in zip(transformations[entity.name], images, strict=True):
+            # Column j has a one at the row of the image of node j.
+            expected = (nodes[:, None, :] == image[None, :, :]).all(axis=2)
+            np.testing.assert_array_equal(matrix, expected)
+
+
+@pytest.mark.parametrize(
+    "family,celltype,degree",
+    [
+        (basix.ElementFamily.P, basix.CellType.triangle, 16),
+        (basix.ElementFamily.P, basix.CellType.quadrilateral, 16),
+        (basix.ElementFamily.P, basix.CellType.tetrahedron, 14),
+        (basix.ElementFamily.P, basix.CellType.hexahedron, 12),
+        (basix.ElementFamily.P, basix.CellType.prism, 12),
+        (basix.ElementFamily.P, basix.CellType.pyramid, 12),
+        (basix.ElementFamily.iso, basix.CellType.quadrilateral, 16),
+        (basix.ElementFamily.iso, basix.CellType.hexahedron, 7),
+    ],
+)
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_equispaced_transform_is_permutation(family, celltype, degree, dtype):
+    """High-degree equispaced entity transformations are exact permutation matrices."""
+    e = basix.create_element(
+        family, celltype, degree, basix.LagrangeVariant.equispaced, dtype=dtype
+    )
+    for matrices in e.entity_transformations().values():
+        for matrix in matrices:
+            assert np.all((matrix == 0) | (matrix == 1))
+            assert np.all(matrix.sum(axis=0) == 1)
+            assert np.all(matrix.sum(axis=1) == 1)
+
+
+@pytest.mark.parametrize(
+    "variant",
+    [
+        basix.LagrangeVariant.equispaced,
+        basix.LagrangeVariant.gll_warped,
+        basix.LagrangeVariant.gll_isaac,
+        basix.LagrangeVariant.gll_centroid,
+        basix.LagrangeVariant.bernstein,
+    ],
+)
+@pytest.mark.parametrize(
+    "family,celltype,degree",
+    [
+        (basix.ElementFamily.P, basix.CellType.triangle, 8),
+        (basix.ElementFamily.P, basix.CellType.quadrilateral, 8),
+        (basix.ElementFamily.P, basix.CellType.tetrahedron, 7),
+        (basix.ElementFamily.P, basix.CellType.hexahedron, 5),
+        (basix.ElementFamily.P, basix.CellType.prism, 5),
+        (basix.ElementFamily.P, basix.CellType.pyramid, 5),
+        (basix.ElementFamily.iso, basix.CellType.quadrilateral, 4),
+        (basix.ElementFamily.iso, basix.CellType.hexahedron, 3),
+    ],
+)
+def test_lattice_permutations_match_numerical(variant, family, celltype, degree):
+    """Lattice permutations equal the numerically computed transformations.
+
+    A custom element with the same data takes the numerical path, which
+    is accurate at these degrees.
+    """
+    if celltype == basix.CellType.pyramid and variant in (
+        basix.LagrangeVariant.gll_isaac,
+        basix.LagrangeVariant.gll_centroid,
+    ):
+        pytest.skip(f"{variant.name} is not implemented on pyramids")
+    if variant == basix.LagrangeVariant.bernstein and (
+        family != basix.ElementFamily.P
+        or celltype not in (basix.CellType.triangle, basix.CellType.tetrahedron)
+    ):
+        pytest.skip("bernstein is only implemented for P on simplices")
+
+    e = basix.create_element(family, celltype, degree, variant)
+    c = basix.create_custom_element(
+        celltype,
+        [],
+        e.wcoeffs,
+        e.x,
+        e.M,
+        0,
+        basix.MapType.identity,
+        basix.SobolevSpace.H1,
+        False,
+        e.embedded_subdegree,
+        e.embedded_superdegree,
+        e.polyset_type,
+    )
+    lattice = e.entity_transformations()
+    numerical = c.entity_transformations()
+    assert lattice.keys() == numerical.keys()
+    for entity, matrices in lattice.items():
+        np.testing.assert_allclose(matrices, numerical[entity], rtol=0, atol=1e-12)
+
+
 @pytest.mark.parametrize("degree", [1, 2, 3, 4])
 @pytest.mark.parametrize(
     "celltype",
@@ -988,7 +1104,7 @@ def test_celltypes(degree, celltype):
     tp = basix.create_element(
         basix.ElementFamily.P, celltype, degree, basix.LagrangeVariant.equispaced
     )
-    pts = basix.create_lattice(celltype, 5, basix.LatticeType.equispaced, True)
+    pts = cached_create_lattice(celltype, 5, basix.LatticeType.equispaced, True)
     w = tp.tabulate(0, pts)[0]
     assert np.allclose(np.sum(w, axis=1), 1.0)
 
@@ -1074,8 +1190,8 @@ def test_variant_points(celltype, degree, variant):
 )
 def test_continuous_lagrange(celltype, variant):
     # The variants used in this test can only be used for discontinuous
-    # Lagrange, so trying to create them should throw a runtime error
-    with pytest.raises(RuntimeError):
+    # Lagrange, so trying to create them should raise a ValueError
+    with pytest.raises(ValueError):
         basix.create_element(basix.ElementFamily.P, celltype, 4, variant, discontinuous=False)
 
 
@@ -1262,3 +1378,32 @@ def test_legendre_dpc_variant(celltype, degree):
                     computed_values = [np.dot(v, coeffs) for v in values]
                     actual_values = pts[:, 0] ** px * pts[:, 1] ** py * pts[:, 2] ** pz
                     assert np.allclose(computed_values, actual_values)
+
+
+@pytest.mark.parametrize(
+    "celltype,variant,degree",
+    [
+        (basix.CellType.pyramid, basix.LagrangeVariant.gll_warped, 6),
+        (basix.CellType.tetrahedron, basix.LagrangeVariant.bernstein, 6),
+    ],
+)
+def test_face_permutations_preserve_basis_traces(celltype, variant, degree):
+    element = basix.create_element(basix.ElementFamily.P, celltype, degree, variant)
+    geometry = basix.geometry(celltype)
+    face_types = basix.cell.subentity_types(celltype)[2]
+    transformations = element.entity_transformations()
+    points = np.array([[0.17, 0.26], [0.35, 0.42], [0.73, 0.08]])
+    u, v = points.T
+
+    for face, vertices in enumerate(basix.topology(celltype)[2]):
+        face_type = face_types[face]
+        origin, p1, p2 = geometry[vertices[:3]]
+        axes = np.stack((p1 - origin, p2 - origin))
+        dofs = element.entity_dofs[2][face]
+        trace = element.tabulate(0, origin + points @ axes)[0, :, :, 0][:, dofs]
+
+        rotated_u = 1 - u - v if face_type == basix.CellType.triangle else 1 - v
+        images = (np.column_stack((rotated_u, u)), points[:, ::-1])
+        for matrix, image in zip(transformations[face_type.name], images, strict=True):
+            mapped_trace = element.tabulate(0, origin + image @ axes)[0, :, :, 0][:, dofs]
+            np.testing.assert_allclose(mapped_trace @ matrix, trace, rtol=0, atol=1e-12)

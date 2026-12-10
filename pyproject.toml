@@ -2,9 +2,14 @@
 requires = ["scikit-build-core[pyproject]>=0.11", "nanobind>=2.5.0"]
 build-backend = "scikit_build_core.build"
 
+[external]
+# PEP 725 (draft). CMake checks that the compiler supports C++20.
+build-requires = ["dep:generic/cmake@>=3.21", "dep:virtual/compiler/cxx"]
+host-requires = ["dep:virtual/interface/blas", "dep:virtual/interface/lapack"]
+
 [project]
 name = "fenics-basix"
-version = "0.11.0"
+version = "0.12.0"
 description = "Basix Python interface"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,18 +27,41 @@ repository = "https://github.com/fenics/basix.git"
 documentation = "https://docs.fenicsproject.org"
 
 [project.optional-dependencies]
+# llvmlite (numba) is not built for x86_64 on macOS or arm64 on Windows - advanced users can install manually.
+optional = ["numba; (sys_platform != 'darwin' or platform_machine != 'x86_64') and (sys_platform != 'win32' or platform_machine != 'ARM64')", "fenics-ufl>=2026.3.0,<2026.4.0"]
+
+[dependency-groups]
+# Keep build in sync with [build-system].requires above.
+build = ["scikit-build-core[pyproject]>=0.11", "nanobind>=2.5.0"]
 docs = ["markdown", "pylit3", "pyyaml", "sphinx", "pydata-sphinx-theme"]
-lint = ["ruff"]
-optional = ["numba", "fenics-ufl>=2026.1.0,<2026.2.0"]
+lint = ["ruff", "gersemi"]
 test = ["pytest", "sympy", "scipy", "matplotlib", "fenics-basix[optional]"]
-test-no-numba = ["pytest", "sympy", "scipy", "matplotlib", "fenics-ufl>=2026.1.0,<2026.2.0"]
-ci = ["mypy", "pytest-xdist", "fenics-basix[docs,lint,test,optional]"]
+ci = ["pyrefly", "pytest-xdist", { include-group = "docs" }, { include-group = "lint" }, { include-group = "test" }]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]
 
+[tool.pyrefly]
+# Lives at the repository root, not python/pyproject.toml, since test/ and
+# demo/python sit outside python/.
+project-includes = ["python/basix", "demo/python", "test"]
+# Without this, Pyrefly's default excludes drop python/ itself (detected as
+# an editable-install search root) from project-includes.
+disable-project-excludes-heuristics = true
+baseline = "pyrefly-baseline.json"
+# basix._basixcpp: compiled extension, only resolvable when built. numba,
+# sympy: untyped/third-party stubs unrelated to basix's own typing.
+replace-imports-with-any = ["basix._basixcpp", "numba", "numba.*", "sympy", "sympy.*"]
+# ufl ships no py.typed; matplotlib/pylit stubs are irrelevant here.
+ignore-missing-imports = ["ufl", "ufl.*", "matplotlib", "matplotlib.*", "mpl_toolkits.*", "pylit"]
+
 [tool.scikit-build]
 wheel.packages = ["python/basix"]
+wheel.exclude = ["*.cpp"]
+
+[tool.scikit-build.cmake.define]
+# Set to FALSE to disable install RPATH adjustments
+BASIX_SET_INSTALL_RPATH = "TRUE"
 
 [tool.cibuildwheel]
 build-frontend = { name = "build", args = [
@@ -54,15 +82,30 @@ test-command = [
     "python -m pytest -n auto --durations 20 {project}/test/",
 ]
 test-requires = ["pytest-xdist"]
-test-extras = ["test"]
+test-groups = ["test"]
 
 [tool.cibuildwheel.windows]
+# Pin VCPKG_INSTALLED_DIR so the DLLs are at a fixed path. Ninja because the
+# multi-config Visual Studio generator resolved release builds against debug
+# import libraries.
 build-frontend = { name = "build", args = [
     "-Cwheel.py-api=cp312",
-    "-Ccmake.args=-DINSTALL_RUNTIME_DEPENDENCIES=ON",
+    "-Ccmake.args=-GNinja",
+    "-Ccmake.build-type=Release",
+    "-Ccmake.args=-DVCPKG_INSTALLED_DIR=C:/vcpkg_installed",
     "-Ccmake.args=-DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake",
 ] }
-test-command = ["python -m pytest -n auto --durations 20 {project}/test/"]
+# --ignore-existing keeps basix.dll under its usual name, as downstream C++
+# consumers may link against it. --with-mangle still mangles its dependencies,
+# which delvewheel copies in from from vcpkg.
+# The MSVC runtime is a system dependency, as vcruntime140 already is.
+repair-wheel-command = 'delvewheel repair --ignore-existing --with-mangle --exclude "msvcp140.dll;msvcp140_atomic_wait.dll" --add-path "C:/vcpkg_installed/x64-windows/bin;C:/vcpkg_installed/arm64-windows/bin" -w {dest_dir} -v {wheel}'
+test-command = [
+    "cmake -B build-dir -S {project}/test/test_cmake -DPython3_EXECUTABLE=%VIRTUAL_ENV%\\Scripts\\python.exe",
+    "cmake --build build-dir --config Release",
+    "build-dir\\Release\\a.out.exe",
+    "python -m pytest -n auto --durations 20 {project}/test/",
+]
 
 [tool.cibuildwheel.linux]
 archs = [
@@ -71,18 +114,10 @@ archs = [
 before-build = "yum -y update && yum install -y epel-release && yum install -y openblas-devel ninja-build"
 
 [tool.cibuildwheel.macos]
-environment = { "MACOSX_DEPLOYMENT_TARGET" = "10.14" }
+environment = { "MACOSX_DEPLOYMENT_TARGET" = "13.3" }
 archs = [
     "native",
 ]
-
-# llvmlite (numba) is not built for x86_64 on macOS or arm64 on Windows.
-[[tool.cibuildwheel.overrides]]
-select = ["*-macosx_x86_64", "*-win_arm64"]
-test-extras = ["test-no-numba"]
-
-[tool.mypy]
-ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 100

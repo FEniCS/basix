@@ -10,7 +10,14 @@
 #include "polyset.h"
 #include "quadrature.h"
 #include "sobolev-spaces.h"
+#include <array>
 #include <cmath>
+#include <concepts>
+#include <cstddef>
+#include <span>
+#include <stdexcept>
+#include <tuple>
+#include <vector>
 
 using namespace basix;
 
@@ -20,7 +27,7 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
                                             bool discontinuous)
 {
   if (celltype != cell::type::triangle and celltype != cell::type::tetrahedron)
-    throw std::runtime_error("Unsupported celltype");
+    throw std::invalid_argument("Unsupported celltype");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
 
@@ -70,48 +77,58 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
   auto [_data, _shape] = cell::scaled_facet_normals<T>(celltype);
   impl::mdspan_t<const T, 2> normals(_data.data(), _shape);
 
-  for (std::size_t e = 0; e < topology[facet_dim].size(); ++e)
   {
-    cell::type ct = cell::sub_entity_type(celltype, facet_dim, e);
+    // ct, ndofs, etc. depend only on the facet type (same for every facet
+    // of a simplex), so compute once here; scoped to avoid shadowing the
+    // unrelated locals of the same name used below for interior dofs.
+    cell::type ct = cell::sub_entity_type(celltype, facet_dim, 0);
 
     const std::size_t ndofs = polyset::dim(ct, polyset::type::standard, degree);
     const auto [ptsbuffer, wts] = quadrature::make_quadrature<T>(
-        quadrature::type::Default, ct, polyset::type::standard, 2 * degree);
+        quadrature::get_symmetric_rule(ct, 2 * degree), ct,
+        polyset::type::standard, 2 * degree);
     impl::mdspan_t<const T, 2> pts(ptsbuffer.data(), wts.size(), facet_dim);
 
     FiniteElement<T> moment_space = create_lagrange<T>(
         ct, degree, element::lagrange_variant::legendre, true);
-    const auto [phib, phishape] = moment_space.tabulate(0, pts);
+    const auto phishape = moment_space.tabulate_shape(0, pts.extent(0));
+    std::vector<T> phib(phishape[0] * phishape[1] * phishape[2] * phishape[3]);
+    moment_space.tabulate(0, pts, impl::mdspan_t<T, 4>(phib.data(), phishape));
     impl::mdspan_t<const T, 4> moment_values(phib.data(), phishape);
 
-    // Entity coordinates
-    const auto [entity_x_buffer, eshape]
-        = cell::sub_entity_geometry<T>(celltype, facet_dim, e);
-    std::span<const T> x0(entity_x_buffer.data(), eshape[1]);
-    impl::mdspan_t<const T, 2> entity_x(entity_x_buffer.data(), eshape);
-
-    // Copy points
-    auto& _x = x[facet_dim].emplace_back(pts.extent(0), tdim);
-    for (std::size_t p = 0; p < pts.extent(0); ++p)
+    for (std::size_t e = 0; e < topology[facet_dim].size(); ++e)
     {
-      for (std::size_t k = 0; k < _x.extent(1); ++k)
-        _x(p, k) = x0[k];
-      for (std::size_t k0 = 0; k0 + 1 < entity_x.extent(0); ++k0)
-        for (std::size_t k1 = 0; k1 < _x.extent(1); ++k1)
-          _x(p, k1) += (entity_x(k0 + 1, k1) - x0[k1]) * pts(p, k0);
-    }
+      // Entity coordinates
+      const auto [entity_x_buffer, eshape]
+          = cell::sub_entity_geometry<T>(celltype, facet_dim, e);
+      std::span<const T> x0(entity_x_buffer.data(), eshape[1]);
+      impl::mdspan_t<const T, 2> entity_x(entity_x_buffer.data(), eshape);
 
-    auto& _M = M[facet_dim].emplace_back(ndofs, tdim * tdim, pts.extent(0), 1);
-    for (int n = 0; n < moment_space.dim(); ++n)
-    {
-      for (std::size_t q = 0; q < pts.extent(0); ++q)
+      // Copy points
+      auto& _x = x[facet_dim].emplace_back(pts.extent(0), tdim);
+      for (std::size_t p = 0; p < pts.extent(0); ++p)
       {
-        for (std::size_t k0 = 0; k0 < tdim; ++k0)
+        for (std::size_t k = 0; k < _x.extent(1); ++k)
+          _x(p, k) = x0[k];
+        for (std::size_t k0 = 0; k0 + 1 < entity_x.extent(0); ++k0)
+          for (std::size_t k1 = 0; k1 < _x.extent(1); ++k1)
+            _x(p, k1) += (entity_x(k0 + 1, k1) - x0[k1]) * pts(p, k0);
+      }
+
+      auto& _M
+          = M[facet_dim].emplace_back(ndofs, tdim * tdim, pts.extent(0), 1);
+      for (int n = 0; n < moment_space.dim(); ++n)
+      {
+        for (std::size_t q = 0; q < pts.extent(0); ++q)
         {
-          for (std::size_t k1 = 0; k1 < tdim; ++k1)
+          for (std::size_t k0 = 0; k0 < tdim; ++k0)
           {
-            _M(n, tdim * k0 + k1, q, 0) = normals(e, k0) * normals(e, k1)
-                                          * wts[q] * moment_values(0, q, n, 0);
+            for (std::size_t k1 = 0; k1 < tdim; ++k1)
+            {
+              _M(n, tdim * k0 + k1, q, 0) = normals(e, k0) * normals(e, k1)
+                                            * wts[q]
+                                            * moment_values(0, q, n, 0);
+            }
           }
         }
       }
@@ -150,7 +167,11 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
 
       FiniteElement<T> moment_space = create_lagrange<T>(
           celltype, degree - 1, element::lagrange_variant::legendre, true);
-      const auto [phib, phishape] = moment_space.tabulate(0, pts);
+      const auto phishape = moment_space.tabulate_shape(0, pts.extent(0));
+      std::vector<T> phib(phishape[0] * phishape[1] * phishape[2]
+                          * phishape[3]);
+      moment_space.tabulate(0, pts,
+                            impl::mdspan_t<T, 4>(phib.data(), phishape));
       impl::mdspan_t<const T, 4> moment_values(phib.data(), phishape);
 
       for (int n = 0; n < moment_space.dim(); ++n)
@@ -201,7 +222,11 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
     {
       FiniteElement<T> moment_space = create_lagrange<T>(
           celltype, degree - 1, element::lagrange_variant::legendre, true);
-      const auto [phib, phishape] = moment_space.tabulate(0, pts);
+      const auto phishape = moment_space.tabulate_shape(0, pts.extent(0));
+      std::vector<T> phib(phishape[0] * phishape[1] * phishape[2]
+                          * phishape[3]);
+      moment_space.tabulate(0, pts,
+                            impl::mdspan_t<T, 4>(phib.data(), phishape));
       impl::mdspan_t<const T, 4> moment_values(phib.data(), phishape);
 
       for (int n = 0; n < moment_space.dim(); ++n)
@@ -247,7 +272,9 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
     }
     FiniteElement<T> moment_space = create_lagrange<T>(
         celltype, degree, element::lagrange_variant::legendre, true);
-    const auto [phib, phishape] = moment_space.tabulate(0, pts);
+    const auto phishape = moment_space.tabulate_shape(0, pts.extent(0));
+    std::vector<T> phib(phishape[0] * phishape[1] * phishape[2] * phishape[3]);
+    moment_space.tabulate(0, pts, impl::mdspan_t<T, 4>(phib.data(), phishape));
     impl::mdspan_t<const T, 4> moment_values(phib.data(), phishape);
 
     for (int n = 0; n < moment_space.dim(); ++n)

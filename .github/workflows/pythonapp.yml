@@ -7,7 +7,7 @@ name: Basix CI
 on:
   push:
     branches:
-      - "**"
+      - main
     tags:
       - "v*"
   pull_request:
@@ -17,51 +17,63 @@ on:
     branches:
       - main
   workflow_dispatch:
-  # Weekly build on Mondays at 8 am
-  schedule:
-    - cron: "0 8 * * 1"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     name: Lint code
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+      - name: Load environment variables
+        run: cat .github/workflows/fenicsx-refs.env >> $GITHUB_ENV
       - name: Ruff check
         run: |
           pip install ruff
           ruff check .
           ruff format --check .
-      - name: MyPy check
+      - name: Gersemi check
         run: |
-          pip install mypy numpy
-          pip install git+https://github.com/FEniCS/ufl.git
-          mypy python/basix
+          pip install gersemi
+          gersemi --check .
 
   build:
     name: Build and test
     runs-on: ${{ matrix.os }}
+    needs: [lint]
     strategy:
       matrix:
-        os: [ubuntu-22.04]
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        os: [ubuntu-26.04]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+      - name: Load environment variables
+        run: cat .github/workflows/fenicsx-refs.env >> $GITHUB_ENV
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y doxygen graphviz libopenblas-dev liblapack-dev ninja-build
-      - name: Install UFL branch
-        run: pip -v install git+https://github.com/FEniCS/ufl.git
+      - name: Install UFL
+        run: pip -v install git+https://github.com/${{ env.ufl_repository }}.git@${{ env.ufl_ref }}
       - name: Install Basix
-        run: pip -v install -Ccmake.build-type="Developer" .[ci]
+        run: pip -v install -Ccmake.build-type="Developer" --group ci .
+      # One leg only: the result does not vary with the Python version, and
+      # checking needs the package actually built and installed (unlike
+      # ruff/gersemi in the lint job) to resolve basix's own types.
+      - name: Pyrefly check
+        if: ${{ matrix.python-version == '3.13' }}
+        run: pyrefly check --error-stale-baseline
       - name: Run units tests
         run: pytest -n auto --durations 20 test/
       - name: Run simple CMake integration test
@@ -80,6 +92,8 @@ jobs:
           cd doc/cpp
           doxygen
       - name: Build Python documentation
+        env:
+          DOCS_VERSION: ${{ github.ref_name }}
         run: |
           export BASIX_VERSION=`python3 -c "import basix; print(basix.__version__)"`
           cd doc/python
@@ -101,13 +115,9 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
-      - name: Set version name
-        if: ${{ github.repository == 'FEniCS/basix' && ( github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') ) && matrix.python-version == '3.13' }}
-        run: |
-          echo "VERSION_NAME=${GITHUB_REF#refs/*/}" >> $GITHUB_ENV
       - name: Checkout FEniCS/docs
         if: ${{ github.repository == 'FEniCS/basix' && ( github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') ) && matrix.python-version == '3.13' }}
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: "FEniCS/docs"
           path: "docs"
@@ -116,10 +126,10 @@ jobs:
         if: ${{ github.repository == 'FEniCS/basix' && ( github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') ) && matrix.python-version == '3.13' }}
         run: |
           cd docs
-          git rm -r --ignore-unmatch basix/${{ env.VERSION_NAME }}
-          mkdir -p basix/${{ env.VERSION_NAME }}
-          cp -r ../doc/cpp/html basix/${{ env.VERSION_NAME }}/cpp
-          cp -r ../doc/python/build/html basix/${{ env.VERSION_NAME }}/python
+          git rm -r --ignore-unmatch basix/${{ github.ref_name }}
+          mkdir -p basix/${{ github.ref_name }}
+          cp -r ../doc/cpp/html basix/${{ github.ref_name }}/cpp
+          cp -r ../doc/python/build/html basix/${{ github.ref_name }}/python
       - name: Commit and push documentation to FEniCS/docs
         if: ${{ github.repository == 'FEniCS/basix' && ( github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') ) && matrix.python-version == '3.13' }}
         run: |
@@ -130,13 +140,14 @@ jobs:
           git commit --allow-empty -m "Update Basix docs FEniCS/basix@${{ github.sha }}"
           git push
 
-  isolated-python-build:
+  no-isolation-python-build:
     name: Build Python using '--no-build-isolation'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    needs: [lint]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Install dependencies
@@ -144,23 +155,19 @@ jobs:
       - name: Install Python dependencies
         run: pip install nanobind scikit-build-core[pyproject]
       - name: Install Basix
-        run: pip install --no-build-isolation .
-      - name: Install mypy
-        run: pip install mypy
-      - name: Run mypy (module)
-        run: mypy -p basix
-      - name: Run mypy (test)
-        run: mypy test
-      # - name: Run mypy (demo)
-      #   run: mypy demo/python
+        run: |
+          pip install scikit-build-core
+          python -m scikit_build_core.build requires | python -c "import sys, json; print(' '.join(json.load(sys.stdin)))" | xargs pip install
+          pip install --no-build-isolation .
 
-  build-cmake:
-    name: Build using C++ and Python parts separately and run tests
-    runs-on: ubuntu-latest
+  build-separately:
+    name: Build C++ and Python parts separately and run tests
+    runs-on: ubuntu-26.04
+    needs: [lint]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Install dependencies
@@ -171,13 +178,17 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Developer -B build-dir -S . # Use make (not ninja)
           cmake --build build-dir
           sudo cmake --install build-dir
+      - name: Load environment variables
+        run: cat .github/workflows/fenicsx-refs.env >> "$GITHUB_ENV"
+      - name: Install UFL
+        run: pip -v install git+https://github.com/${{ env.ufl_repository }}.git@${{ env.ufl_ref }}
       - name: Install Basix Python wrapper
         run: |
           cd python
-          pip install .[test]
+          pip install --group test .
       - name: Run units tests
         run: |
-          pip install pytest-xdist # in ci extras, but most not needed.
+          pip install pytest-xdist # in ci group, but most not needed.
           pytest -n auto --durations 20 test/
       - name: Run Python demos
         run: pytest demo/python/test.py
@@ -185,19 +196,46 @@ jobs:
         run: pytest demo/cpp/test.py
 
   build-cpp-only:
-    name: Build C++ only and run demos
-    runs-on: ubuntu-latest
+    name: Build C++ part only and run tests and demos
+    runs-on: ubuntu-26.04
+    needs: [lint]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install dependencies
-        run: sudo apt-get install -y libopenblas-dev liblapack-dev ninja-build
+        run: sudo apt-get install -y catch2 libopenblas-dev liblapack-dev ninja-build
       - name: Install Basix
         run: |
           cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -B build-dir -S cpp
           cmake --build build-dir
           sudo cmake --install build-dir
+      - name: Run C++ unit tests
+        run: |
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -B build-dir-test -S cpp/test
+          cmake --build build-dir-test
+          ctest --test-dir build-dir-test --output-on-failure
+      - name: Run pkg-config integration test
+        run: |
+          cd test/test_pkgconfig
+          make run-shared
+
+      # A static build puts BLAS/LAPACK in Libs.private, since a static
+      # consumer (unlike a shared one) must link them itself; installed to
+      # its own prefix so it doesn't clobber the shared install above.
+      - name: Install Basix (static)
+        run: |
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Developer -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_INSTALL_PREFIX=$PWD/static-install -B build-dir-static -S cpp
+          cmake --build build-dir-static
+          cmake --install build-dir-static
+          test -n "$(find static-install -name libbasix.a -print -quit)"
+      - name: Run pkg-config integration test (static)
+        run: |
+          cd test/test_pkgconfig
+          make clean
+          export PKG_CONFIG_PATH=$GITHUB_WORKSPACE/static-install/lib/pkgconfig:$PKG_CONFIG_PATH
+          make run-static
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Run tests

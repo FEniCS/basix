@@ -14,7 +14,14 @@
 #include "polyset.h"
 #include "quadrature.h"
 #include "sobolev-spaces.h"
+#include <array>
+#include <cassert>
 #include <concepts>
+#include <cstddef>
+#include <numeric>
+#include <stdexcept>
+#include <tuple>
+#include <vector>
 
 using namespace basix;
 
@@ -80,7 +87,9 @@ impl::mdarray_t<T, 2> make_serendipity_space_3d(int degree)
   int row_n = 0;
 
   for (int i = 0; i <= degree; ++i)
+  {
     for (int j = 0; j <= degree - i + (i == 1 || i == degree ? 1 : 0); ++j)
+    {
       for (int k = 0; k <= degree - i - j + (i == 1 || i == degree ? 1 : 0)
                                + (j == 1 || j == degree ? 1 : 0)
                                + (i + j == degree && i != 1 && i != degree
@@ -88,8 +97,12 @@ impl::mdarray_t<T, 2> make_serendipity_space_3d(int degree)
                                       ? 1
                                       : 0);
            ++k)
+      {
         wcoeffs(row_n++, i * (degree + 1) * (degree + 1) + j * (degree + 1) + k)
             = 1;
+      }
+    }
+  }
 
   assert((std::size_t)row_n == ndofs);
 
@@ -129,6 +142,18 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_2d(int degree)
       nonzero.push_back(i * (degree + 2) + j);
 
   std::vector<T> integrand(wts.size());
+
+  // Precompute pts(:,a)^degree once per a instead of recomputing it
+  // inside the (k, d) loop below.
+  std::array<std::vector<T>, 2> pow_a;
+  for (std::size_t a = 0; a < 2; ++a)
+  {
+    pow_a[a].assign(wts.size(), 1.0);
+    for (int i = 0; i < degree; ++i)
+      for (std::size_t j = 0; j < wts.size(); ++j)
+        pow_a[a][j] *= pts(j, a);
+  }
+
   for (std::size_t k = 0; k < nonzero.size(); ++k)
   {
     for (std::size_t d = 0; d < 2; ++d)
@@ -159,9 +184,8 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_2d(int degree)
             integrand[i] *= pts(i, 1);
         }
 
-        for (int i = 0; i < degree; ++i)
-          for (std::size_t j = 0; j < integrand.size(); ++j)
-            integrand[j] *= pts(j, a);
+        for (std::size_t j = 0; j < integrand.size(); ++j)
+          integrand[j] *= pow_a[a][j];
 
         wcoeffs(2 * nv + a, psize * d + nonzero[k])
             = std::reduce(integrand.begin(), integrand.end(), 0.0);
@@ -208,8 +232,7 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_3d(int degree)
         for (int d = 0; d < 3; ++d)
         {
           wcoeffs(row_n++, d * psize + i * (degree + 2) * (degree + 2)
-                               + j * (degree + 2) + k)
-              = 1;
+                               + j * (degree + 2) + k) = 1;
         }
       }
     }
@@ -230,6 +253,31 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_3d(int degree)
   }
 
   std::vector<T> integrand(wts.size());
+
+  // Precompute pts(:,dim1(a))^index * pts(:,dim2(a))^(degree-index) once
+  // per (a, index) instead of recomputing it inside the (k, d) loop
+  // below.
+  constexpr std::array<std::array<int, 2>, 3> pow_dims{
+      {{1, 2}, {0, 2}, {0, 1}}};
+  std::array<std::vector<std::vector<T>>, 3> pow_factor;
+  for (std::size_t a = 0; a < 3; ++a)
+  {
+    const int dim1 = pow_dims[a][0];
+    const int dim2 = pow_dims[a][1];
+    pow_factor[a].resize(degree + 1);
+    for (int index = 0; index <= degree; ++index)
+    {
+      std::vector<T>& p = pow_factor[a][index];
+      p.assign(wts.size(), 1.0);
+      for (int i = 0; i < index; ++i)
+        for (std::size_t j = 0; j < wts.size(); ++j)
+          p[j] *= pts(j, dim1);
+      for (int i = 0; i < degree - index; ++i)
+        for (std::size_t j = 0; j < wts.size(); ++j)
+          p[j] *= pts(j, dim2);
+    }
+  }
+
   for (std::size_t k = 0; k < nonzero.size(); ++k)
   {
     for (std::size_t d = 0; d < 3; ++d)
@@ -258,17 +306,6 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_3d(int degree)
               for (std::size_t i = 0; i < integrand.size(); ++i)
                 integrand[i] *= pts(i, 2);
             }
-
-            for (int i = 0; i < index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 1);
-            }
-            for (int i = 0; i < degree - index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 2);
-            }
           }
           else if (a == 1)
           {
@@ -286,17 +323,6 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_3d(int degree)
             {
               for (std::size_t i = 0; i < integrand.size(); ++i)
                 integrand[i] *= -pts(i, 2);
-            }
-
-            for (int i = 0; i < index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 0);
-            }
-            for (int i = 0; i < degree - index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 2);
             }
           }
           else if (a == 2)
@@ -316,18 +342,11 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_3d(int degree)
               for (std::size_t i = 0; i < integrand.size(); ++i)
                 integrand[i] *= -(degree + 2) * pts(i, 2);
             }
-
-            for (int i = 0; i < index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 0);
-            }
-            for (int i = 0; i < degree - index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 1);
-            }
           }
+
+          const std::vector<T>& p = pow_factor[a][index];
+          for (std::size_t i = 0; i < integrand.size(); ++i)
+            integrand[i] *= p[i];
 
           wcoeffs(3 * nv + 3 * index + a, psize * d + nonzero[k])
               = std::reduce(integrand.begin(), integrand.end(), 0.0);
@@ -376,6 +395,18 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_2d(int degree)
       nonzero.push_back(i * (degree + 2) + j);
 
   std::vector<T> integrand(wts.size());
+
+  // Precompute pts(:,a)^degree for a = 0, 1 once, see the identical
+  // hoist in make_serendipity_div_space_2d above for the rationale.
+  std::array<std::vector<T>, 2> pow_a;
+  for (std::size_t a = 0; a < 2; ++a)
+  {
+    pow_a[a].assign(wts.size(), 1.0);
+    for (int i = 0; i < degree; ++i)
+      for (std::size_t j = 0; j < wts.size(); ++j)
+        pow_a[a][j] *= pts(j, a);
+  }
+
   for (std::size_t k = 0; k < nonzero.size(); ++k)
   {
     for (std::size_t d = 0; d < 2; ++d)
@@ -406,11 +437,8 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_2d(int degree)
             integrand[i] *= -(degree + 1) * pts(i, 0);
         }
 
-        for (int i = 0; i < degree; ++i)
-        {
-          for (std::size_t i = 0; i < integrand.size(); ++i)
-            integrand[i] *= pts(i, a);
-        }
+        for (std::size_t i = 0; i < integrand.size(); ++i)
+          integrand[i] *= pow_a[a][i];
 
         wcoeffs(2 * nv + a, psize * d + nonzero[k])
             = std::reduce(integrand.begin(), integrand.end(), 0.0);
@@ -459,8 +487,7 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
         for (int d = 0; d < 3; ++d)
         {
           wcoeffs(row_n++, d * psize + i * (degree + 2) * (degree + 2)
-                               + j * (degree + 2) + k)
-              = 1;
+                               + j * (degree + 2) + k) = 1;
         }
       }
     }
@@ -481,6 +508,31 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
   }
 
   std::vector<T> integrand(wts.size());
+
+  // Precompute pts(:,dim1(a))^index * pts(:,dim2(a))^(degree-1-index), see
+  // make_serendipity_div_space_3d above; a negative loop bound below
+  // yields zero extra multiplications, as before.
+  constexpr std::array<std::array<int, 2>, 3> pow_dims{
+      {{0, 2}, {1, 2}, {0, 1}}};
+  std::array<std::vector<std::vector<T>>, 3> pow_factor;
+  for (std::size_t a = 0; a < 3; ++a)
+  {
+    const int dim1 = pow_dims[a][0];
+    const int dim2 = pow_dims[a][1];
+    pow_factor[a].resize(degree + 1);
+    for (int index = 0; index <= degree; ++index)
+    {
+      std::vector<T>& p = pow_factor[a][index];
+      p.assign(wts.size(), 1.0);
+      for (int i = 0; i < index; ++i)
+        for (std::size_t j = 0; j < wts.size(); ++j)
+          p[j] *= pts(j, dim1);
+      for (int i = 0; i < degree - 1 - index; ++i)
+        for (std::size_t j = 0; j < wts.size(); ++j)
+          p[j] *= pts(j, dim2);
+    }
+  }
+
   for (std::size_t k = 0; k < nonzero.size(); ++k)
   {
     for (std::size_t d = 0; d < 3; ++d)
@@ -509,16 +561,6 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
               for (std::size_t i = 0; i < integrand.size(); ++i)
                 integrand[i] *= -pts(i, 0) * pts(i, 1);
             }
-            for (int i = 0; i < index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 0);
-            }
-            for (int i = 0; i < degree - 1 - index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 2);
-            }
           }
           else if (a == 1)
           {
@@ -536,17 +578,6 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
             {
               for (std::size_t i = 0; i < integrand.size(); ++i)
                 integrand[i] *= -pts(i, 0) * pts(i, 1);
-            }
-
-            for (int i = 0; i < index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 1);
-            }
-            for (int i = 0; i < degree - 1 - index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 2);
             }
           }
           else if (a == 2)
@@ -566,17 +597,11 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
               for (std::size_t i = 0; i < integrand.size(); ++i)
                 integrand[i] *= 0;
             }
-            for (int i = 0; i < index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 0);
-            }
-            for (int i = 0; i < degree - 1 - index; ++i)
-            {
-              for (std::size_t i = 0; i < integrand.size(); ++i)
-                integrand[i] *= pts(i, 1);
-            }
           }
+
+          const std::vector<T>& p = pow_factor[a][index];
+          for (std::size_t i = 0; i < integrand.size(); ++i)
+            integrand[i] *= p[i];
 
           wcoeffs(3 * nv + 3 * index + a, psize * d + nonzero[k])
               = std::reduce(integrand.begin(), integrand.end(), 0.0);
@@ -586,7 +611,34 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
   }
 
   int c = 3 * nv + (degree > 1 ? 3 : 2) * degree;
-  std::vector<std::array<int, 3>> indices;
+
+  // Precompute, for each (d, i) pair below, the d2-loop factor (a product
+  // of pts(:,d2)^i[d2], one power reduced and scaled by i[d2]) instead of
+  // recomputing it inside the k loop.
+  auto compute_d_factor
+      = [&wts, &pts](int d, const std::array<int, 3>& i) -> std::vector<T>
+  {
+    std::vector<T> p(wts.size(), 1.0);
+    for (int d2 = 0; d2 < 3; ++d2)
+    {
+      if (d == d2)
+      {
+        for (std::size_t j = 0; j < wts.size(); ++j)
+          p[j] *= i[d2];
+        for (int j = 0; j < i[d2] - 1; ++j)
+          for (std::size_t j2 = 0; j2 < wts.size(); ++j2)
+            p[j2] *= pts(j2, d2);
+      }
+      else
+      {
+        for (int j = 0; j < i[d2]; ++j)
+          for (std::size_t j2 = 0; j2 < wts.size(); ++j2)
+            p[j2] *= pts(j2, d2);
+      }
+    }
+    return p;
+  };
+
   for (int s = 1; s <= 3; ++s)
   {
     for (int i0 = 0; i0 <= s + degree + 1; ++i0)
@@ -599,33 +651,17 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
         {
           std::array<int, 3> i = {i0, i1, s + degree + 1 - i0 - i1};
 
+          std::array<std::vector<T>, 3> d_factor
+              = {compute_d_factor(0, i), compute_d_factor(1, i),
+                 compute_d_factor(2, i)};
+
           for (std::size_t k = 0; k < nonzero.size(); ++k)
           {
             for (int d = 0; d < 3; ++d)
             {
+              const std::vector<T>& p = d_factor[d];
               for (std::size_t j = 0; j < integrand.size(); ++j)
-                integrand[j] = wts[j] * Pq(0, nonzero[k], j);
-              for (int d2 = 0; d2 < 3; ++d2)
-              {
-                if (d == d2)
-                {
-                  for (std::size_t j = 0; j < integrand.size(); ++j)
-                    integrand[j] *= i[d2];
-                  for (int j = 0; j < i[d2] - 1; ++j)
-                  {
-                    for (std::size_t j = 0; j < integrand.size(); ++j)
-                      integrand[j] *= pts(j, d2);
-                  }
-                }
-                else
-                {
-                  for (int j = 0; j < i[d2]; ++j)
-                  {
-                    for (std::size_t j = 0; j < integrand.size(); ++j)
-                      integrand[j] *= pts(j, d2);
-                  }
-                }
-              }
+                integrand[j] = wts[j] * Pq(0, nonzero[k], j) * p[j];
 
               wcoeffs(c, psize * d + nonzero[k])
                   = std::reduce(integrand.begin(), integrand.end(), 0.0);
@@ -651,7 +687,7 @@ FiniteElement<T> create_legendre_dpc(cell::type celltype, int degree,
                                      bool discontinuous)
 {
   if (!discontinuous)
-    throw std::runtime_error("Legendre variant must be discontinuous");
+    throw std::invalid_argument("Legendre variant must be discontinuous");
 
   cell::type simplex_type;
   switch (celltype)
@@ -663,7 +699,7 @@ FiniteElement<T> create_legendre_dpc(cell::type celltype, int degree,
     simplex_type = cell::type::tetrahedron;
     break;
   default:
-    throw std::runtime_error("Invalid cell type");
+    throw std::invalid_argument("Invalid cell type");
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -783,7 +819,7 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
       return to_mdarray(data, shape);
     }
     default:
-      throw std::runtime_error("Invalid cell type");
+      throw std::invalid_argument("Invalid cell type");
     }
   }
   else if (variant == element::dpc_variant::horizontal_equispaced
@@ -846,7 +882,7 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
       return pts;
     }
     default:
-      throw std::runtime_error("Invalid cell type");
+      throw std::invalid_argument("Invalid cell type");
     }
   }
   else if (variant == element::dpc_variant::diagonal_equispaced
@@ -940,11 +976,11 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
       return pts;
     }
     default:
-      throw std::runtime_error("Invalid cell type");
+      throw std::invalid_argument("Invalid cell type");
     }
   }
   else
-    throw std::runtime_error("Unsupported_variant");
+    throw std::invalid_argument("Unsupported_variant");
 }
 //----------------------------------------------------------------------------
 } // namespace
@@ -957,12 +993,12 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
                                              bool discontinuous)
 {
   if (degree == 0)
-    throw std::runtime_error("Cannot create degree 0 serendipity");
+    throw std::invalid_argument("Cannot create degree 0 serendipity");
 
   if (celltype != cell::type::interval and celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Invalid celltype");
+    throw std::invalid_argument("Invalid celltype");
   }
 
   if (lvariant == element::lagrange_variant::unset)
@@ -970,8 +1006,11 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
     if (degree < 3)
       lvariant = element::lagrange_variant::equispaced;
     else
-      throw std::runtime_error("serendipity elements of degree > 2 need to be "
-                               "given a Lagrange variant.");
+    {
+      throw std::invalid_argument(
+          "serendipity elements of degree > 2 need to be "
+          "given a Lagrange variant.");
+    }
   }
 
   if (dvariant == element::dpc_variant::unset
@@ -980,8 +1019,10 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
     if (degree == 4)
       dvariant = element::dpc_variant::simplex_equispaced;
     if (degree > 4)
-      throw std::runtime_error(
+    {
+      throw std::invalid_argument(
           "serendipity elements of degree > 4 need to be given a DPC variant.");
+    }
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -1090,7 +1131,7 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
   }
   else
   {
-    throw std::runtime_error("Unsupported tdim");
+    throw std::invalid_argument("Unsupported tdim");
   }
 
   std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
@@ -1125,7 +1166,7 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
   // Only tabulate for scalar. Vector spaces can easily be built from
   // the scalar space.
   if (!discontinuous)
-    throw std::runtime_error("Cannot create a continuous DPC element.");
+    throw std::invalid_argument("Cannot create a continuous DPC element.");
 
   if (variant == element::dpc_variant::unset)
   {
@@ -1133,7 +1174,7 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
       variant = element::dpc_variant::simplex_equispaced;
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "DPC elements of degree > 0 need to be given a variant.");
     }
   }
@@ -1148,7 +1189,7 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
     simplex_type = cell::type::tetrahedron;
     break;
   default:
-    throw std::runtime_error("Invalid cell type");
+    throw std::invalid_argument("Invalid cell type");
   }
 
   if (variant == element::dpc_variant::legendre)
@@ -1176,8 +1217,7 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
         for (int k = 0; k <= degree - i - j; ++k)
         {
           wcoeffs(row_n++,
-                  i * (degree + 1) * (degree + 1) + j * (degree + 1) + k)
-              = 1;
+                  i * (degree + 1) * (degree + 1) + j * (degree + 1) + k) = 1;
         }
       }
     }
@@ -1215,12 +1255,12 @@ FiniteElement<T> element::create_serendipity_div(
     element::dpc_variant dvariant, bool discontinuous)
 {
   if (degree == 0)
-    throw std::runtime_error("Cannot create degree 0 serendipity");
+    throw std::invalid_argument("Cannot create degree 0 serendipity");
 
   if (celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Invalid celltype");
+    throw std::invalid_argument("Invalid celltype");
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -1289,7 +1329,7 @@ FiniteElement<T> element::create_serendipity_div(
     wshape = {w.extent(0), w.extent(1)};
   }
   else
-    throw std::runtime_error("Unsupported tdim");
+    throw std::invalid_argument("Unsupported tdim");
 
   std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
   std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
@@ -1320,12 +1360,12 @@ FiniteElement<T> element::create_serendipity_curl(
     element::dpc_variant dvariant, bool discontinuous)
 {
   if (degree == 0)
-    throw std::runtime_error("Cannot create degree 0 serendipity");
+    throw std::invalid_argument("Cannot create degree 0 serendipity");
 
   if (celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Invalid celltype");
+    throw std::invalid_argument("Invalid celltype");
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -1353,7 +1393,7 @@ FiniteElement<T> element::create_serendipity_curl(
   }
   else
   {
-    throw std::runtime_error("Unsupported tdim");
+    throw std::invalid_argument("Unsupported tdim");
   }
 
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;

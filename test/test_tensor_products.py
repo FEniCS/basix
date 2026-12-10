@@ -26,7 +26,7 @@ def tensor_product(*data):
 def test_tensor_product_factorisation(cell_type, degree, element_type, element_args):
     try:
         element = basix.create_tp_element(element_type, cell_type, degree, *element_args)
-    except RuntimeError:
+    except ValueError:
         # These elements should have a factorisation
         if (
             cell_type in [basix.CellType.quadrilateral, basix.CellType.hexahedron]
@@ -57,7 +57,7 @@ def test_tensor_product_factorisation(cell_type, degree, element_type, element_a
                     e.tabulate(d, p.reshape(1, -1))[d, 0, :, 0] for e, p, d in zip(fs, point, ds)
                 ]
                 values2 = tensor_product(*evals)
-            assert np.allclose(values1, values2)
+                assert np.allclose(values1, values2)
 
 
 @pytest.mark.parametrize("degree", range(1, 9))

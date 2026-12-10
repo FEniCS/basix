@@ -8,6 +8,8 @@ import pytest
 import basix
 from basix import ElementFamily
 
+from .utils import cached_create_element
+
 elements = [
     (ElementFamily.P, [basix.LagrangeVariant.equispaced]),
     (ElementFamily.P, [basix.LagrangeVariant.gll_warped]),
@@ -61,24 +63,24 @@ def test_continuity_interval_facet(degree, element, variant):
     elements = {}
     for cell in [basix.CellType.triangle, basix.CellType.quadrilateral]:
         try:
-            elements[cell] = basix.create_element(element, cell, degree, *variant)
-        except RuntimeError:
+            elements[cell] = cached_create_element(element, cell, degree, tuple(variant))
+        except ValueError:
             pass
 
     if len(elements) <= 1:
         pytest.skip()
 
     facets = [
-        [
+        (
             np.array([0, 0]),
             np.array([1, 0]),
             {basix.CellType.triangle: 2, basix.CellType.quadrilateral: 0},
-        ],
-        [
+        ),
+        (
             np.array([0, 0]),
             np.array([0, 1]),
             {basix.CellType.triangle: 1, basix.CellType.quadrilateral: 1},
-        ],
+        ),
     ]
 
     for start, end, cellmap in facets:
@@ -99,35 +101,34 @@ def test_continuity_interval_facet(degree, element, variant):
 def test_continuity_triangle_facet(degree, element, variant):
     """Test continuity between neighbouring cells of different types."""
     elements = {}
-    # , basix.CellType.pyramid]:
-    for cell in [basix.CellType.tetrahedron, basix.CellType.prism]:
+    for cell in [basix.CellType.tetrahedron, basix.CellType.prism, basix.CellType.pyramid]:
         try:
-            elements[cell] = basix.create_element(element, cell, degree, *variant)
-        except RuntimeError:
+            elements[cell] = cached_create_element(element, cell, degree, tuple(variant))
+        except ValueError:
             pass
 
     if len(elements) <= 1:
         pytest.skip()
 
     facets = [
-        [
+        (
             np.array([0, 0, 0]),
             np.array([1, 0, 0]),
             np.array([0, 1, 0]),
             {basix.CellType.tetrahedron: 3, basix.CellType.prism: 0},
-        ],
-        [
+        ),
+        (
             np.array([0, 0, 0]),
             np.array([1, 0, 0]),
             np.array([0, 0, 1]),
             {basix.CellType.tetrahedron: 2, basix.CellType.pyramid: 1},
-        ],
-        [
+        ),
+        (
             np.array([0, 0, 0]),
             np.array([0, 1, 0]),
             np.array([0, 0, 1]),
             {basix.CellType.tetrahedron: 1, basix.CellType.pyramid: 2},
-        ],
+        ),
     ]
 
     for v0, v1, v2, cellmap in facets:
@@ -151,38 +152,37 @@ def test_continuity_triangle_facet(degree, element, variant):
 def test_continuity_quadrilateral_facet(degree, element, variant):
     """Test continuity between neighbouring cells of different types."""
     elements = {}
-    # , basix.CellType.pyramid]:
-    for cell in [basix.CellType.hexahedron, basix.CellType.prism]:
+    for cell in [basix.CellType.hexahedron, basix.CellType.prism, basix.CellType.pyramid]:
         try:
-            elements[cell] = basix.create_element(element, cell, degree, *variant)
-        except RuntimeError:
+            elements[cell] = cached_create_element(element, cell, degree, tuple(variant))
+        except ValueError:
             pass
 
     if len(elements) <= 1:
         pytest.skip()
 
     facets = [
-        [
+        (
             np.array([0, 0, 0]),
             np.array([1, 0, 0]),
             np.array([0, 1, 0]),
             np.array([1, 1, 0]),
             {basix.CellType.hexahedron: 0, basix.CellType.pyramid: 0},
-        ],
-        [
+        ),
+        (
             np.array([0, 0, 0]),
             np.array([1, 0, 0]),
             np.array([0, 0, 1]),
             np.array([1, 0, 1]),
             {basix.CellType.hexahedron: 1, basix.CellType.prism: 1},
-        ],
-        [
+        ),
+        (
             np.array([0, 0, 0]),
             np.array([0, 1, 0]),
             np.array([0, 0, 1]),
             np.array([0, 1, 1]),
             {basix.CellType.hexahedron: 2, basix.CellType.prism: 2},
-        ],
+        ),
     ]
 
     for v0, v1, v2, v3, cellmap in facets:

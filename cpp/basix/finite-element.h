@@ -12,13 +12,17 @@
 #include "precompute.h"
 #include "sobolev-spaces.h"
 #include <array>
+#include <cassert>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -288,8 +292,6 @@ public:
   /// @param[in] cell_type The cell type
   /// @param[in] poly_type The polyset type
   /// @param[in] degree The degree of the element
-  /// @param[in] interpolation_nderivs The number of derivatives that
-  /// need to be used during interpolation
   /// @param[in] value_shape The value shape of the element
   /// @param[in] wcoeffs Matrices for the kth value index containing the
   /// expansion coefficients defining a polynomial basis spanning the
@@ -299,6 +301,8 @@ public:
   /// index, point index, dim)
   /// @param[in] M The interpolation matrices. Indices are (tdim, entity
   /// index, dof, vs, point_index, derivative)
+  /// @param[in] interpolation_nderivs The number of derivatives that
+  /// need to be used during interpolation
   /// @param[in] map_type The type of map to be used to map values from
   /// the reference to a cell
   /// @param[in] sobolev_space The underlying Sobolev space for the
@@ -308,9 +312,9 @@ public:
   /// @param[in] embedded_subdegree The highest degree n such that
   /// a Lagrange (or vector Lagrange) element of degree n is a subspace
   /// of this element
-  /// @param[in] embedded_superdegree The highest degree n such that at least
-  /// one polynomial of degree n is included in this element's
-  /// polymonial set
+  /// @param[in] embedded_superdegree The lowest degree n such that
+  /// this element's polynomial set is a subspace of a Lagrange (or
+  /// vector Lagrange) element of degree n
   /// @param[in] lvariant The Lagrange variant of the element
   /// @param[in] dvariant The DPC variant of the element
   /// @param[in] dof_ordering DOF reordering: a mapping from the
@@ -327,6 +331,62 @@ public:
                 element::lagrange_variant lvariant,
                 element::dpc_variant dvariant,
                 std::vector<int> dof_ordering = {});
+
+  /// @brief Construct a finite element with base transformations given
+  /// as permutations.
+  ///
+  /// @param[in] family The element family
+  /// @param[in] cell_type The cell type
+  /// @param[in] poly_type The polyset type
+  /// @param[in] degree The degree of the element
+  /// @param[in] value_shape The value shape of the element
+  /// @param[in] wcoeffs Matrices for the kth value index containing the
+  /// expansion coefficients defining a polynomial basis spanning the
+  /// polynomial space for this element. Shape is (dim(finite element
+  /// polyset), dim(Legendre polynomials))
+  /// @param[in] x Interpolation points. Indices are (tdim, entity
+  /// index, point index, dim)
+  /// @param[in] M The interpolation matrices. Indices are (tdim, entity
+  /// index, dof, vs, point_index, derivative)
+  /// @param[in] interpolation_nderivs The number of derivatives that
+  /// need to be used during interpolation
+  /// @param[in] map_type The type of map to be used to map values from
+  /// the reference to a cell
+  /// @param[in] sobolev_space The underlying Sobolev space for the
+  /// element
+  /// @param[in] discontinuous Indicates whether or not this is the
+  /// discontinuous version of the element
+  /// @param[in] embedded_subdegree The highest degree n such that
+  /// a Lagrange (or vector Lagrange) element of degree n is a subspace
+  /// of this element
+  /// @param[in] embedded_superdegree The lowest degree n such that
+  /// this element's polynomial set is a subspace of a Lagrange (or
+  /// vector Lagrange) element of degree n
+  /// @param[in] lvariant The Lagrange variant of the element
+  /// @param[in] dvariant The DPC variant of the element
+  /// @param[in] dof_ordering DOF reordering: a mapping from the
+  /// reference order to a new permuted order
+  /// @param[in] permutations Base transformations of the DOFs of each
+  /// sub-entity type. Transformation `i` of sub-entity type `t` is the
+  /// matrix `P` with `P(r, permutations[t][i][r]) = 1` for each row `r`
+  /// and zeros elsewhere. Each sub-entity type of dimension 1 to tdim - 1
+  /// has one transformation if it is an interval (reflection) and two
+  /// otherwise (rotation, then reflection), each of size equal to the
+  /// number of DOFs on that sub-entity. If empty, the base
+  /// transformations are computed from `x` and `M`.
+  /// @throws std::invalid_argument if `permutations` is not empty and does
+  /// not have this structure.
+  FiniteElement(
+      element::family family, cell::type cell_type, polyset::type poly_type,
+      int degree, const std::vector<std::size_t>& value_shape,
+      mdspan_t<const F, 2> wcoeffs,
+      const std::array<std::vector<mdspan_t<const F, 2>>, 4>& x,
+      const std::array<std::vector<mdspan_t<const F, 4>>, 4>& M,
+      int interpolation_nderivs, maps::type map_type,
+      sobolev::space sobolev_space, bool discontinuous, int embedded_subdegree,
+      int embedded_superdegree, element::lagrange_variant lvariant,
+      element::dpc_variant dvariant, std::vector<int> dof_ordering,
+      std::map<cell::type, std::vector<std::vector<std::size_t>>> permutations);
 
   /// Copy constructor
   FiniteElement(const FiniteElement& element) = default;
@@ -345,18 +405,24 @@ public:
 
   /// @brief Check if two elements are the same
   /// @note This operator compares the element properties, e.g. family,
-  /// degree, etc, and not computed numerical data
+  /// degree, etc, and not computed numerical data. Custom elements are
+  /// compared on the exact data that defines them.
   /// @return True if elements are the same
   bool operator==(const FiniteElement& e) const;
 
-  /// Get a unique hash of this element
+  /// @brief Hash of this element.
+  /// @note Equal elements, as compared by `operator==`, have equal
+  /// hashes.
+  /// @return The hash
   std::size_t hash() const;
 
   /// @brief Array shape for tabulate basis values and derivatives at
   /// set of points.
   ///
   /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
+  /// compute. Use 0 for the basis functions only. Throws if `nd`, or
+  /// the number of derivatives, does not fit in an `int` (which
+  /// includes a negative `int` converted to `std::size_t`).
   /// @param[in] num_points Number of points that basis will be computed
   /// at.
   /// @return The shape of the array to will filled when passed to
@@ -364,67 +430,18 @@ public:
   std::array<std::size_t, 4> tabulate_shape(std::size_t nd,
                                             std::size_t num_points) const
   {
-    std::size_t ndsize = 1;
-    for (std::size_t i = 1; i <= nd; ++i)
-      ndsize *= (_cell_tdim + i);
-    for (std::size_t i = 1; i <= nd; ++i)
-      ndsize /= i;
+    // A negative int converted to std::size_t also lands here
+    if (nd > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    {
+      throw std::invalid_argument(
+          "Derivative order must be non-negative and fit in an int.");
+    }
+    std::size_t ndsize = polyset::nderivs(_cell_type, static_cast<int>(nd));
     std::size_t vs = std::accumulate(_value_shape.begin(), _value_shape.end(),
-                                     1, std::multiplies{});
+                                     std::size_t{1}, std::multiplies{});
     std::size_t ndofs = _coeffs.second[0];
     return {ndsize, num_points, ndofs, vs};
   }
-
-  /// @brief Compute basis values and derivatives at set of points.
-  ///
-  /// @note The version of tabulate() with the basis data as an out
-  /// argument should be preferred for repeated call where performance
-  /// is critical.
-  ///
-  /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
-  /// @param[in] x The points at which to compute the basis functions.
-  /// The shape of x is (number of points, geometric dimension).
-  /// @return The basis functions (and derivatives). The shape is
-  /// (derivative, point, basis fn index, value index).
-  /// - The first index is the derivative, with higher derivatives are
-  /// stored in triangular (2D) or tetrahedral (3D) ordering, ie for
-  /// the (x,y) derivatives in 2D: (0,0), (1,0), (0,1), (2,0), (1,1),
-  /// (0,2), (3,0)... The function basix::indexing::idx can be used to find the
-  /// appropriate derivative.
-  /// - The second index is the point index
-  /// - The third index is the basis function index
-  /// - The fourth index is the basis function component. Its has size
-  /// one for scalar basis functions.
-  std::pair<std::vector<F>, std::array<std::size_t, 4>>
-  tabulate(int nd, impl::mdspan_t<const F, 2> x) const;
-
-  /// @brief Compute basis values and derivatives at set of points.
-  ///
-  /// @note The version of tabulate() with the basis data as an out
-  /// argument should be preferred for repeated call where performance
-  /// is critical
-  ///
-  /// @param[in] nd The order of derivatives, up to and including, to
-  /// compute. Use 0 for the basis functions only.
-  /// @param[in] x The points at which to compute the basis functions
-  /// (row-major storage).
-  /// @param[in] shape The shape `(number of points, geometric
-  /// dimension)` of the `x` array.
-  /// @return The basis functions (and derivatives). The shape is
-  /// (derivative, point, basis fn index, value index).
-  /// - The first index is the derivative, with higher derivatives are
-  /// stored in triangular (2D) or tetrahedral (3D) ordering, ie for
-  /// the (x,y) derivatives in 2D: (0,0), (1,0), (0,1), (2,0), (1,1),
-  /// (0,2), (3,0)... The function indexing::idx can be used to find the
-  /// appropriate derivative.
-  /// - The second index is the point index
-  /// - The third index is the basis function index
-  /// - The fourth index is the basis function component. Its has size
-  /// one for scalar basis functions.
-  std::pair<std::vector<F>, std::array<std::size_t, 4>>
-  tabulate(int nd, std::span<const F> x,
-           std::array<std::size_t, 2> shape) const;
 
   /// @brief Compute basis values and derivatives at set of points.
   ///
@@ -446,8 +463,12 @@ public:
   /// find the appropriate derivative.
   /// - The second index is the point index
   /// - The third index is the basis function index
-  /// - The fourth index is the basis function component. Its has size
+  /// - The fourth index is the basis function component. It has size
   /// one for scalar basis functions.
+  ///
+  /// @throws std::invalid_argument if `nd` is negative, or if `basis` has
+  /// too few derivative rows or a point, basis function or value extent
+  /// that differs from tabulate_shape().
   ///
   /// @todo Remove all internal dynamic memory allocation, pass scratch
   /// space as required
@@ -477,8 +498,11 @@ public:
   /// appropriate derivative.
   /// - The second index is the point index
   /// - The third index is the basis function index
-  /// - The fourth index is the basis function component. Its has size
+  /// - The fourth index is the basis function component. It has size
   /// one for scalar basis functions.
+  ///
+  /// @throws std::invalid_argument if `x` or `basis` has a size that does
+  /// not match its shape, or if `nd` is invalid.
   void tabulate(int nd, std::span<const F> x, std::array<std::size_t, 2> xshape,
                 std::span<F> basis) const;
 
@@ -494,9 +518,9 @@ public:
   /// @return Polynomial degree
   int degree() const { return _degree; }
 
-  /// @brief Lowest degree `n` such that the highest degree polynomial in this
-  /// element is contained in a Lagrange (or vector Lagrange) element of
-  /// degree `n`.
+  /// @brief Lowest degree `n` such that this element's polynomial set
+  /// is a subspace of a Lagrange (or vector Lagrange) element of degree
+  /// `n`.
   /// @return Polynomial degree
   int embedded_superdegree() const { return _embedded_superdegree; }
 
@@ -579,10 +603,14 @@ public:
                std::span<const F> detJ, impl::mdspan_t<const F, 3> K) const;
 
   /// @brief Map function values from a physical cell to the reference.
-  /// @param[in] u The function values on the cell
-  /// @param[in] J The Jacobian of the mapping
-  /// @param[in] detJ The determinant of the Jacobian of the mapping
-  /// @param[in] K The inverse of the Jacobian of the mapping
+  /// @param[in] u The function values on the cell. The indices are
+  /// `[Jacobian index, point index, components]`.
+  /// @param[in] J The Jacobian of the mapping. The indices are
+  /// `[Jacobian index, J_i, J_j]`.
+  /// @param[in] detJ The determinant of the Jacobian of the mapping. It
+  /// has length `J.shape(0)`.
+  /// @param[in] K The inverse of the Jacobian of the mapping. The
+  /// indices are `[Jacobian index, K_i, K_j]`.
   /// @return The function values on the reference. The indices are
   /// [Jacobian index, point index, components].
   std::pair<std::vector<F>, std::array<std::size_t, 3>>
@@ -757,7 +785,7 @@ public:
   ///                [1, 0]]
   /// ~~~~~~~~~~~~~~~~
   /// @return The base transformations for this element. The shape is
-  /// (ntranformations, ndofs, ndofs)
+  /// (ntransformations, ndofs, ndofs)
   std::pair<std::vector<F>, std::array<std::size_t, 3>>
   base_transformations() const;
 
@@ -765,7 +793,8 @@ public:
   /// @return The entity transformations for the sub-entities of this
   /// element. The shape for each cell is (ntransformations, ndofs,
   /// ndofs)
-  std::map<cell::type, std::pair<std::vector<F>, std::array<std::size_t, 3>>>
+  const std::map<cell::type,
+                 std::pair<std::vector<F>, std::array<std::size_t, 3>>>&
   entity_transformations() const
   {
     return _entity_transformations;
@@ -873,7 +902,7 @@ public:
       entity_info = cell_info >> (3 * entity_index) & 7;
       break;
     default:
-      throw std::runtime_error("Unsupported cell dimension");
+      throw std::invalid_argument("Unsupported cell dimension");
     }
     permute_subentity_closure(d, entity_info, entity_type);
   }
@@ -911,7 +940,7 @@ public:
       entity_info = cell_info >> (3 * entity_index) & 7;
       break;
     default:
-      throw std::runtime_error("Unsupported cell dimension");
+      throw std::invalid_argument("Unsupported cell dimension");
     }
     permute_subentity_closure_inv(d, entity_info, entity_type);
   }
@@ -970,7 +999,7 @@ public:
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Invalid dimension for permute_subentity_closure");
     }
   }
@@ -1025,7 +1054,7 @@ public:
     }
     else
     {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Invalid dimension for permute_subentity_closure");
     }
   }
@@ -1056,7 +1085,7 @@ public:
   /// elements, but not all.
   ///
   /// @param[in,out] u Data to transform. The shape is `(m, n)`, where
-  /// `m` is the number of dgerees-of-freedom and the storage is
+  /// `m` is the number of degrees-of-freedom and the storage is
   /// row-major.
   /// @param[in] n Number of columns in `data`.
   /// @param cell_info Permutation info for the cell
@@ -1069,7 +1098,7 @@ public:
   /// in-place.
   ///
   /// @param[in,out] u Data to transform. The shape is `(m, n)`, where
-  /// `m` is the number of dgerees-of-freedom an d the storage is
+  /// `m` is the number of degrees-of-freedom and the storage is
   /// row-major.
   /// @param[in] n Number of columns in `data`.
   /// @param[in] cell_info Permutation info for the cell,
@@ -1083,7 +1112,7 @@ public:
   /// in-place.
   ///
   /// @param[in,out] u Data to transform. The shape is `(m, n)`, where
-  /// `m` is the number of dgerees-of-freedom and the storage is
+  /// `m` is the number of degrees-of-freedom and the storage is
   /// row-major.
   /// @param[in] n Number of columns in `data`.
   /// @param[in] cell_info Permutation info for the cell.
@@ -1096,7 +1125,7 @@ public:
   /// in-place.
   ///
   /// @param[in,out] u Data to transform. The shape is `(m, n)`, where
-  /// `m` is the number of dgerees-of-freedom and the storage is
+  /// `m` is the number of degrees-of-freedom and the storage is
   /// row-major.
   /// @param[in] n Number of columns in `data`.
   /// @param[in] cell_info Permutation info for the cell.
@@ -1109,7 +1138,7 @@ public:
   /// Computes \f[ u^{T} \leftarrow u^{T} T^{T} \f] in-place.
   ///
   /// @param[in,out] u Data to transform. The shape is `(m, n)`, where
-  /// `m` is the number of dgerees-of-freedom and the storage is
+  /// `m` is the number of degrees-of-freedom and the storage is
   /// row-major.
   /// @param[in] n Number of columns in `data`.
   /// @param[in] cell_info Permutation info for the cell.
@@ -1121,7 +1150,7 @@ public:
   /// Computes \f[ u^{T} \leftarrow u^{T} T \f] in-place.
   ///
   /// @param[in,out] u Data to transform. The shape is `(m, n)`, where
-  /// `m` is the number of dgerees-of-freedom and the storage is
+  /// `m` is the number of degrees-of-freedom and the storage is
   /// row-major.
   /// @param[in] n Number of columns in `data`.
   /// @param[in] cell_info Permutation info for the cell.
@@ -1134,7 +1163,7 @@ public:
   /// Computes \f[ u^{T} \leftarrow u^{T} T^{-1} \f] in-place.
   ///
   /// @param[in,out] u Data to transform. The shape is `(m, n)`, where
-  /// `m` is the number of dgerees-of-freedom and the storage is
+  /// `m` is the number of degrees-of-freedom and the storage is
   /// row-major.
   /// @param[in] n Number of columns in `data`.
   /// @param cell_info Permutation info for the cell.
@@ -1147,7 +1176,7 @@ public:
   /// Computes \f[ u^{T} \leftarrow u^{T} T^{-T} \f] in-place.
   ///
   /// @param[in,out] u Data to transform. The shape is `(m, n)`, where
-  /// `m` is the number of dgerees-of-freedom and the storage is
+  /// `m` is the number of degrees-of-freedom and the storage is
   /// row-major.
   /// @param[in] n Number of columns in `data`.
   /// @param cell_info Permutation info for the cell.
@@ -1165,18 +1194,29 @@ public:
     return _points;
   }
 
-  /// @brief Return a matrix of weights interpolation.
+  /// @brief Return a matrix of interpolation weights.
   ///
-  /// To interpolate a function in this finite element, the functions
-  /// should be evaluated at each point given by points(). These
-  /// function values should then be multiplied by the weight matrix to
-  /// give the coefficients of the interpolated function.
+  /// To interpolate a function in this finite element, the function
+  /// and its derivatives up to interpolation_nderivs() should be
+  /// evaluated at each point given by points(). These samples should
+  /// then be multiplied by the weight matrix to give the coefficients
+  /// of the interpolated function.
   ///
-  /// The shape of the returned matrix will be `(dim, num_points *
-  /// value_size)`, where `dim` is the number of DOFs in the finite
-  /// element, `num_points` is the number of points returned by
-  /// points(), and `value_size` is the value size of the finite
-  /// element.
+  /// The shape of the returned matrix will be `(dim, value_size *
+  /// num_points * num_derivatives)`, where `dim` is the number of DOFs in the
+  /// finite element, `num_points` is the number of points returned by points(),
+  /// and `value_size` is the value size of the finite element.
+  /// `num_derivatives` counts all partial derivatives up to
+  /// interpolation_nderivs(), including the function value, in the same
+  /// order as tabulate().
+  ///
+  /// Columns are flattened in row-major order from `(component, point,
+  /// derivative)`. Function samples must be flattened in this same order.
+  /// With no derivatives, the point weights for each component of a DOF
+  /// are contiguous. The data can also be viewed without copying as a
+  /// rank-4 mdspan with shape `(dim, value_size, num_points,
+  /// num_derivatives)`. For per-entity interpolation tensors, see M()
+  /// and x(). The examples below use elements with no derivative DOFs.
   ///
   /// For example, to interpolate into a Lagrange space, the following
   /// should be done:
@@ -1211,11 +1251,11 @@ public:
   ///     values = vector(pts.shape(0))
   ///     FOR i, p IN ENUMERATE(pts):
   ///         values[i] = f.evaluate_at(p)[b]
-  ///     coefficients[::block_size] = i_m * values
+  ///     coefficients[b::block_size] = i_m * values
   /// \endcode
   ///
-  /// @return The interpolation matrix. Shape is `(ndofs, number of
-  /// interpolation points)`.
+  /// @return The interpolation matrix. Shape is `(dim(), value_size *
+  /// num_points * num_derivatives)`.
   const std::pair<std::vector<F>, std::array<std::size_t, 2>>&
   interpolation_matrix() const
   {
@@ -1268,7 +1308,7 @@ public:
   /// element.
   ///
   /// @return Coefficient matrix. Shape is `(dim(finite element polyset),
-  /// dim(Lagrange polynomials))`.
+  /// dim(Legendre polynomials))`.
   const std::pair<std::vector<F>, std::array<std::size_t, 2>>& wcoeffs() const
   {
     return _wcoeffs;
@@ -1298,7 +1338,7 @@ public:
   /// \code{.pseudo}
   /// matrix = element.M()[d][e]
   /// pts = element.x()[d][e]
-  /// nderivs = element
+  /// nderivs = element.interpolation_nderivs()
   /// values = f.eval_derivs(nderivs, pts)
   /// result = ZEROS(matrix.shape(0))
   /// FOR i IN RANGE(matrix.shape(0)):
@@ -1317,8 +1357,7 @@ public:
   /// entities that are not edges, the entries in `x()` and `M()` for a degree 1
   /// RT element would have size 0.
   ///
-  /// These matrices are only stored for custom elements. This function will
-  /// throw an exception if called on a non-custom element
+  /// These matrices are available for both built-in and custom elements.
   /// @return The interpolation matrices. The indices of this data are `(tdim,
   /// entity index, dof, vs, point_index, derivative)`.
   const std::array<
@@ -1330,7 +1369,11 @@ public:
 
   /// @brief Get the matrix of coefficients.
   ///
-  /// @return The coefficient matrix. Shape is `(ndofs, ndofs)`.
+  /// @return The coefficient matrix. Shape is `(ndofs, dim(Legendre
+  /// polynomials))`; it is only square (`ndofs == dim(Legendre
+  /// polynomials)`) for elements, such as Lagrange, whose polynomial
+  /// set spans the full space of Legendre polynomials up to the
+  /// element's degree.
   const std::pair<std::vector<F>, std::array<std::size_t, 2>>&
   coefficient_matrix() const
   {
@@ -1381,7 +1424,11 @@ public:
   /// @brief The number of derivatives needed when interpolating
   int interpolation_nderivs() const { return _interpolation_nderivs; }
 
-  /// @brief Get dof layout
+  /// @brief Get the mapping from the reference-element DOF ordering to
+  /// the custom DOF ordering supplied at construction (empty if none
+  /// was supplied).
+  /// @return Vector `v` such that reference DOF `i` is placed at
+  /// position `v[i]` in the custom ordering.
   const std::vector<int>& dof_ordering() const { return _dof_ordering; }
 
 private:
@@ -1561,7 +1608,16 @@ private:
   std::array<array4_t, 4> _M;
 };
 
-/// Create a custom finite element
+/// @brief Create a custom finite element.
+///
+/// @note The DOF transformations are computed from a single
+/// representative sub-entity of each type and applied to every
+/// sub-entity of that type, so all sub-entities of the same type must
+/// carry the same number of DOFs. An element that attaches, say,
+/// different numbers of DOFs to different edges of a cell, as an
+/// anisotropic tensor-product element on a hexahedron does, cannot be
+/// represented and is rejected.
+///
 /// @param[in] cell_type The cell type
 /// @param[in] value_shape The value shape of the element
 /// @param[in] wcoeffs Matrices for the kth value index containing the
@@ -1582,8 +1638,9 @@ private:
 /// @param[in] embedded_subdegree The highest degree n such that a
 /// Lagrange (or vector Lagrange) element of degree n is a subspace of this
 /// element
-/// @param[in] embedded_superdegree The degree of a polynomial in this element's
-/// polyset
+/// @param[in] embedded_superdegree The lowest degree n such that this
+/// element's polynomial set is a subspace of a Lagrange (or vector
+/// Lagrange) element of degree n
 /// @param[in] poly_type The type of polyset to use for this element
 /// @return A custom finite element
 template <std::floating_point T>
@@ -1612,7 +1669,7 @@ FiniteElement<T> create_element(element::family family, cell::type cell,
                                 int degree, element::lagrange_variant lvariant,
                                 element::dpc_variant dvariant,
                                 bool discontinuous,
-                                std::vector<int> dof_ordering = {});
+                                const std::vector<int>& dof_ordering = {});
 
 /// Get the tensor product DOF ordering for an element
 /// @param[in] family The element family
@@ -1642,7 +1699,8 @@ tp_dof_ordering(element::family family, cell::type cell, int degree,
 /// same DOFs, but they will all be associated with the interior of the cell.
 /// @return A vector containing the dof ordering
 std::vector<int> lex_dof_ordering(element::family family, cell::type cell,
-                                  int degree, element::lagrange_variant lvariant,
+                                  int degree,
+                                  element::lagrange_variant lvariant,
                                   element::dpc_variant dvariant,
                                   bool discontinuous);
 
@@ -1657,7 +1715,7 @@ std::vector<int> lex_dof_ordering(element::family family, cell::type cell,
 /// between cells points of the element. The discontinuous element will have the
 /// same DOFs, but they will all be associated with the interior of the cell.
 /// @param[in] dof_ordering The ordering of the DOFs
-/// @return An optioanl list of lists of finite element factors if family has
+/// @return An optional list of lists of finite element factors if family has
 /// tensor structure
 template <std::floating_point T>
 std::optional<std::vector<std::vector<FiniteElement<T>>>>
@@ -1908,7 +1966,7 @@ void FiniteElement<F>::Tt_apply_right(std::span<T> u, int n,
   else
   {
     transform_data<T, false>(u, n, cell_info, _etrans,
-                             precompute::apply_tranpose_matrix_right<F, T>);
+                             precompute::apply_transpose_matrix_right<F, T>);
   }
 }
 //-----------------------------------------------------------------------------
@@ -1932,7 +1990,7 @@ void FiniteElement<F>::Tinv_apply_right(std::span<T> u, int n,
   else
   {
     transform_data<T, false>(u, n, cell_info, _etrans_invT,
-                             precompute::apply_tranpose_matrix_right<F, T>);
+                             precompute::apply_transpose_matrix_right<F, T>);
   }
 }
 //-----------------------------------------------------------------------------
@@ -1956,7 +2014,7 @@ void FiniteElement<F>::T_apply_right(std::span<T> u, int n,
   else
   {
     transform_data<T, true>(u, n, cell_info, _etransT,
-                            precompute::apply_tranpose_matrix_right<F, T>);
+                            precompute::apply_transpose_matrix_right<F, T>);
   }
 }
 //-----------------------------------------------------------------------------
@@ -1980,7 +2038,7 @@ void FiniteElement<F>::Tt_inv_apply_right(std::span<T> u, int n,
   else
   {
     transform_data<T, true>(u, n, cell_info, _etrans_inv,
-                            precompute::apply_tranpose_matrix_right<F, T>);
+                            precompute::apply_transpose_matrix_right<F, T>);
   }
 }
 //-----------------------------------------------------------------------------

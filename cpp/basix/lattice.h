@@ -7,6 +7,7 @@
 #include "cell.h"
 #include <array>
 #include <concepts>
+#include <cstddef>
 #include <utility>
 #include <vector>
 
@@ -15,18 +16,18 @@ namespace basix::lattice
 {
 /// @brief The type of point spacing to be used in a lattice.
 ///
-/// @note type::chebyshev_plus_endpoints() and type::gl_plus_endpoints() are
-/// only intended for internal use only.
+/// @note type::chebyshev_plus_endpoints and type::gl_plus_endpoints are
+/// intended for internal use only.
 enum class type
 {
-  equispaced = 0, /*!< Equally spaced points */
-  gll = 1,        /*!< Gauss-Lobatto-Legendre (GLL) points */
-  chebyshev = 2,  /*!< Chebyshev points */
-  gl = 4,         /*!< Gauss-Legendre (GL) points */
-  chebyshev_plus_endpoints
-  = 10, /*!< Chebyshev points plus the endpoints of the interval */
-  gl_plus_endpoints
-  = 11, /*!< Gauss-Legendre (GL) points plus the endpoints of the interval */
+  equispaced = 0,                /*!< Equally spaced points */
+  gll = 1,                       /*!< Gauss-Lobatto-Legendre (GLL) points */
+  chebyshev = 2,                 /*!< Chebyshev points */
+  gl = 4,                        /*!< Gauss-Legendre (GL) points */
+  chebyshev_plus_endpoints = 10, /*!< Chebyshev points plus the endpoints of the
+                                    interval */
+  gl_plus_endpoints = 11, /*!< Gauss-Legendre (GL) points plus the endpoints of
+                             the interval */
 };
 
 /// @brief The method used to generate points inside simplices.
@@ -72,5 +73,21 @@ template <std::floating_point T>
 std::pair<std::vector<T>, std::array<std::size_t, 2>>
 create(cell::type celltype, int n, lattice::type type, bool exterior,
        lattice::simplex_method simplex_method = lattice::simplex_method::none);
+
+/// @brief Permutations of the interior points of a lattice under the
+/// base transformations of the cell.
+///
+/// Holds for every lattice that create() accepts, as all order the
+/// points in the same way.
+///
+/// @param[in] celltype The cell type: interval, triangle or
+/// quadrilateral.
+/// @param[in] n Size in each direction, as for create().
+/// @return Permutations `p` of the points of `create(celltype, n, type,
+/// false)`, one per base transformation: reflection for an interval;
+/// rotation, then reflection, for a triangle or quadrilateral. Point
+/// `r` is the image of point `p[i][r]` under transformation `i`.
+std::vector<std::vector<std::size_t>> interior_permutations(cell::type celltype,
+                                                            int n);
 
 } // namespace basix::lattice

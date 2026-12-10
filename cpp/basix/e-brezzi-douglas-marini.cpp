@@ -12,6 +12,12 @@
 #include "moments.h"
 #include "polyset.h"
 #include "sobolev-spaces.h"
+#include <array>
+#include <cassert>
+#include <concepts>
+#include <cstddef>
+#include <stdexcept>
+#include <tuple>
 #include <vector>
 
 using namespace basix;
@@ -23,10 +29,10 @@ FiniteElement<T> element::create_bdm(cell::type celltype, int degree,
                                      bool discontinuous)
 {
   if (celltype != cell::type::triangle and celltype != cell::type::tetrahedron)
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
 
   if (degree < 1)
-    throw std::runtime_error("Degree must be at least 1");
+    throw std::invalid_argument("Degree must be at least 1");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;

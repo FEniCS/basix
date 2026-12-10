@@ -6,8 +6,15 @@
 #include "math.h"
 #include "mdspan.hpp"
 #include <algorithm>
+#include <array>
+#include <cassert>
 #include <cmath>
 #include <concepts>
+#include <cstddef>
+#include <format>
+#include <stdexcept>
+#include <utility>
+#include <vector>
 
 using namespace basix;
 
@@ -22,7 +29,7 @@ cell::geometry(cell::type celltype)
   switch (celltype)
   {
   case cell::type::point:
-    return {{}, {0, 1}};
+    return {{}, {1, 0}};
   case cell::type::interval:
     return {{0.0, 1.0}, {2, 1}};
   case cell::type::triangle:
@@ -45,7 +52,7 @@ cell::geometry(cell::type celltype)
              0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0},
             {8, 3}};
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -135,7 +142,7 @@ std::vector<std::vector<std::vector<int>>> cell::topology(cell::type celltype)
     return t;
   }
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -287,7 +294,7 @@ cell::sub_entity_connectivity(cell::type celltype)
     return t;
   }
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -312,7 +319,7 @@ int cell::topological_dimension(cell::type cell_type)
   case cell::type::pyramid:
     return 3;
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -323,11 +330,11 @@ cell::sub_entity_geometry(cell::type celltype, int dim, int index)
   const std::vector<std::vector<std::vector<int>>> cell_topology
       = cell::topology(celltype);
   if (dim < 0 or dim >= (int)cell_topology.size())
-    throw std::runtime_error("Invalid dimension for sub-entity");
+    throw std::out_of_range("Invalid dimension for sub-entity");
 
   const std::vector<std::vector<int>>& t = cell_topology[dim];
   if (index < 0 or index >= (int)t.size())
-    throw std::runtime_error("Invalid entity index");
+    throw std::out_of_range("Invalid entity index");
 
   const auto [cell_geometry, shape] = cell::geometry<T>(celltype);
   mdspan_t<const T, 2> geometry(cell_geometry.data(), shape);
@@ -372,7 +379,7 @@ int cell::num_sub_entities(cell::type celltype, int dim)
   case cell::type::pyramid:
     return pyramid[dim];
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //----------------------------------------------------------------------------
@@ -406,7 +413,7 @@ T cell::volume(cell::type cell_type)
   switch (cell_type)
   {
   case cell::type::point:
-    return 0;
+    return 1;
   case cell::type::interval:
     return 1;
   case cell::type::triangle:
@@ -422,7 +429,7 @@ T cell::volume(cell::type cell_type)
   case cell::type::pyramid:
     return 1.0 / 3.0;
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -450,6 +457,8 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>>
 cell::facet_normals(cell::type cell_type)
 {
   const std::size_t tdim = cell::topological_dimension(cell_type);
+  if (tdim == 0)
+    return {{}, {0, 0}};
   std::vector<std::vector<int>> facets = cell::topology(cell_type)[tdim - 1];
   auto [xdata, xshape] = cell::geometry<T>(cell_type);
 
@@ -460,7 +469,7 @@ cell::facet_normals(cell::type cell_type)
   switch (tdim)
   {
   case 1:
-    std::ranges::fill(normal, 1.0);
+    std::ranges::fill(normal, T(1));
     return {normal, shape};
   case 2:
   {
@@ -498,7 +507,7 @@ cell::facet_normals(cell::type cell_type)
     return {normal, shape};
   }
   default:
-    throw std::runtime_error("Wrong topological dimension");
+    throw std::invalid_argument("Wrong topological dimension");
   }
 }
 //-----------------------------------------------------------------------------
@@ -507,6 +516,8 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>>
 cell::scaled_facet_normals(cell::type cell_type)
 {
   const std::size_t tdim = cell::topological_dimension(cell_type);
+  if (tdim == 0)
+    return {{}, {0, 0}};
   std::vector<std::vector<int>> facets = cell::topology(cell_type)[tdim - 1];
   auto [xdata, xshape] = cell::geometry<T>(cell_type);
 
@@ -517,7 +528,7 @@ cell::scaled_facet_normals(cell::type cell_type)
   switch (tdim)
   {
   case 1:
-    std::ranges::fill(normal, 1.0);
+    std::ranges::fill(normal, T(1));
     return {normal, shape};
   case 2:
   {
@@ -549,13 +560,15 @@ cell::scaled_facet_normals(cell::type cell_type)
     return {normal, shape};
   }
   default:
-    throw std::runtime_error("Wrong topological dimension");
+    throw std::invalid_argument("Wrong topological dimension");
   }
 }
 //-----------------------------------------------------------------------------
 std::vector<bool> cell::facet_orientations(cell::type cell_type)
 {
   const std::size_t tdim = cell::topological_dimension(cell_type);
+  if (tdim == 0)
+    return {};
   const auto [_x, xshape] = cell::geometry<double>(cell_type);
   mdspan_t<const double, 2> x(_x.data(), xshape);
   std::vector<std::vector<int>> facets = topology(cell_type)[tdim - 1];
@@ -587,6 +600,8 @@ template <std::floating_point T>
 std::vector<T> cell::facet_reference_volumes(cell::type cell_type)
 {
   int tdim = topological_dimension(cell_type);
+  if (tdim == 0)
+    return {};
   std::vector<cell::type> facet_types = subentity_types(cell_type)[tdim - 1];
   std::vector<T> out;
   out.reserve(facet_types.size());
@@ -653,7 +668,7 @@ std::vector<std::vector<cell::type>> cell::subentity_types(cell::type cell_type)
              cell::type::triangle, cell::type::triangle, cell::type::triangle},
             {cell::type::pyramid}};
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 }
 //-----------------------------------------------------------------------------
@@ -664,10 +679,10 @@ cell::entity_jacobians(cell::type cell_type, std::size_t e_dim)
   std::size_t tdim = cell::topological_dimension(cell_type);
   if ((e_dim >= tdim))
   {
-    throw std::runtime_error(
-        "Entity jacobians supported for entity of dimension "
-        + std::to_string(e_dim) + "for cell of dimension "
-        + std::to_string(tdim));
+    throw std::invalid_argument(
+        std::format("Entity jacobians supported for entity of dimension {} "
+                    "for cell of dimension {}",
+                    e_dim, tdim));
   }
 
   const auto [_x, xshape] = cell::geometry<T>(cell_type);
@@ -695,7 +710,7 @@ cell::facet_jacobians(cell::type cell_type)
   std::size_t tdim = cell::topological_dimension(cell_type);
   if (tdim != 2 and tdim != 3)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Facet jacobians not supported for this cell type.");
   }
 
@@ -709,7 +724,7 @@ cell::edge_jacobians(cell::type cell_type)
   std::size_t tdim = cell::topological_dimension(cell_type);
   if (tdim != 3)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Edge jacobians not supported for this cell type.");
   }
   return entity_jacobians<T>(cell_type, 1);

@@ -8,10 +8,17 @@
 #include "polyset.h"
 #include "quadrature.h"
 #include <algorithm>
+#include <array>
+#include <cassert>
 #include <cmath>
 #include <concepts>
+#include <cstddef>
+#include <iterator>
 #include <math.h>
 #include <numeric>
+#include <span>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -74,7 +81,7 @@ std::vector<T> create_interval_chebyshev(std::size_t n, bool exterior)
 {
   if (exterior)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Chebyshev points including endpoints are not supported.");
   }
 
@@ -90,7 +97,7 @@ std::vector<T> create_interval_gl(std::size_t n, bool exterior)
 {
   if (exterior)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "GL points including endpoints are not supported.");
   }
 
@@ -159,7 +166,7 @@ std::vector<T> create_interval(std::size_t n, lattice::type lattice_type,
     case lattice::type::gl_plus_endpoints:
       return create_interval_gl_plus_endpoints<T>(n, exterior);
     default:
-      throw std::runtime_error("Unrecognised lattice type.");
+      throw std::invalid_argument("Unrecognised lattice type.");
     }
   }
 }
@@ -174,35 +181,23 @@ tabulate_dlagrange(std::size_t n, std::span<const T> x)
   md::mdspan<const T, md::dextents<std::size_t, 2>> equi_pts_v(equi_pts.data(),
                                                                n + 1, 1);
 
+  // polyset::tabulate with nderivs = 0 always returns a leading extent of
+  // 1, so the buffer is already exactly the (ndofs, npts) matrix -- no
+  // need to copy it into a separate buffer just to drop that extent.
   const auto [dual_values_b, dshape] = polyset::tabulate<T>(
       cell::type::interval, polyset::type::standard, n, 0, equi_pts_v);
-  md::mdspan<const T, md::dextents<std::size_t, 3>> dual_values(
-      dual_values_b.data(), dshape);
-
-  std::vector<T> dualmat_b(dual_values.extent(1) * dual_values.extent(2));
-  md::mdspan<T, md::dextents<std::size_t, 2>> dualmat(
-      dualmat_b.data(), dual_values.extent(1), dual_values.extent(2));
-  for (std::size_t i = 0; i < dualmat.extent(0); ++i)
-    for (std::size_t j = 0; j < dualmat.extent(1); ++j)
-      dualmat(i, j) = dual_values(0, i, j);
+  assert(dshape[0] == 1);
+  md::mdspan<const T, md::dextents<std::size_t, 2>> dualmat(
+      dual_values_b.data(), dshape[1], dshape[2]);
 
   using cmdspan2_t
       = md::mdspan<const T, md::extents<std::size_t, md::dynamic_extent, 1>>;
   const auto [tabulated_values_b, tshape]
       = polyset::tabulate<T>(cell::type::interval, polyset::type::standard, n,
                              0, cmdspan2_t(x.data(), x.size(), 1));
-  md::mdspan<const T, md::dextents<std::size_t, 3>> tabulated_values(
-      tabulated_values_b.data(), tshape);
-
-  std::vector<T> tabulated_b(tabulated_values.extent(1)
-                             * tabulated_values.extent(2));
-  md::mdspan<T, md::dextents<std::size_t, 2>> tabulated(
-      tabulated_b.data(), tabulated_values.extent(1),
-      tabulated_values.extent(2));
-
-  for (std::size_t i = 0; i < tabulated.extent(0); ++i)
-    for (std::size_t j = 0; j < tabulated.extent(1); ++j)
-      tabulated(i, j) = tabulated_values(0, i, j);
+  assert(tshape[0] == 1);
+  md::mdspan<const T, md::dextents<std::size_t, 2>> tabulated(
+      tabulated_values_b.data(), tshape[1], tshape[2]);
 
   std::vector<T> c = math::solve<T>(dualmat, tabulated);
   return mdex::mdarray<T, md::dextents<std::size_t, 2>>(tabulated.extents(),
@@ -222,6 +217,37 @@ std::vector<T> warp_function(lattice::type lattice_type, int n,
   for (std::size_t i = 0; i < v.extent(0); ++i)
     for (std::size_t j = 0; j < v.extent(1); ++j)
       w[j] += v(i, j) * pts[i];
+
+  return w;
+}
+//-----------------------------------------------------------------------------
+
+/// Evaluate the warp function at points `x` in [0, 1], shifted so that
+/// the displacement is exactly zero at the two endpoints.
+///
+/// The warp is interpolated through a Lagrange basis, so it vanishes at
+/// the endpoints only up to rounding. Where a blending factor damps the
+/// displacement at a vertex, as in create_tri_warped, that error is
+/// harmless, but the pyramid blending factors below all degenerate to
+/// one at the apex, so the residuals accumulate there and would move
+/// the apex off the cell by a few epsilon. The polyset on a pyramid is
+/// expressed in the collapsed coordinates `x / (1 - z)` and `y / (1 -
+/// z)`, so such a point tabulates to nonsense.
+template <std::floating_point T>
+std::vector<T> warp_function_zero_ends(lattice::type lattice_type, int n,
+                                       std::span<const T> x)
+{
+  // Evaluate at the endpoints alongside x, then subtract the linear
+  // interpolant of the two endpoint residuals
+  std::vector<T> xe(x.begin(), x.end());
+  xe.push_back(0.0);
+  xe.push_back(1.0);
+  std::vector<T> w = warp_function<T>(lattice_type, n, xe);
+  const T w0 = w[x.size()];
+  const T w1 = w[x.size() + 1];
+  w.resize(x.size());
+  for (std::size_t i = 0; i < w.size(); ++i)
+    w[i] -= (1.0 - x[i]) * w0 + x[i] * w1;
 
   return w;
 }
@@ -362,7 +388,8 @@ create_tri_warped(std::size_t n, lattice::type lattice_type, bool exterior)
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::vector<T> isaac_point(lattice::type lattice_type,
-                           std::span<const std::size_t> a)
+                           std::span<const std::size_t> a,
+                           const std::vector<std::vector<T>>& interval_pts)
 {
   if (a.size() == 1)
     return {1};
@@ -372,13 +399,18 @@ std::vector<T> isaac_point(lattice::type lattice_type,
     T denominator = 0;
     std::vector<std::size_t> sub_a(std::next(a.begin()), a.end());
     const std::size_t size = std::reduce(a.begin(), a.end());
-    std::vector<T> x = create_interval<T>(size, lattice_type, true);
+    // interval_pts[size] is create_interval<T>(size, lattice_type, true),
+    // precomputed once by the caller (for sizes 0..n) rather than
+    // recomputed on every call to this recursion, which runs once per
+    // lattice point.
+    const std::vector<T>& x = interval_pts[size];
     for (std::size_t i = 0; i < a.size(); ++i)
     {
       if (i > 0)
         sub_a[i - 1] = a[i - 1];
       const std::size_t sub_size = size - a[i];
-      const std::vector sub_res = isaac_point<T>(lattice_type, sub_a);
+      const std::vector sub_res
+          = isaac_point<T>(lattice_type, sub_a, interval_pts);
       for (std::size_t j = 0; j < sub_res.size(); ++j)
         res[j < i ? j : j + 1] += x[sub_size] * sub_res[j];
       denominator += x[sub_size];
@@ -404,13 +436,26 @@ create_tri_isaac(std::size_t n, lattice::type lattice_type, bool exterior)
   md::mdspan<T, md::extents<std::size_t, md::dynamic_extent, 2>> p(_p.data(),
                                                                    shape);
 
+  // Return before paying for the interval_pts table below (each entry is
+  // a GLL/Gauss eigenvalue solve) when there are no points to generate,
+  // e.g. a low-degree Lagrange element's interior lattice.
+  if (shape[0] == 0)
+    return {std::move(_p), shape};
+
+  // create_interval<T>(s, lattice_type, true) only depends on s, so build
+  // the table once for s in [0, n] instead of recomputing it for every
+  // one of the O(n^2) lattice points below.
+  std::vector<std::vector<T>> interval_pts(n + 1);
+  for (std::size_t s = 0; s <= n; ++s)
+    interval_pts[s] = create_interval<T>(s, lattice_type, true);
+
   int c = 0;
   for (std::size_t j = b; j < (n - b + 1); ++j)
   {
     for (std::size_t i = b; i < (n - b + 1 - j); ++i)
     {
-      const std::vector isaac_p
-          = isaac_point<T>(lattice_type, std::array{i, j, n - i - j});
+      const std::vector isaac_p = isaac_point<T>(
+          lattice_type, std::array{i, j, n - i - j}, interval_pts);
       for (std::size_t k = 0; k < 2; ++k)
         p(c, k) = isaac_p[k];
       ++c;
@@ -429,7 +474,7 @@ create_tri_centroid(std::size_t n, lattice::type lattice_type, bool exterior)
 {
   if (exterior)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Centroid method not implemented to include boundaries");
   }
 
@@ -482,12 +527,12 @@ create_tri(std::size_t n, lattice::type lattice_type, bool exterior,
         return create_tri_warped<T>(n, lattice_type, exterior);
       else
       {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             "A simplex type must be given to create points on a triangle.");
       }
     }
     default:
-      throw std::runtime_error("Unrecognised simplex type.");
+      throw std::invalid_argument("Unrecognised simplex type.");
     }
   }
 }
@@ -538,6 +583,15 @@ create_tet_isaac(std::size_t n, lattice::type lattice_type, bool exterior)
   md::mdspan<T, md::extents<std::size_t, md::dynamic_extent, 3>> x(xb.data(),
                                                                    shape);
 
+  // See the comment in create_tri_isaac.
+  if (shape[0] == 0)
+    return {std::move(xb), shape};
+
+  // See the comment in create_tri_isaac.
+  std::vector<std::vector<T>> interval_pts(n + 1);
+  for (std::size_t s = 0; s <= n; ++s)
+    interval_pts[s] = create_interval<T>(s, lattice_type, true);
+
   int c = 0;
   for (std::size_t k = b; k < (n - b + 1); ++k)
   {
@@ -545,8 +599,8 @@ create_tet_isaac(std::size_t n, lattice::type lattice_type, bool exterior)
     {
       for (std::size_t i = b; i < (n - b + 1 - j - k); ++i)
       {
-        const std::vector ip
-            = isaac_point<T>(lattice_type, std::array{i, j, k, n - i - j - k});
+        const std::vector ip = isaac_point<T>(
+            lattice_type, std::array{i, j, k, n - i - j - k}, interval_pts);
         for (std::size_t l = 0; l < 3; ++l)
           x(c, l) = ip[l];
         ++c;
@@ -567,7 +621,8 @@ create_tet_warped(std::size_t n, lattice::type lattice_type, bool exterior)
 
   std::transform(std::next(r.begin()), std::prev(r.end()),
                  std::next(wbar.begin()), std::next(wbar.begin()),
-                 [](auto r, auto w) { return w / (r * (1.0 - r)); });
+                 [](auto r, auto w)
+                 { return static_cast<T>(w / (r * (1.0 - r))); });
 
   std::array<std::size_t, 2> shape
       = {(n - 4 * b + 1) * (n - 4 * b + 2) * (n - 4 * b + 3) / 6, 3};
@@ -620,7 +675,7 @@ create_tet_centroid(std::size_t n, lattice::type lattice_type, bool exterior)
 {
   if (exterior)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Centroid method not implemented to include boundaries");
   }
 
@@ -679,12 +734,12 @@ create_tet(std::size_t n, lattice::type lattice_type, bool exterior,
         return create_tet_warped<T>(n, lattice_type, exterior);
       else
       {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             "A simplex type must be given to create points on a triangle.");
       }
     }
     default:
-      throw std::runtime_error("Unrecognised simplex type.");
+      throw std::invalid_argument("Unrecognised simplex type.");
     }
   }
 }
@@ -761,10 +816,147 @@ create_pyramid_equispaced(int n, bool exterior)
   return {std::move(xb), shape};
 }
 //-----------------------------------------------------------------------------
+
+/// Weight applied to the warp along the edge of a triangle on which the
+/// barycentric coordinate `l2` vanishes, in terms of the other two
+/// barycentric coordinates. It is one on that edge and decays away from
+/// it. The coordinates are formed from lattice indices by the caller,
+/// so comparing `l2` against zero is exact, and the denominators are
+/// bounded below by `l2` elsewhere.
+template <std::floating_point T>
+constexpr T blending_factor(T l0, T l1, T l2)
+{
+  if (l2 == 0.0)
+    return 1.0;
+  else
+    return 4.0 * l0 * l1 / ((2.0 * l0 + l2) * (2.0 * l1 + l2));
+}
+//-----------------------------------------------------------------------------
+
+/// Warp points: see Hesthaven and Warburton, Nodal Discontinuous
+/// Galerkin Methods, pp. 175-180,
+/// https://doi.org/10.1007/978-0-387-72067-8_6
+///
+/// Each point is displaced by a blend of the one-dimensional warps
+/// along the eight edges of the pyramid. The blending factors are
+/// chosen so that the points on the quadrilateral base are those of
+/// create_quad and the points on each triangular face are those of
+/// create_tri_warped, which is what allows the lattice to be used on a
+/// mesh containing pyramids alongside hexahedra and tetrahedra.
+template <std::floating_point T>
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+create_pyramid_warped(int n, lattice::type lattice_type, bool exterior)
+{
+  const T h = 1.0 / static_cast<T>(n);
+  const int b = exterior ? 0 : 1;
+  const int m = n - 3 * b;
+
+  std::array<std::size_t, 2> shape
+      = {static_cast<std::size_t>((m + 1) * (m + 2) * (2 * m + 3) / 6), 3};
+  std::vector<T> xb(shape[0] * shape[1]);
+  md::mdspan<T, md::extents<std::size_t, md::dynamic_extent, 3>> x(xb.data(),
+                                                                   shape);
+
+  // The displacement of each point is a weighted sum of six warp
+  // values: four for the edges that meet at the apex, and two for the
+  // directions of the base. The arguments of the warp function and the
+  // weights are computed for all points first, so that the warp
+  // function (which solves a dense system) is evaluated once.
+  std::vector<T> rb(shape[0] * 6), wtb(shape[0] * 6);
+  md::mdspan<T, md::extents<std::size_t, md::dynamic_extent, 6>> r(rb.data(),
+                                                                   shape[0], 6);
+  md::mdspan<T, md::extents<std::size_t, md::dynamic_extent, 6>> wt(
+      wtb.data(), shape[0], 6);
+
+  std::size_t c = 0;
+  for (int k = 0; k < m + 1; ++k)
+  {
+    for (int j = 0; j < m + 1 - k; ++j)
+    {
+      for (int i = 0; i < m + 1 - k; ++i, ++c)
+      {
+        // Indices of the point in the degree n lattice
+        const int p = i + b, q = j + b, s = k + b;
+        x(c, 0) = h * p;
+        x(c, 1) = h * q;
+        x(c, 2) = h * s;
+
+        // Barycentric coordinates of the triangle in the x-z plane
+        // (l0, l1, l2) and of the triangle in the y-z plane (l3, l4,
+        // l5), so l1 and l4 are both z. They are formed from the
+        // lattice indices so that a coordinate that should vanish is
+        // exactly zero.
+        const T l0 = h * p, l1 = h * s, l2 = h * (n - p - s);
+        const T l3 = h * q, l4 = h * s, l5 = h * (n - q - s);
+
+        // Blending factor for each of the six edges of the two
+        // triangles
+        const T b0 = blending_factor(l2, l1, l0);
+        const T b1 = blending_factor(l2, l0, l1);
+        const T b2 = blending_factor(l1, l0, l2);
+        const T b3 = blending_factor(l5, l4, l3);
+        const T b4 = blending_factor(l5, l3, l4);
+        const T b5 = blending_factor(l3, l4, l5);
+
+        // Face selecting functions, which blend between adjacent
+        // triangular faces. They are not needed where the edge that
+        // they belong to degenerates, which is also where they are
+        // undefined.
+        T f0 = 0.0, f1 = 0.0, f2 = 0.0, f3 = 0.0;
+        if (l0 != 0.0)
+        {
+          f0 = l0 / (l0 + l3);
+          f1 = l0 / (l0 + l5);
+        }
+
+        if (l2 != 0.0)
+        {
+          f2 = l2 / (l2 + l3);
+          f3 = l2 / (l2 + l5);
+        }
+
+        // Positions along each of the four edges that meet at the
+        // apex, computed so that they use the barycentric coordinates
+        // of the triangle if the point lies on a triangular face, and
+        // along the two directions of the base. The warp function takes
+        // its argument in [0, 1], so the positions are mapped from
+        // [-1, 1].
+        r(c, 0) = 0.5 * (1.0 + (l1 - l2) * f0 + (l4 - l5) * (1.0 - f0));
+        r(c, 1) = 0.5 * (1.0 + (l1 - l2) * f1 + (l4 - l3) * (1.0 - f1));
+        r(c, 2) = 0.5 * (1.0 + (l1 - l0) * f2 + (l4 - l5) * (1.0 - f2));
+        r(c, 3) = 0.5 * (1.0 + (l1 - l0) * f3 + (l4 - l3) * (1.0 - f3));
+        r(c, 4) = 0.5 * (1.0 + l0 - l2);
+        r(c, 5) = 0.5 * (1.0 + l3 - l5);
+
+        wt(c, 0) = b0 * b3;
+        wt(c, 1) = b0 * b5;
+        wt(c, 2) = b2 * b3;
+        wt(c, 3) = b2 * b5;
+        wt(c, 4) = b1;
+        wt(c, 5) = b4;
+      }
+    }
+  }
+
+  const std::vector<T> wb = warp_function_zero_ends<T>(lattice_type, n, rb);
+  md::mdspan<const T, md::extents<std::size_t, md::dynamic_extent, 6>> w(
+      wb.data(), shape[0], 6);
+  for (std::size_t i = 0; i < shape[0]; ++i)
+  {
+    const T w0 = wt(i, 0) * w(i, 0), w1 = wt(i, 1) * w(i, 1);
+    const T w2 = wt(i, 2) * w(i, 2), w3 = wt(i, 3) * w(i, 3);
+    x(i, 0) += -w2 - w3 + wt(i, 4) * w(i, 4);
+    x(i, 1) += -w1 - w3 + wt(i, 5) * w(i, 5);
+    x(i, 2) += w0 + w1 + w2 + w3;
+  }
+
+  return {std::move(xb), shape};
+}
+//-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::pair<std::vector<T>, std::array<std::size_t, 2>>
 create_pyramid(int n, lattice::type lattice_type, bool exterior,
-               lattice::simplex_method /*simplex_method*/)
+               lattice::simplex_method simplex_method)
 {
   if (n == 0)
     return {{0.4, 0.4, 0.2}, {1, 3}};
@@ -772,8 +964,35 @@ create_pyramid(int n, lattice::type lattice_type, bool exterior,
     return create_pyramid_equispaced<T>(n, exterior);
   else
   {
-    throw std::runtime_error(
-        "Non-equispaced points on pyramids not supported yet.");
+    switch (simplex_method)
+    {
+    case lattice::simplex_method::warp:
+      return create_pyramid_warped<T>(n, lattice_type, exterior);
+    case lattice::simplex_method::isaac:
+    {
+      throw std::invalid_argument(
+          "Points matching Isaac's points on a triangle are not implemented "
+          "on a pyramid yet.");
+    }
+    case lattice::simplex_method::centroid:
+    {
+      throw std::invalid_argument(
+          "The centroid method is not implemented on a pyramid.");
+    }
+    case lattice::simplex_method::none:
+    {
+      // Methods will all agree when n <= 3
+      if (n <= 3)
+        return create_pyramid_warped<T>(n, lattice_type, exterior);
+      else
+      {
+        throw std::invalid_argument(
+            "A simplex type must be given to create points on a pyramid.");
+      }
+    }
+    default:
+      throw std::invalid_argument("Unrecognised simplex type.");
+    }
   }
 }
 } // namespace
@@ -786,7 +1005,7 @@ lattice::create(cell::type celltype, int n, lattice::type type, bool exterior,
   switch (celltype)
   {
   case cell::type::point:
-    return {{0.0}, {1, 1}};
+    return cell::geometry<T>(celltype);
   case cell::type::interval:
   {
     auto x = create_interval<T>(n, type, exterior);
@@ -805,7 +1024,65 @@ lattice::create(cell::type celltype, int n, lattice::type type, bool exterior,
   case cell::type::pyramid:
     return create_pyramid<T>(n, type, exterior, simplex_method);
   default:
-    throw std::runtime_error("Unsupported cell for lattice");
+    throw std::invalid_argument("Unsupported cell for lattice");
+  }
+}
+//-----------------------------------------------------------------------------
+std::vector<std::vector<std::size_t>>
+lattice::interior_permutations(cell::type celltype, int n)
+{
+  switch (celltype)
+  {
+  case cell::type::interval:
+  {
+    if (n == 0)
+      return {{0}};
+    const std::size_t m = n > 1 ? n - 1 : 0;
+    std::vector<std::vector<std::size_t>> perms(1, std::vector<std::size_t>(m));
+    std::iota(perms[0].rbegin(), perms[0].rend(), std::size_t{0});
+    return perms;
+  }
+  case cell::type::triangle:
+  {
+    if (n == 0)
+      return {{0}, {0}};
+    // Interior point (i, j), 1 <= i, j and i + j < n; row j has
+    // n - 1 - j points
+    const std::size_t m = n > 2 ? (n - 1) * (n - 2) / 2 : 0;
+    std::vector<std::vector<std::size_t>> perms(2, std::vector<std::size_t>(m));
+    auto index = [n](int i, int j) -> std::size_t
+    { return (j - 1) * (2 * n - 2 - j) / 2 + i - 1; };
+    for (int j = 1; j < n - 1; ++j)
+    {
+      for (int i = 1; i < n - j; ++i)
+      {
+        perms[0][index(n - i - j, i)] = index(i, j);
+        perms[1][index(j, i)] = index(i, j);
+      }
+    }
+    return perms;
+  }
+  case cell::type::quadrilateral:
+  {
+    if (n == 0)
+      return {{0}, {0}};
+    const std::size_t m = n > 1 ? n - 1 : 0;
+    std::vector<std::vector<std::size_t>> perms(
+        2, std::vector<std::size_t>(m * m));
+    for (std::size_t j = 0; j < m; ++j)
+    {
+      for (std::size_t i = 0; i < m; ++i)
+      {
+        perms[0][i * m + m - 1 - j] = j * m + i;
+        perms[1][i * m + j] = j * m + i;
+      }
+    }
+    return perms;
+  }
+  default:
+    throw std::invalid_argument(
+        "Interior lattice permutations require an interval, triangle or "
+        "quadrilateral");
   }
 }
 //-----------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 // Copyright (C) 2021-2024 Igor Baratta and Garth N. Wells
 //
-// This file is part of DOLFINx (https://www.fenicsproject.org)
+// This file is part of Basix (https://www.fenicsproject.org)
 //
-// SPDX-License-Identifier:    LGPL-3.0-or-later
+// SPDX-License-Identifier:    MIT
 
 #pragma once
 
@@ -10,11 +10,15 @@
 #include "types.h"
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <concepts>
+#include <cstddef>
+#include <format>
+#include <limits>
 #include <span>
 #include <stdexcept>
-#include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -51,11 +55,36 @@ namespace basix::math
 {
 namespace impl
 {
+/// @brief Binomial coefficient \f$\binom{n}{k}\f$, in floating point.
+///
+/// Uses the symmetry \f$\binom{n}{k} = \binom{n}{n - k}\f$ to take
+/// \f$m = \min(k, n - k)\f$ steps. Each step divides, so that every
+/// intermediate value represents \f$\binom{n - m + i}{i}\f$. The result
+/// is exact while each product \f$i\binom{n - m + i}{i}\f$ is at most
+/// \f$2^{53}\f$. Larger products are subject to rounding and may
+/// overflow the floating-point range.
+/// @param[in] n Number of items.
+/// @param[in] k Number chosen, \f$0 \le k \le n\f$.
+/// @return \f$\binom{n}{k}\f$.
+constexpr double binomial(int n, int k)
+{
+  assert(0 <= k and k <= n);
+  const int m = std::min(k, n - k);
+  double out = 1;
+  for (int i = 1; i <= m; ++i)
+    out = out * (n - m + i) / i;
+  return out;
+}
+
 /// @brief Compute C = alpha A * B  + beta C using BLAS (GEMM).
 /// @param[in] A Input matrix.
+/// @param[in] Ashape Shape of `A`.
 /// @param[in] B Input matrix.
-/// @param[in] alpha
-/// @param[in] beta
+/// @param[in] Bshape Shape of `B`.
+/// @param[in,out] C Output matrix, size `Ashape[0] * Bshape[1]`. Read
+/// when `beta != 0`.
+/// @param[in] alpha Scalar multiplying `A * B`.
+/// @param[in] beta Scalar multiplying the existing contents of `C`.
 template <std::floating_point T>
 void dot_blas(std::span<const T> A, std::array<std::size_t, 2> Ashape,
               std::span<const T> B, std::array<std::size_t, 2> Bshape,
@@ -88,7 +117,7 @@ void dot_blas(std::span<const T> A, std::array<std::size_t, 2> Ashape,
 
 } // namespace impl
 
-/// @brief Compute the outer product of vectors u and v.
+/// @brief Compute the outer product of vectors `u` and `v`.
 /// @param u The first vector.
 /// @param v The second vector.
 /// @return The outer product. The type will be the same as `u`.
@@ -104,8 +133,8 @@ outer(const U& u, const V& v)
 }
 
 /// @brief Compute the cross product u x v.
-/// @param u The first vector. It must has size 3.
-/// @param v The second vector. It must has size 3.
+/// @param u The first vector. It must have size 3.
+/// @param v The second vector. It must have size 3.
 /// @return The cross product `u x v`. The type will be the same as `u`.
 template <typename U, typename V>
 std::array<typename U::value_type, 3> cross(const U& u, const V& v)
@@ -117,16 +146,19 @@ std::array<typename U::value_type, 3> cross(const U& u, const V& v)
 }
 
 /// @brief Compute the eigenvalues and eigenvectors of a square
-/// Hermitian matrix A.
+/// symmetric matrix A.
 /// @param[in] A Input matrix, row-major storage.
 /// @param[in] n Number of rows.
 /// @return Eigenvalues (0) and eigenvectors (1). The eigenvector array
-/// uses column-major storage, which each column being an eigenvector.
+/// uses column-major storage, with each column being an eigenvector.
 /// @pre The matrix `A` must be symmetric.
 template <std::floating_point T>
 std::pair<std::vector<T>, std::vector<T>> eigh(std::span<const T> A,
                                                std::size_t n)
 {
+  if (A.size() != n * n)
+    throw std::runtime_error("Matrix A must be n x n for eigh.");
+
   // Copy A
   std::vector<T> M(A.begin(), A.end());
 
@@ -187,6 +219,14 @@ template <std::floating_point T>
 std::vector<T> solve(md::mdspan<const T, md::dextents<std::size_t, 2>> A,
                      md::mdspan<const T, md::dextents<std::size_t, 2>> B)
 {
+  if (A.extent(0) != A.extent(1))
+    throw std::runtime_error("Matrix A must be square to solve A X = B.");
+  if (A.extent(0) != B.extent(0))
+  {
+    throw std::runtime_error("Matrix A and matrix B must have the same "
+                             "number of rows to solve A X = B.");
+  }
+
   // Copy A and B to column-major storage
   mdex::mdarray<T, md::dextents<std::size_t, 2>, md::layout_left> _A(
       A.extents()),
@@ -211,7 +251,7 @@ std::vector<T> solve(md::mdspan<const T, md::dextents<std::size_t, 2>> A,
   else if constexpr (std::is_same_v<T, double>)
     dgesv_(&N, &nrhs, _A.data(), &lda, piv.data(), _B.data(), &ldb, &info);
   if (info != 0)
-    throw std::runtime_error("Call to dgesv failed: " + std::to_string(info));
+    throw std::runtime_error(std::format("Call to dgesv failed: {}", info));
 
   // Copy result to row-major storage
   std::vector<T> rb(_B.extent(0) * _B.extent(1));
@@ -229,6 +269,12 @@ std::vector<T> solve(md::mdspan<const T, md::dextents<std::size_t, 2>> A,
 template <std::floating_point T>
 bool is_singular(md::mdspan<const T, md::dextents<std::size_t, 2>> A)
 {
+  if (A.extent(0) != A.extent(1))
+  {
+    throw std::runtime_error(
+        "Matrix A must be square to test for singularity.");
+  }
+
   // Copy to column major matrix
   mdex::mdarray<T, md::dextents<std::size_t, 2>, md::layout_left> _A(
       A.extents());
@@ -236,7 +282,7 @@ bool is_singular(md::mdspan<const T, md::dextents<std::size_t, 2>> A)
     for (std::size_t j = 0; j < A.extent(1); ++j)
       _A(i, j) = A(i, j);
 
-  std::vector<T> B(A.extent(1), 1);
+  std::vector<T> B(A.extent(0), 1);
   int N = _A.extent(0);
   int nrhs = 1;
   int lda = _A.extent(0);
@@ -252,8 +298,8 @@ bool is_singular(md::mdspan<const T, md::dextents<std::size_t, 2>> A)
 
   if (info < 0)
   {
-    throw std::runtime_error("dgesv failed due to invalid value: "
-                             + std::to_string(info));
+    throw std::runtime_error(
+        std::format("dgesv failed due to invalid value: {}", info));
   }
   else if (info > 0)
     return true;
@@ -271,7 +317,8 @@ std::vector<std::size_t>
 transpose_lu(std::pair<std::vector<T>, std::array<std::size_t, 2>>& A)
 {
   std::size_t dim = A.second[0];
-  assert(dim == A.second[1]);
+  if (dim != A.second[1])
+    throw std::runtime_error("Matrix A must be square for transpose_lu.");
   int N = dim;
   int info;
   std::vector<int> lu_perm(dim);
@@ -284,8 +331,7 @@ transpose_lu(std::pair<std::vector<T>, std::array<std::size_t, 2>>& A)
 
   if (info != 0)
   {
-    throw std::runtime_error("LU decomposition failed: "
-                             + std::to_string(info));
+    throw std::runtime_error(std::format("LU decomposition failed: {}", info));
   }
 
   std::vector<std::size_t> perm(dim);
@@ -298,10 +344,10 @@ transpose_lu(std::pair<std::vector<T>, std::array<std::size_t, 2>>& A)
 /// @brief Compute C = alpha A * B + beta C
 /// @param[in] A Input matrix
 /// @param[in] B Input matrix
-/// @param[out] C Output matrix. Must be sized correctly before calling
-/// this function.
-/// @param[in] alpha
-/// @param[in] beta
+/// @param[in,out] C Matrix to accumulate into (read when `beta != 0`).
+/// Must be sized correctly before calling this function.
+/// @param[in] alpha Scalar multiplying `A * B`.
+/// @param[in] beta Scalar multiplying the existing contents of `C`.
 template <typename U, typename V, typename W>
 void dot(const U& A, const V& B, W&& C,
          typename std::decay_t<U>::value_type alpha = 1,
@@ -309,9 +355,16 @@ void dot(const U& A, const V& B, W&& C,
 {
   using T = typename std::decay_t<U>::value_type;
 
-  assert(A.extent(1) == B.extent(0));
-  assert(C.extent(0) == A.extent(0));
-  assert(C.extent(1) == B.extent(1));
+  if (A.extent(1) != B.extent(0))
+  {
+    throw std::runtime_error("Matrix dimension mismatch: A.extent(1) != "
+                             "B.extent(0) in dot(A, B, C).");
+  }
+  if (C.extent(0) != A.extent(0) or C.extent(1) != B.extent(1))
+  {
+    throw std::runtime_error("Output matrix C has the wrong shape in "
+                             "dot(A, B, C).");
+  }
   if (A.extent(0) * B.extent(1) * A.extent(1) < 256)
   {
     for (std::size_t i = 0; i < A.extent(0); ++i)
@@ -357,18 +410,31 @@ std::vector<T> eye(std::size_t n)
   return I;
 }
 
-/// @brief Orthogonalise the rows of a matrix (in place).
-/// @param[in] wcoeffs The matrix.
+/// @brief Orthonormalise the rows of a matrix (in place).
+/// @param[in,out] wcoeffs The matrix, orthonormalised on exit.
 /// @param[in] start The row to start from. The rows before this should
-/// already be orthogonal.
+/// already be orthonormal.
 template <std::floating_point T>
 void orthogonalise(md::mdspan<T, md::dextents<std::size_t, 2>> wcoeffs,
                    std::size_t start = 0)
 {
-  for (std::size_t i = start; i < wcoeffs.extent(0); ++i)
+  using mdspan2_t = md::mdspan<T, md::dextents<std::size_t, 2>>;
+  using cmdspan2_t = md::mdspan<const T, md::dextents<std::size_t, 2>>;
+
+  const std::size_t ndofs = wcoeffs.extent(0);
+  const std::size_t psize = wcoeffs.extent(1);
+
+  // Classical Gram-Schmidt: after normalising row i, its projection onto
+  // every later row is subtracted. Rather than looping over each row j,
+  // the projection coefficients for all remaining rows are computed as a
+  // single matrix-vector product, and the subtraction as a single rank-1
+  // update, both via BLAS (math::dot).
+  std::vector<T> a_vec;
+  std::vector<T> update;
+  for (std::size_t i = start; i < ndofs; ++i)
   {
     T norm = 0;
-    for (std::size_t k = 0; k < wcoeffs.extent(1); ++k)
+    for (std::size_t k = 0; k < psize; ++k)
       norm += wcoeffs(i, k) * wcoeffs(i, k);
 
     norm = std::sqrt(norm);
@@ -378,17 +444,34 @@ void orthogonalise(md::mdspan<T, md::dextents<std::size_t, 2>> wcoeffs,
                                "with incomplete row rank");
     }
 
-    for (std::size_t k = 0; k < wcoeffs.extent(1); ++k)
+    for (std::size_t k = 0; k < psize; ++k)
       wcoeffs(i, k) /= norm;
 
-    for (std::size_t j = i + 1; j < wcoeffs.extent(0); ++j)
-    {
-      T a = 0;
-      for (std::size_t k = 0; k < wcoeffs.extent(1); ++k)
-        a += wcoeffs(i, k) * wcoeffs(j, k);
-      for (std::size_t k = 0; k < wcoeffs.extent(1); ++k)
-        wcoeffs(j, k) -= a * wcoeffs(i, k);
-    }
+    const std::size_t nrem = ndofs - i - 1;
+    if (nrem == 0)
+      continue;
+
+    // Row i viewed as a (psize, 1) column and a (1, psize) row (both are
+    // just the same contiguous length-psize data), and the remaining
+    // rows viewed as an (nrem, psize) block.
+    cmdspan2_t row_col(&wcoeffs(i, 0), psize, 1);
+    cmdspan2_t row_row(&wcoeffs(i, 0), 1, psize);
+    cmdspan2_t tail(&wcoeffs(i + 1, 0), nrem, psize);
+
+    // a = tail * row_i
+    a_vec.resize(nrem);
+    mdspan2_t a_view(a_vec.data(), nrem, 1);
+    dot(tail, row_col, a_view);
+
+    // update = a * row_i^T
+    update.resize(nrem * psize);
+    mdspan2_t update_view(update.data(), nrem, psize);
+    dot(cmdspan2_t(a_vec.data(), nrem, 1), row_row, update_view);
+
+    mdspan2_t tail_mut(&wcoeffs(i + 1, 0), nrem, psize);
+    for (std::size_t j = 0; j < nrem; ++j)
+      for (std::size_t k = 0; k < psize; ++k)
+        tail_mut(j, k) -= update_view(j, k);
   }
 }
 } // namespace basix::math

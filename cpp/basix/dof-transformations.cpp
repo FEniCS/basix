@@ -8,10 +8,19 @@
 #include "polyset.h"
 #include <algorithm>
 #include <array>
+#include <cassert>
+#include <cmath>
 #include <concepts>
+#include <cstddef>
 #include <functional>
+#include <iterator>
+#include <map>
+#include <optional>
 #include <span>
+#include <stdexcept>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 using namespace basix;
 
@@ -368,8 +377,8 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_transformation(
     std::array<std::vector<mdspan_t<const T, 4>>, 4> M,
     mdspan_t<const T, 2> coeffs, const mdarray_t<T, 2>& J, T detJ,
     const mdarray_t<T, 2>& K,
-    std::function<std::array<T, 3>(std::span<const T>)> map_point, int degree,
-    int tdim, int entity, std::size_t vs, const maps::type map_type,
+    const std::function<std::array<T, 3>(std::span<const T>)>& map_point,
+    int degree, int tdim, int entity, std::size_t vs, const maps::type map_type,
     const polyset::type ptype)
 {
   if (x[tdim].size() == 0 or x[tdim][entity].extent(0) == 0)
@@ -413,44 +422,37 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_transformation(
 
   std::vector<T> tabulated_data_b(npts * total_ndofs * vs);
   mdspan_t<T, 3> tabulated_data(tabulated_data_b.data(), npts, total_ndofs, vs);
-  std::vector<T> result_b(polyset_vals.extent(1) * coeffs.extent(0));
-  mdspan_t<T, 2> result(result_b.data(), coeffs.extent(0),
+
+  // coeffs's (total_ndofs, vs * psize) row-major buffer is exactly
+  // (total_ndofs * vs, psize) with no data movement, letting every value
+  // component be computed by a single math::dot call rather than vs
+  // separate calls each preceded by a column-extraction copy -- same
+  // pattern as FiniteElement::tabulate().
+  assert(coeffs.extent(1) == vs * static_cast<std::size_t>(psize));
+  mdspan_t<const T, 2> coeffs_flat(coeffs.data_handle(), coeffs.extent(0) * vs,
+                                   psize);
+  std::vector<T> result_b(polyset_vals.extent(1) * coeffs.extent(0) * vs);
+  mdspan_t<T, 2> result(result_b.data(), coeffs.extent(0) * vs,
                         polyset_vals.extent(1));
-  std::vector<T> coeffs_b(coeffs.extent(0) * polyset_vals.extent(0));
-  mdspan_t<T, 2> _coeffs(coeffs_b.data(), coeffs.extent(0),
-                         polyset_vals.extent(0));
-  for (std::size_t j = 0; j < vs; ++j)
-  {
-    for (std::size_t k0 = 0; k0 < coeffs.extent(0); ++k0)
-      for (std::size_t k2 = 0; k2 < polyset_vals.extent(0); ++k2)
-        _coeffs(k0, k2) = coeffs(k0, k2 + psize * j);
+  math::dot(coeffs_flat, polyset_vals, result);
+  for (std::size_t k0 = 0; k0 < result.extent(1); ++k0)
+    for (std::size_t k1 = 0; k1 < coeffs.extent(0); ++k1)
+      for (std::size_t j = 0; j < vs; ++j)
+        tabulated_data(k0, k1, j) = result(k1 * vs + j, k0);
 
-    // r^t: coeffs.extent(0) x polyset_vals.extent(1) [k0, k1]
-    // c: coeffs.extent(1) x polyset_vals.extent(0)   [k0, k2]
-    // p: polyset_vals.extent(0) x polyset_vals.extent(1)  [k2, k1]
-    math::dot(_coeffs, polyset_vals, result);
-    for (std::size_t k0 = 0; k0 < result.extent(1); ++k0)
-      for (std::size_t k1 = 0; k1 < result.extent(0); ++k1)
-        tabulated_data(k0, k1, j) = result(k1, k0);
-  }
-
-  // push forward
+  // J, K and detJ are the same for every point here (a reflection/
+  // rotation of the reference cell onto itself, not physical geometry
+  // varying per point), so push forward all points in a single call by
+  // viewing the (npts, total_ndofs, vs) buffer as one flat
+  // (npts * total_ndofs, vs) matrix, rather than once per point.
   mdarray_t<T, 3> pushed_data(tabulated_data.extents());
   {
-    mdarray_t<T, 2> temp_data(pushed_data.extent(1), pushed_data.extent(2));
-    for (std::size_t i = 0; i < npts; ++i)
-    {
-      mdspan_t<const T, 2> tab(
-          tabulated_data_b.data()
-              + i * tabulated_data.extent(1) * tabulated_data.extent(2),
-          tabulated_data.extent(1), tabulated_data.extent(2));
-      push_forward(map_type,
-                   mdspan_t<T, 2>(temp_data.data(), temp_data.extents()), tab,
-                   J, detJ, K);
-      for (std::size_t k0 = 0; k0 < temp_data.extent(0); ++k0)
-        for (std::size_t k1 = 0; k1 < temp_data.extent(1); ++k1)
-          pushed_data(i, k0, k1) = temp_data(k0, k1);
-    }
+    mdspan_t<const T, 2> tab_all(tabulated_data_b.data(),
+                                 npts * tabulated_data.extent(1),
+                                 tabulated_data.extent(2));
+    mdspan_t<T, 2> pushed_all(pushed_data.data(), npts * pushed_data.extent(1),
+                              pushed_data.extent(2));
+    push_forward(map_type, pushed_all, tab_all, J, detJ, K);
   }
 
   // Interpolate to calculate coefficients
@@ -494,15 +496,49 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_transformation(
 
   return {std::move(transformb), {transform.extent(0), transform.extent(1)}};
 }
+//-----------------------------------------------------------------------------
+template <std::floating_point T>
+std::optional<std::vector<std::size_t>>
+as_permutation(mdspan_t<const T, 2> matrix, T tol)
+{
+  std::vector<std::size_t> perm(matrix.extent(0));
+  std::vector<bool> used(matrix.extent(1), false);
+  for (std::size_t row = 0; row < matrix.extent(0); ++row)
+  {
+    T minimum = 0;
+    T maximum = 0;
+    T sum = 0;
+    std::size_t col = 0;
+    for (std::size_t k = 0; k < matrix.extent(1); ++k)
+    {
+      const T r = matrix(row, k);
+      minimum = std::min(r, minimum);
+      if (r > maximum)
+      {
+        maximum = r;
+        col = k;
+      }
+      sum += r;
+    }
+
+    if ((matrix.extent(1) != 1 and std::abs(minimum) > tol)
+        or std::abs(maximum - 1) > tol or std::abs(sum - 1) > tol or used[col])
+    {
+      return std::nullopt;
+    }
+    used[col] = true;
+    perm[row] = col;
+  }
+  return perm;
+}
 } // namespace
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
 doftransforms::compute_entity_transformations(
     cell::type cell_type,
-    std::array<std::vector<md::mdspan<const T, md::dextents<std::size_t, 2>>>,
-               4>
-        x,
+    const std::array<
+        std::vector<md::mdspan<const T, md::dextents<std::size_t, 2>>>, 4>& x,
     std::array<std::vector<md::mdspan<const T, md::dextents<std::size_t, 4>>>,
                4>
         M,
@@ -535,13 +571,59 @@ doftransforms::compute_entity_transformations(
   return out;
 }
 //-----------------------------------------------------------------------------
+template <std::floating_point T>
+std::optional<std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+doftransforms::as_permutations(
+    const std::map<cell::type,
+                   std::pair<std::vector<T>, std::array<std::size_t, 3>>>&
+        transformations,
+    T tol)
+{
+  std::map<cell::type, std::vector<std::vector<std::size_t>>> perms;
+  for (const auto& [type, data] : transformations)
+  {
+    mdspan_t<const T, 3> trans(data.first.data(), data.second);
+    std::vector<std::vector<std::size_t>>& type_perms = perms[type];
+    for (std::size_t i = 0; i < trans.extent(0); ++i)
+    {
+      auto perm = as_permutation(
+          md::submdspan(trans, i, md::full_extent, md::full_extent), tol);
+      if (!perm)
+        return std::nullopt;
+      type_perms.push_back(std::move(*perm));
+    }
+  }
+  return perms;
+}
+//-----------------------------------------------------------------------------
+template <std::floating_point T>
+std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
+doftransforms::permutation_matrices(
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>& perms)
+{
+  std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
+      transformations;
+  for (const auto& [type, type_perms] : perms)
+  {
+    const std::size_t n = type_perms.empty() ? 0 : type_perms.front().size();
+    const std::array<std::size_t, 3> shape{type_perms.size(), n, n};
+    std::vector<T> data(shape[0] * n * n, 0);
+    mdspan_t<T, 3> matrices(data.data(), shape);
+    for (std::size_t i = 0; i < type_perms.size(); ++i)
+      for (std::size_t row = 0; row < n; ++row)
+        matrices(i, row, type_perms[i][row]) = 1;
+    transformations.emplace(type, std::pair(std::move(data), shape));
+  }
+  return transformations;
+}
+//-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS
 template std::map<cell::type,
                   std::pair<std::vector<float>, std::array<std::size_t, 3>>>
 doftransforms::compute_entity_transformations(
     cell::type,
-    std::array<
-        std::vector<md::mdspan<const float, md::dextents<std::size_t, 2>>>, 4>,
+    const std::array<
+        std::vector<md::mdspan<const float, md::dextents<std::size_t, 2>>>, 4>&,
     std::array<
         std::vector<md::mdspan<const float, md::dextents<std::size_t, 4>>>, 4>,
     md::mdspan<const float, md::dextents<std::size_t, 2>>, int, std::size_t,
@@ -551,11 +633,34 @@ template std::map<cell::type,
                   std::pair<std::vector<double>, std::array<std::size_t, 3>>>
 doftransforms::compute_entity_transformations(
     cell::type,
-    std::array<
-        std::vector<md::mdspan<const double, md::dextents<std::size_t, 2>>>, 4>,
+    const std::array<
+        std::vector<md::mdspan<const double, md::dextents<std::size_t, 2>>>,
+        4>&,
     std::array<
         std::vector<md::mdspan<const double, md::dextents<std::size_t, 4>>>, 4>,
     md::mdspan<const double, md::dextents<std::size_t, 2>>, int, std::size_t,
     maps::type, polyset::type);
+
+template std::optional<
+    std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+doftransforms::as_permutations(
+    const std::map<cell::type,
+                   std::pair<std::vector<float>, std::array<std::size_t, 3>>>&,
+    float);
+template std::optional<
+    std::map<cell::type, std::vector<std::vector<std::size_t>>>>
+doftransforms::as_permutations(
+    const std::map<cell::type,
+                   std::pair<std::vector<double>, std::array<std::size_t, 3>>>&,
+    double);
+
+template std::map<cell::type,
+                  std::pair<std::vector<float>, std::array<std::size_t, 3>>>
+doftransforms::permutation_matrices(
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>&);
+template std::map<cell::type,
+                  std::pair<std::vector<double>, std::array<std::size_t, 3>>>
+doftransforms::permutation_matrices(
+    const std::map<cell::type, std::vector<std::vector<std::size_t>>>&);
 /// @endcond
 //-----------------------------------------------------------------------------

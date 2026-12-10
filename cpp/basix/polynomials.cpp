@@ -6,7 +6,15 @@
 #include "indexing.h"
 #include "mdspan.hpp"
 #include "polyset.h"
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
 #include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -22,27 +30,6 @@ template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
 
 //-----------------------------------------------------------------------------
-constexpr int single_choose(int n, int k)
-{
-  int out = 1;
-  for (int i = n + 1 - k; i <= n; ++i)
-    out *= i;
-  for (int i = 1; i <= k; ++i)
-    out /= i;
-  return out;
-}
-//-----------------------------------------------------------------------------
-int choose(int n, const std::vector<int>& powers)
-{
-  int out = 1;
-  for (std::size_t i = 0; i < powers.size(); ++i)
-  {
-    out *= single_choose(n, powers[i]);
-    n -= powers[i];
-  }
-  return out;
-}
-//-----------------------------------------------------------------------------
 /// Compute coefficients in the Jacobi Polynomial recurrence relation
 template <typename T>
 constexpr std::array<T, 3> jrc(int a, int n)
@@ -56,6 +43,86 @@ constexpr std::array<T, 3> jrc(int a, int n)
   return {an, bn, cn};
 }
 //-----------------------------------------------------------------------------
+// Advance to the next exponent tuple in Bernstein tabulation order.
+// Start with (degree, 0, ..., 0).
+void advance_bernstein_powers(std::span<int> powers)
+{
+  int remaining = powers[0];
+  for (std::size_t i = 1; i < powers.size(); ++i)
+  {
+    if (remaining > 0)
+    {
+      powers[0] = remaining - 1;
+      ++powers[i];
+      return;
+    }
+    remaining += powers[i];
+    powers[i] = 0;
+  }
+}
+//-----------------------------------------------------------------------------
+// Largest degree d for which d! is finite in double precision
+constexpr int max_unscaled_bernstein_degree = 170;
+
+// Largest barycentric coordinate magnitude for the unscaled path
+constexpr double max_unscaled_bernstein_coordinate = 2;
+
+template <std::floating_point T>
+void tabulate_bernstein_unscaled(mdspan_t<T, 2> values,
+                                 mdspan_t<const T, 2> lambdas, int degree)
+{
+  std::vector<double> factorials(static_cast<std::size_t>(degree) + 1);
+  factorials[0] = 1;
+  for (int k = 1; k <= degree; ++k)
+    factorials[k] = factorials[k - 1] * k;
+
+  std::vector<mdarray_t<double, 2>> factors;
+  factors.reserve(lambdas.extent(0));
+  for (std::size_t l = 0; l < lambdas.extent(0); ++l)
+  {
+    auto& f = factors.emplace_back(degree + 1, lambdas.extent(1));
+    for (std::size_t j = 0; j < f.extent(1); ++j)
+      f(0, j) = 1;
+    for (int k = 1; k <= degree; ++k)
+    {
+      for (std::size_t j = 0; j < f.extent(1); ++j)
+        f(k, j) = f(k - 1, j) * lambdas(l, j);
+    }
+  }
+
+  std::vector<int> powers(lambdas.extent(0), 0);
+  powers[0] = degree;
+  std::vector<double> row_buffer(std::same_as<T, double> ? 0
+                                                         : values.extent(1));
+  for (std::size_t n = 0; n < values.extent(0); ++n)
+  {
+    double coefficient = factorials[degree];
+    for (int power : powers)
+      coefficient /= factorials[power];
+
+    double* row = row_buffer.data();
+    if constexpr (std::same_as<T, double>)
+      row = &values(n, 0);
+    std::fill_n(row, values.extent(1), coefficient);
+    for (std::size_t l = 0; l < factors.size(); ++l)
+    {
+      const double* power = &factors[l](powers[l], 0);
+      for (std::size_t j = 0; j < values.extent(1); ++j)
+        row[j] *= power[j];
+    }
+    if constexpr (!std::same_as<T, double>)
+      std::copy_n(row, values.extent(1), &values(n, 0));
+    advance_bernstein_powers(powers);
+  }
+}
+//-----------------------------------------------------------------------------
+// Store the fraction and base-2 exponent separately until evaluation.
+struct BernsteinFactor
+{
+  double fraction = 1;
+  std::int64_t exponent = 0;
+};
+//-----------------------------------------------------------------------------
 template <std::floating_point T>
 std::pair<std::vector<T>, std::array<std::size_t, 2>>
 tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
@@ -63,15 +130,20 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
   if (celltype != cell::type::interval and celltype != cell::type::triangle
       and celltype != cell::type::tetrahedron)
   {
-    throw std::runtime_error("not implemented yet");
+    throw std::invalid_argument("not implemented yet");
   }
-
-  // TODO: implement a better Bernstein evaluation algorithm here
 
   const std::size_t pdim = dim(polynomials::type::bernstein, celltype, d);
 
   std::array<std::size_t, 2> shape = {pdim, x.extent(0)};
   std::vector<T> values_b(shape[0] * shape[1]);
+  if (values_b.empty())
+    return {std::move(values_b), shape};
+  if (d == 0)
+  {
+    std::ranges::fill(values_b, T(1));
+    return {std::move(values_b), shape};
+  }
   mdspan_t<T, 2> values(values_b.data(), shape);
 
   mdarray_t<T, 2> lambdas(x.extent(1) + 1, x.extent(0));
@@ -86,35 +158,85 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
     }
   }
 
+  // The path is chosen by overflow risk only. With |lambda_l| <= 2 and
+  // d <= 170, d! is finite and each coefficient, power and partial
+  // product is at most 8^d <= 2^510. Small coordinates may underflow,
+  // but the final value is at most 2^d times any partial product, so
+  // the absolute error is below 2^(d - 1074) and negligible.
+  if (d <= max_unscaled_bernstein_degree
+      and std::ranges::all_of(
+          std::span(lambdas.data(), lambdas.size()), [](T lambda)
+          { return std::abs(lambda) <= max_unscaled_bernstein_coordinate; }))
+  {
+    tabulate_bernstein_unscaled<T>(values, lambdas.to_mdspan(), d);
+    return {std::move(values_b), shape};
+  }
+
+  // Precompute k! and lambda^k with separate exponents. The coefficient
+  // d! / (k_0! ... k_tdim!) and the powers can then be combined before
+  // rounding to the output type's exponent range.
+  std::vector<BernsteinFactor> factorials(static_cast<std::size_t>(d) + 1);
+  for (int k = 1; k <= d; ++k)
+  {
+    const BernsteinFactor& prev = factorials[k - 1];
+    int exponent = 0;
+    const double fraction = std::frexp(prev.fraction * k, &exponent);
+    factorials[k] = {fraction, prev.exponent + exponent};
+  }
+
+  std::vector<mdarray_t<BernsteinFactor, 2>> factors;
+  factors.reserve(lambdas.extent(0));
+  for (std::size_t l = 0; l < lambdas.extent(0); ++l)
+  {
+    auto& f = factors.emplace_back(static_cast<std::size_t>(d) + 1,
+                                   lambdas.extent(1));
+    for (std::size_t j = 0; j < f.extent(1); ++j)
+    {
+      int exponent = 0;
+      f(1, j) = {std::frexp(lambdas(l, j), &exponent), exponent};
+    }
+    for (int k = 2; k <= d; ++k)
+    {
+      for (std::size_t j = 0; j < f.extent(1); ++j)
+      {
+        const BernsteinFactor& lambda = f(1, j);
+        const BernsteinFactor& prev = f(k - 1, j);
+        int exponent = 0;
+        const double fraction
+            = std::frexp(prev.fraction * lambda.fraction, &exponent);
+        f(k, j) = {fraction, prev.exponent + lambda.exponent + exponent};
+      }
+    }
+  }
+
   std::vector<int> powers(lambdas.extent(0), 0);
   powers[0] = d;
-
-  int n = 0;
-  while (powers[0] >= 0)
+  constexpr std::int64_t min_exponent = std::numeric_limits<int>::min();
+  constexpr std::int64_t max_exponent = std::numeric_limits<int>::max();
+  for (std::size_t n = 0; n < pdim; ++n)
   {
+    BernsteinFactor coefficient = factorials.back();
+    for (int power : powers)
     {
-      const int p = choose(d, powers);
-      for (std::size_t j = 0; j < values.extent(1); ++j)
-        values(n, j) = p;
+      coefficient.fraction /= factorials[power].fraction;
+      coefficient.exponent -= factorials[power].exponent;
     }
 
-    for (std::size_t l = 0; l < lambdas.extent(0); ++l)
-      for (int a = 0; a < powers[l]; ++a)
-        for (std::size_t j = 0; j < values.extent(1); ++j)
-          values(n, j) *= lambdas(l, j);
-
-    powers[0] -= 1;
-    powers[1] += 1;
-    for (std::size_t i = 1; powers[0] < 0 and i + 1 < powers.size(); ++i)
+    for (std::size_t j = 0; j < values.extent(1); ++j)
     {
-      powers[i] = 0;
-      powers[i + 1] += 1;
-      powers[0] = d;
-      for (std::size_t j = 1; j < powers.size(); ++j)
-        powers[0] -= powers[j];
+      BernsteinFactor value = coefficient;
+      for (std::size_t l = 0; l < factors.size(); ++l)
+      {
+        const BernsteinFactor& factor = factors[l](powers[l], j);
+        value.fraction *= factor.fraction;
+        value.exponent += factor.exponent;
+      }
+      const int exponent = static_cast<int>(
+          std::clamp(value.exponent, min_exponent, max_exponent));
+      values(n, j) = std::ldexp(value.fraction, exponent);
     }
 
-    ++n;
+    advance_bernstein_powers(powers);
   }
 
   return {std::move(values_b), shape};
@@ -144,7 +266,7 @@ void tabulate_lagrange_pyramid(
   const auto x2 = md::submdspan(x, md::full_extent, 2);
 
   // Traverse derivatives in increasing order
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
 
   if (n == 0)
   {
@@ -200,23 +322,23 @@ void tabulate_lagrange_pyramid(
 
       if (q > 1)
       {
-        auto _p = md::submdspan(P, pyr_idx(p, q - 2, 0), md::full_extent);
+        auto _p2 = md::submdspan(P, pyr_idx(p, q - 2, 0), md::full_extent);
         if (q <= p)
         {
           for (std::size_t i = 0; i < r_pq.size(); ++i)
-            r_pq[i] -= a * _p[i];
+            r_pq[i] -= a * _p2[i];
         }
         else if (q == p + 1)
         {
           for (std::size_t i = 0; i < r_pq.size(); ++i)
-            r_pq[i] -= a * (1.0 - x2[i]) * _p[i];
+            r_pq[i] -= a * (1.0 - x2[i]) * _p2[i];
         }
         else
         {
           for (std::size_t i = 0; i < r_pq.size(); ++i)
           {
             const T f2 = 1.0 - x2[i];
-            r_pq[i] -= a * f2 * f2 * _p[i];
+            r_pq[i] -= a * f2 * f2 * _p2[i];
           }
         }
       }
@@ -253,15 +375,42 @@ void tabulate_lagrange_pyramid(
       {
         auto pqr = md::submdspan(P, pyr_idx(p, q, r), md::full_extent);
         for (std::size_t i = 0; i < pqr.extent(0); ++i)
+        {
           pqr(i) *= std::sqrt(2 * (q + 0.5) * (p + 0.5)
                               * (std::max(p, q) + r + 1.5))
                     * 2;
+        }
       }
     }
   }
 }
 //-----------------------------------------------------------------------------
 } // namespace
+
+//-----------------------------------------------------------------------------
+std::vector<std::size_t>
+polynomials::impl::interior_bernstein_indices(cell::type entity, int degree)
+{
+  if (entity != cell::type::interval and entity != cell::type::triangle
+      and entity != cell::type::tetrahedron)
+  {
+    throw std::invalid_argument(
+        "Interior Bernstein indices are only defined for "
+        "intervals, triangles, and tetrahedra.");
+  }
+  std::vector<int> powers(cell::topological_dimension(entity) + 1, 0);
+  powers[0] = degree;
+  std::vector<std::size_t> indices;
+  const std::size_t dim
+      = polynomials::dim(polynomials::type::bernstein, entity, degree);
+  for (std::size_t index = 0; index < dim; ++index)
+  {
+    if (std::ranges::find(powers, 0) == powers.end())
+      indices.push_back(index);
+    advance_bernstein_powers(powers);
+  }
+  return indices;
+}
 
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -305,7 +454,7 @@ polynomials::tabulate(polynomials::type polytype, cell::type celltype, int d,
     return {std::move(values), std::move(shape)};
   }
   default:
-    throw std::runtime_error("not implemented yet");
+    throw std::invalid_argument("not implemented yet");
   }
 }
 //-----------------------------------------------------------------------------

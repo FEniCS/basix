@@ -10,6 +10,8 @@ import pytest
 import basix
 from basix import CellType
 
+from .utils import cached_create_element, cached_create_lattice
+
 
 def test_lagrange_custom_triangle_degree1():
     """Test Lagrange custom element.
@@ -28,10 +30,10 @@ def test_lagrange_custom_triangle_degree1():
     z = np.zeros((0, 1, 0, 1))
     M = [[np.array([[[[1.0]]]]), np.array([[[[1.0]]]]), np.array([[[[1.0]]]])], [z, z, z], [z], []]
 
-    lagrange = basix.create_element(basix.ElementFamily.P, CellType.triangle, 1)
+    lagrange = cached_create_element(basix.ElementFamily.P, CellType.triangle, 1)
     element = basix.create_custom_element(
         CellType.triangle,
-        [],
+        (),
         wcoeffs,
         x,
         M,
@@ -43,7 +45,7 @@ def test_lagrange_custom_triangle_degree1():
         1,
         basix.PolysetType.standard,
     )
-    points = basix.create_lattice(CellType.triangle, 5, basix.LatticeType.equispaced, True)
+    points = cached_create_lattice(CellType.triangle, 5, basix.LatticeType.equispaced, True)
     assert np.allclose(lagrange.tabulate(1, points), element.tabulate(1, points))
     assert np.allclose(lagrange.base_transformations(), element.base_transformations())
 
@@ -62,10 +64,10 @@ def test_lagrange_custom_triangle_degree1_l2piola():
     z = np.zeros((0, 1, 0, 1))
     M = [[np.array([[[[1.0]]]]), np.array([[[[1.0]]]]), np.array([[[[1.0]]]])], [z, z, z], [z], []]
 
-    lagrange = basix.create_element(basix.ElementFamily.P, CellType.triangle, 1)
+    lagrange = cached_create_element(basix.ElementFamily.P, CellType.triangle, 1)
     element = basix.create_custom_element(
         CellType.triangle,
-        [],
+        (),
         wcoeffs,
         x,
         M,
@@ -77,7 +79,7 @@ def test_lagrange_custom_triangle_degree1_l2piola():
         1,
         basix.PolysetType.standard,
     )
-    points = basix.create_lattice(CellType.triangle, 5, basix.LatticeType.equispaced, True)
+    points = cached_create_lattice(CellType.triangle, 5, basix.LatticeType.equispaced, True)
     assert np.allclose(lagrange.tabulate(1, points), element.tabulate(1, points))
     assert np.allclose(lagrange.base_transformations(), element.base_transformations())
 
@@ -108,7 +110,7 @@ def test_lagrange_custom_triangle_degree4():
     )
     element = basix.create_custom_element(
         CellType.triangle,
-        [],
+        (),
         wcoeffs,
         x,
         M,
@@ -121,7 +123,7 @@ def test_lagrange_custom_triangle_degree4():
         basix.PolysetType.standard,
     )
 
-    points = basix.create_lattice(CellType.triangle, 5, basix.LatticeType.equispaced, True)
+    points = cached_create_lattice(CellType.triangle, 5, basix.LatticeType.equispaced, True)
     assert np.allclose(lagrange.tabulate(1, points), element.tabulate(1, points))
     assert np.allclose(lagrange.base_transformations(), element.base_transformations())
 
@@ -154,10 +156,10 @@ def test_lagrange_custom_quadrilateral_degree1():
         [],
     ]
 
-    lagrange = basix.create_element(basix.ElementFamily.P, CellType.quadrilateral, 1)
+    lagrange = cached_create_element(basix.ElementFamily.P, CellType.quadrilateral, 1)
     element = basix.create_custom_element(
         CellType.quadrilateral,
-        [],
+        (),
         wcoeffs,
         x,
         M,
@@ -169,7 +171,7 @@ def test_lagrange_custom_quadrilateral_degree1():
         1,
         basix.PolysetType.standard,
     )
-    points = basix.create_lattice(CellType.quadrilateral, 5, basix.LatticeType.equispaced, True)
+    points = cached_create_lattice(CellType.quadrilateral, 5, basix.LatticeType.equispaced, True)
     assert np.allclose(lagrange.tabulate(1, points), element.tabulate(1, points))
     assert np.allclose(lagrange.base_transformations(), element.base_transformations())
 
@@ -212,7 +214,7 @@ def test_raviart_thomas_triangle_degree1():
 
     element = basix.create_custom_element(
         CellType.triangle,
-        [2],
+        (2,),
         wcoeffs,
         x,
         M,
@@ -225,7 +227,7 @@ def test_raviart_thomas_triangle_degree1():
         basix.PolysetType.standard,
     )
     rt = basix.create_element(basix.ElementFamily.RT, CellType.triangle, 1)
-    points = basix.create_lattice(CellType.triangle, 5, basix.LatticeType.equispaced, True)
+    points = cached_create_lattice(CellType.triangle, 5, basix.LatticeType.equispaced, True)
     assert np.allclose(rt.tabulate(1, points), element.tabulate(1, points))
     assert np.allclose(rt.base_transformations(), element.base_transformations())
 
@@ -293,29 +295,29 @@ def test_create_lagrange1_quad():
 
 
 def test_wcoeffs_wrong_shape():
-    """Test that a runtime error is thrown when wcoeffs is incorrect shape."""
-    with pytest.raises(RuntimeError, match=re.escape("wcoeffs has incorrect number of")):
+    """Test that a ValueError is raised when wcoeffs is incorrect shape."""
+    with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of")):
         create_lagrange1_quad(wcoeffs=np.eye(3))
 
 
 def test_wcoeffs_too_few_rows():
-    """Test that a runtime error is thrown when wcoeffs has too few rows."""
-    with pytest.raises(RuntimeError, match=re.escape("wcoeffs has incorrect number of rows")):
+    """Test that a ValueError is raised when wcoeffs has too few rows."""
+    with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of rows")):
         create_lagrange1_quad(
             wcoeffs=np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]])
         )
 
 
 def test_wcoeffs_too_few_cols():
-    """Test that a runtime error is thrown when wcoeffs has too few columns."""
-    with pytest.raises(RuntimeError, match=re.escape("wcoeffs has incorrect number of columns")):
+    """Test that a ValueError is raised when wcoeffs has too few columns."""
+    with pytest.raises(ValueError, match=re.escape("wcoeffs has incorrect number of columns")):
         create_lagrange1_quad(
             wcoeffs=np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0]])
         )
 
 
 def test_wcoeffs_zero_row():
-    """Test that a runtime error is thrown when wcoeffs has a row of zeros."""
+    """Test that a RuntimeError is raised when wcoeffs has a row of zeros."""
     with pytest.raises(
         RuntimeError, match="Cannot orthogonalise the rows of a matrix with incomplete row rank"
     ):
@@ -332,7 +334,7 @@ def test_wcoeffs_zero_row():
 
 
 def test_wcoeffs_equal_rows():
-    """Test that a runtime error is thrown when wcoeffs has two equal rows."""
+    """Test that a RuntimeError is raised when wcoeffs has two equal rows."""
     with pytest.raises(
         RuntimeError, match="Cannot orthogonalise the rows of a matrix with incomplete row rank"
     ):
@@ -349,7 +351,7 @@ def test_wcoeffs_equal_rows():
 
 
 def test_x_wrong_tdim():
-    """Test that a runtime error is thrown when a point in x has incorrect tdim."""
+    """Test that a ValueError is raised when a point in x has incorrect tdim."""
     z = np.zeros((0, 2))
     x = [
         [
@@ -362,12 +364,12 @@ def test_x_wrong_tdim():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="x has a point with incorrect tdim"):
+    with pytest.raises(ValueError, match="x has a point with incorrect tdim"):
         create_lagrange1_quad(x=x)
 
 
 def test_x_too_many_points():
-    """Test that a runtime error is thrown when x has too many points."""
+    """Test that a ValueError is raised when x has too many points."""
     z = np.zeros((0, 2))
     x = [
         [
@@ -380,7 +382,7 @@ def test_x_too_many_points():
         [np.array([[0.5, 0.5]])],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(x=x)
 
 
@@ -393,12 +395,12 @@ def test_x_point_tdim_too_high():
         [z],
         [np.array([[1.0, 1.0]])],
     ]
-    with pytest.raises(RuntimeError, match="x has incorrect number of entities"):
+    with pytest.raises(ValueError, match="x has incorrect number of entities"):
         create_lagrange1_quad(x=x)
 
 
 def test_x_wrong_entity_count():
-    """Test that a runtime error is thrown when x has incorrect number of edges."""
+    """Test that a ValueError is raised when x has incorrect number of edges."""
     z = np.zeros((0, 2))
     x = [
         [
@@ -411,12 +413,12 @@ def test_x_wrong_entity_count():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="x has incorrect number of entities"):
+    with pytest.raises(ValueError, match="x has incorrect number of entities"):
         create_lagrange1_quad(x=x)
 
 
 def test_M_wrong_value_size():
-    """Test that a runtime error is thrown when M has incorrect shape."""
+    """Test that a ValueError is raised when M has incorrect shape."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [
@@ -429,12 +431,12 @@ def test_M_wrong_value_size():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(M=M)
 
 
 def test_M_too_many_points():
-    """Test that a runtime error is thrown when M is incorrect shape."""
+    """Test that a ValueError is raised when M is incorrect shape."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [
@@ -447,7 +449,7 @@ def test_M_too_many_points():
         [np.array([[[[1.0]]]])],
         [],
     ]
-    with pytest.raises(RuntimeError, match="wcoeffs has incorrect number of rows"):
+    with pytest.raises(ValueError, match="wcoeffs has incorrect number of rows"):
         create_lagrange1_quad(M=M)
 
     z = np.zeros((0, 1, 0, 1))
@@ -462,12 +464,12 @@ def test_M_too_many_points():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(M=M)
 
 
 def test_M_wrong_entities():
-    """Test that a runtime error is thrown when the shape of M does not match x."""
+    """Test that a ValueError is raised when the shape of M does not match x."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [np.array([[[[1.0]]]]), np.array([[[[1.0]]]]), np.array([[[[1.0]]], [[[1.0]]]]), z],
@@ -475,12 +477,12 @@ def test_M_wrong_entities():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(M=M)
 
 
 def test_M_too_many_derivs():
-    """Test that a runtime error is thrown when M is incorrect shape."""
+    """Test that a ValueError is raised when M is incorrect shape."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [
@@ -493,12 +495,12 @@ def test_M_too_many_derivs():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(M=M)
 
 
 def test_M_zero_row():
-    """Test that a runtime error is thrown when M has a zero row."""
+    """Test that a ValueError is raised when M has a zero row."""
     z = np.zeros((0, 1, 0, 1))
     M = [
         [
@@ -511,37 +513,37 @@ def test_M_zero_row():
         [z],
         [],
     ]
-    with pytest.raises(RuntimeError, match="Dual matrix is singular"):
+    with pytest.raises(ValueError, match="Dual matrix is singular"):
         create_lagrange1_quad(M=M)
 
 
 def test_wrong_value_shape():
-    """Test that a runtime error is thrown when value shape is wrong."""
-    with pytest.raises(RuntimeError, match="wcoeffs has incorrect number of columns"):
+    """Test that a ValueError is raised when value shape is wrong."""
+    with pytest.raises(ValueError, match="wcoeffs has incorrect number of columns"):
         create_lagrange1_quad(value_shape=[2])
 
 
 def test_wrong_cell_type():
-    """Test that a runtime error is thrown when cell type is wrong."""
-    with pytest.raises(RuntimeError, match="x has a point with incorrect tdim"):
+    """Test that a ValueError is raised when cell type is wrong."""
+    with pytest.raises(ValueError, match="x has a point with incorrect tdim"):
         create_lagrange1_quad(cell_type=CellType.hexahedron)
 
 
 def test_wrong_degree():
-    """Test that a runtime error is thrown when degree is wrong."""
-    with pytest.raises(RuntimeError, match="wcoeffs has incorrect number of columns"):
+    """Test that a ValueError is raised when degree is wrong."""
+    with pytest.raises(ValueError, match="wcoeffs has incorrect number of columns"):
         create_lagrange1_quad(degree=0)
 
 
 def test_wrong_discontinuous():
-    """Test that a runtime error is thrown when discontinuous is wrong."""
-    with pytest.raises(RuntimeError, match="Discontinuous element can only have interior DOFs"):
+    """Test that a ValueError is raised when discontinuous is wrong."""
+    with pytest.raises(ValueError, match="Discontinuous element can only have interior DOFs"):
         create_lagrange1_quad(discontinuous=True)
 
 
 def test_wrong_interpolation_nderivs():
-    """Test that a runtime error is thrown when number of interpolation derivatives is wrong."""
-    with pytest.raises(RuntimeError, match="M has incorrect shape"):
+    """Test that a ValueError is raised when number of interpolation derivatives is wrong."""
+    with pytest.raises(ValueError, match="M has incorrect shape"):
         create_lagrange1_quad(interpolation_nderivs=1)
 
 
@@ -549,8 +551,8 @@ def test_wrong_interpolation_nderivs():
 @pytest.mark.parametrize("component", range(3))
 def test_point_outside_cell_gives_warning(dim, component):
     """Test the defining an element with a point outside the cell gives a warning."""
-    lagrange = basix.create_element(
-        basix.ElementFamily.P, CellType.tetrahedron, 4, basix.LagrangeVariant.gll_warped
+    lagrange = cached_create_element(
+        basix.ElementFamily.P, CellType.tetrahedron, 4, (basix.LagrangeVariant.gll_warped,)
     )
     wcoeffs = lagrange.wcoeffs
 
@@ -562,7 +564,7 @@ def test_point_outside_cell_gives_warning(dim, component):
     with pytest.warns(UserWarning):
         basix.create_custom_element(
             CellType.tetrahedron,
-            [],
+            (),
             wcoeffs,
             x,
             M,
@@ -574,3 +576,85 @@ def test_point_outside_cell_gives_warning(dim, component):
             4,
             basix.PolysetType.standard,
         )
+
+
+def test_mismatched_entity_dofs():
+    """Test sub-entities of the same type must have the same number of DOFs.
+
+    The DOF transformations are computed from a single representative
+    sub-entity of each type and applied to every sub-entity of that type, so
+    an element whose edges carry differing numbers of DOFs (for example an
+    anisotropic tensor-product element on a hexahedron) cannot be
+    represented. See https://github.com/FEniCS/basix/issues/1067.
+    """
+    lagrange = cached_create_element(
+        basix.ElementFamily.P, CellType.quadrilateral, 2, (basix.LagrangeVariant.gll_warped,)
+    )
+
+    # Move the point evaluation on edge 1 onto edge 0, so that the four
+    # edges hold 2, 0, 1 and 1 DOFs. This leaves the space, the DOFs and
+    # hence the dual matrix unchanged; only the entity the DOF is attached
+    # to differs.
+    x = [[j.copy() for j in i] for i in lagrange.x]
+    M = [[j.copy() for j in i] for i in lagrange.M]
+    x[1][0] = np.vstack([x[1][0], x[1][1]])
+    x[1][1] = np.zeros((0, 2))
+    M[1][0] = np.zeros((2, 1, 2, 1))
+    M[1][0][0, 0, 0, 0] = 1.0
+    M[1][0][1, 0, 1, 0] = 1.0
+    M[1][1] = np.zeros((0, 1, 0, 1))
+
+    with pytest.raises(ValueError, match="same number of DOFs"):
+        basix.create_custom_element(
+            CellType.quadrilateral,
+            (),
+            lagrange.wcoeffs,
+            x,
+            M,
+            0,
+            basix.MapType.identity,
+            basix.SobolevSpace.H1,
+            False,
+            2,
+            2,
+            basix.PolysetType.standard,
+        )
+
+
+@pytest.mark.parametrize("container", [list, tuple])
+@pytest.mark.parametrize("padded", [False, True])
+def test_interpolation_data_nesting(container, padded):
+    p1 = cached_create_element(basix.ElementFamily.P, CellType.interval, 1)
+    count = 4 if padded else 2
+    x = container(container(row) for row in p1.x[:count])
+    M = container(container(row) for row in p1.M[:count])
+    original_x = [list(row) for row in x]
+    original_M = [list(row) for row in M]
+    element = basix.create_custom_element(
+        p1.cell_type,
+        (),
+        p1.wcoeffs,
+        x,
+        M,
+        0,
+        p1.map_type,
+        p1.sobolev_space,
+        False,
+        1,
+        1,
+        p1.polyset_type,
+    )
+    for supplied, original, stored in ((x, original_x, element.x), (M, original_M, element.M)):
+        for row, before, result in zip(supplied, original, stored[:count], strict=True):
+            for array, previous, rebuilt in zip(row, before, result, strict=True):
+                assert array is previous
+                np.testing.assert_array_equal(array, rebuilt)
+
+
+@pytest.mark.parametrize("count", [1, 5])
+def test_invalid_interpolation_data_nesting(count):
+    x = [[] for _ in range(count)]
+    M = [[] for _ in range(count)]
+    with pytest.raises(ValueError, match="dimensions 0 through 2"):
+        create_lagrange1_quad(x=x, M=M)
+    assert len(x) == len(M) == count

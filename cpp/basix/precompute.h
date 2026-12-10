@@ -6,11 +6,14 @@
 
 #include "math.h"
 #include "mdspan.hpp"
+#include <array>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 /// Matrix and permutation pre-computation
@@ -109,11 +112,14 @@ void prepare_permutation(std::span<std::size_t> perm);
 /// - `P2[0]` is 1, so we swap `A[0]` and `A[1]`. After this,
 ///   `A = [b, a, c, d, e, f]`.
 ///
-/// - `P2[1]` is 4, so we swap `A[1]` and `A[4]`. After this, `A = [b, e, c, d, a, f]`.
+/// - `P2[1]` is 4, so we swap `A[1]` and `A[4]`. After this, `A = [b, e, c, d,
+/// a, f]`.
 ///
-/// - `P2[2]` is 4, so we swap `A[2]` and `A[4]`. After this, `A = [b, e, a, d, c, f]`.
+/// - `P2[2]` is 4, so we swap `A[2]` and `A[4]`. After this, `A = [b, e, a, d,
+/// c, f]`.
 ///
-/// - `P2[3]` is 5, so we swap `A[3]` and `A[5]`. After this, `A = [b,e,a,f,c,d]`.
+/// - `P2[3]` is 5, so we swap `A[3]` and `A[5]`. After this, `A =
+/// [b,e,a,f,c,d]`.
 ///
 /// - `P2[4]` is 4, so we swap `A[4]` and `A[4]`. This changes nothing.
 ///
@@ -143,6 +149,12 @@ void apply_permutation(std::span<const std::size_t> perm, std::span<E> data,
 }
 
 /// @brief Permutation of mapped data.
+/// @param[in] perm A permutation in precomputed form (as returned by
+/// prepare_permutation()).
+/// @param[in,out] data The data to apply the permutation to.
+/// @param[in] emap Map from the permutation's local entity numbering to
+/// the position of that entity's block in `data`.
+/// @param[in] n The block size of the data.
 template <typename E>
 void apply_permutation_mapped(std::span<const std::size_t> perm,
                               std::span<E> data, std::span<const int> emap,
@@ -157,10 +169,21 @@ void apply_permutation_mapped(std::span<const std::size_t> perm,
 ///
 /// Applies \f$v = u P^{T}\f$.
 ///
+/// Unlike apply_permutation(), where the `n` values of a block are
+/// interleaved (block `b` occupies `data[n*(offset+i)+b]` for `i` in
+/// the permutation), here each of the `n` blocks is contiguous: block
+/// `b` occupies `data[data_size*b+offset+i]` for `i` in the
+/// permutation.
+///
 /// @note This function is designed to be called at runtime, so its
 /// performance is critical.
 ///
-/// See apply_permutation().
+/// @param[in] perm A permutation in precomputed form (as returned by
+/// prepare_permutation()).
+/// @param[in,out] data The data to apply the permutation to.
+/// @param[in] offset The position in each block to start applying the
+/// permutation.
+/// @param[in] n The number of blocks in the data.
 template <typename E>
 void apply_inv_permutation_right(std::span<const std::size_t> perm,
                                  std::span<E> data, std::size_t offset = 0,
@@ -189,11 +212,10 @@ void apply_inv_permutation_right(std::span<const std::size_t> perm,
 /// For an example of how the permutation in this form is applied, see
 /// apply_matrix().
 ///
-/// @param[in,out] A The matrix data.
-/// @return The three parts of a precomputed representation of the
-/// matrix. These are (as described above):
-/// - A permutation (precomputed as in prepare_permutation());
-/// - the vector @f$D@f$;
+/// @param[in,out] A The matrix data. On exit, holds the LU factors of
+/// @f$A^t@f$ in place.
+/// @return The permutation @f$P@f$ (in prepared form, as produced by
+/// prepare_permutation()) satisfying @f$PA^t=LU@f$.
 template <std::floating_point T>
 std::vector<std::size_t>
 prepare_matrix(std::pair<std::vector<T>, std::array<std::size_t, 2>>& A)
@@ -219,15 +241,15 @@ prepare_matrix(std::pair<std::vector<T>, std::array<std::size_t, 2>>& A)
 ///         data[i] += mat[i, j] * data[j]
 /// \endcode
 ///
-/// If `n` is set, this will apply the permutation to every block. The
-/// `offset` is set, this will start applying the permutation at the
-/// `offset`th block.
+/// If `n` is set, the permutation is applied to every block. If
+/// `offset` is set, application starts at the `offset`-th block.
 ///
 /// @note This function is designed to be called at runtime, so its
 /// performance is critical.
 ///
 /// @param[in] v_size_t A permutation, as computed by prepare_matrix().
-/// @param[in] M The vector created by prepare_matrix().
+/// @param[in] M The matrix data left in `A` after the call to
+/// prepare_matrix().
 /// @param[in,out] data The data to apply the permutation to
 /// @param[in] offset The position in the data to start applying the
 /// permutation
@@ -241,24 +263,63 @@ void apply_matrix(std::span<const std::size_t> v_size_t,
 
   const std::size_t dim = v_size_t.size();
   apply_permutation(v_size_t, data, offset, n);
-  for (std::size_t b = 0; b < n; ++b)
+
+  // data has n contiguous (unit-stride) values per dof. Looping over b
+  // innermost vectorises each elimination step, but for small n (common
+  // in practice, e.g. 1-3) the loop-entry cost per (i, j) pair outweighs
+  // that benefit, so fall back to the original b-outermost ordering.
+  // Threshold chosen from measurements showing the crossover is n=12-16.
+  if (n <= 12)
+  {
+    for (std::size_t b = 0; b < n; ++b)
+    {
+      for (std::size_t i = 0; i < dim; ++i)
+      {
+        for (std::size_t j = i + 1; j < dim; ++j)
+        {
+          data[n * (offset + i) + b]
+              += static_cast<U>(M(i, j)) * data[n * (offset + j) + b];
+        }
+      }
+
+      for (std::size_t i = 1; i <= dim; ++i)
+      {
+        data[n * (offset + dim - i) + b] *= static_cast<U>(M(dim - i, dim - i));
+        for (std::size_t j = 0; j < dim - i; ++j)
+        {
+          data[n * (offset + dim - i) + b]
+              += static_cast<U>(M(dim - i, j)) * data[n * (offset + j) + b];
+        }
+      }
+    }
+  }
+  else
   {
     for (std::size_t i = 0; i < dim; ++i)
     {
       for (std::size_t j = i + 1; j < dim; ++j)
       {
-        data[n * (offset + i) + b]
-            += static_cast<U>(M(i, j)) * data[n * (offset + j) + b];
+        const U Mij = static_cast<U>(M(i, j));
+        for (std::size_t b = 0; b < n; ++b)
+        {
+          data[n * (offset + i) + b] += Mij * data[n * (offset + j) + b];
+        }
       }
     }
 
     for (std::size_t i = 1; i <= dim; ++i)
     {
-      data[n * (offset + dim - i) + b] *= static_cast<U>(M(dim - i, dim - i));
+      const U Mdiag = static_cast<U>(M(dim - i, dim - i));
+      for (std::size_t b = 0; b < n; ++b)
+        data[n * (offset + dim - i) + b] *= Mdiag;
+
       for (std::size_t j = 0; j < dim - i; ++j)
       {
-        data[n * (offset + dim - i) + b]
-            += static_cast<U>(M(dim - i, j)) * data[n * (offset + j) + b];
+        const U Mij = static_cast<U>(M(dim - i, j));
+        for (std::size_t b = 0; b < n; ++b)
+        {
+          data[n * (offset + dim - i) + b] += Mij * data[n * (offset + j) + b];
+        }
       }
     }
   }
@@ -268,12 +329,23 @@ void apply_matrix(std::span<const std::size_t> v_size_t,
 ///
 /// Computes \f$v^{T} = M u^{T}\f$ (or equivalently \f$v = u M^{T}\f$).
 ///
+/// Uses the same block-contiguous data layout as
+/// apply_inv_permutation_right() (rather than the interleaved layout
+/// used by apply_matrix()): block `b` occupies
+/// `data[data_size*b+offset+i]`.
+///
 /// @note This function is designed to be called at runtime, so its
 /// performance is critical.
 ///
-/// See apply_matrix().
+/// @param[in] v_size_t A permutation, as computed by prepare_matrix().
+/// @param[in] M The matrix data left in `A` after the call to
+/// prepare_matrix().
+/// @param[in,out] data The data to apply the permutation to.
+/// @param[in] offset The position in each block to start applying the
+/// permutation.
+/// @param[in] n The number of blocks in the data.
 template <typename T, typename E>
-void apply_tranpose_matrix_right(
+void apply_transpose_matrix_right(
     std::span<const std::size_t> v_size_t,
     md::mdspan<const T, md::dextents<std::size_t, 2>> M, std::span<E> data,
     std::size_t offset = 0, std::size_t n = 1)

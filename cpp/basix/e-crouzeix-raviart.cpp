@@ -11,6 +11,10 @@
 #include "quadrature.h"
 #include "sobolev-spaces.h"
 #include <array>
+#include <concepts>
+#include <cstddef>
+#include <stdexcept>
+#include <tuple>
 #include <vector>
 
 using namespace basix;
@@ -21,12 +25,12 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
                                            bool discontinuous)
 {
   if (degree != 1)
-    throw std::runtime_error("Degree must be 1 for Crouzeix-Raviart");
+    throw std::invalid_argument("Degree must be 1 for Crouzeix-Raviart");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
   if (tdim < 2)
   {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "topological dim must be 2 or 3 for Crouzeix-Raviart");
   }
 
@@ -34,8 +38,9 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
       and celltype != cell::type::quadrilateral
       and celltype != cell::type::hexahedron)
   {
-    throw std::runtime_error("Crouzeix-Raviart is only defined on triangles, "
-                             "quadrilaterals, tetrahedra and hexahedra.");
+    throw std::invalid_argument(
+        "Crouzeix-Raviart is only defined on triangles, "
+        "quadrilaterals, tetrahedra and hexahedra.");
   }
 
   const std::vector<std::vector<std::vector<int>>> topology
@@ -43,8 +48,8 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
   const std::vector<std::vector<int>>& facet_topology = topology[tdim - 1];
   const std::size_t ndofs = facet_topology.size();
 
-  const auto [gdata, shape] = cell::geometry<T>(celltype);
-  impl::mdspan_t<const T, 2> geometry(gdata.data(), shape);
+  const auto [gdata, gshape] = cell::geometry<T>(celltype);
+  impl::mdspan_t<const T, 2> geometry(gdata.data(), gshape);
 
   std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
   std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
@@ -121,8 +126,10 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
       {
         wcoeffs(3, i) = 0.0;
         for (std::size_t k = 0; k < wts.size(); ++k)
+        {
           wcoeffs(3, i) += wts[k] * (pts(k, 0) + pts(k, 1))
                            * (pts(k, 0) - pts(k, 1)) * phi(0, i, k);
+        }
       }
     }
 
@@ -177,7 +184,7 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
   }
   else
   {
-    throw std::runtime_error("Invalid cell type");
+    throw std::invalid_argument("Invalid cell type");
   }
 }
 //-----------------------------------------------------------------------------

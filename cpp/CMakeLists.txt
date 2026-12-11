@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.21)
 # Set the version
 project(
   Basix
-  VERSION 0.12.0.0
+  VERSION 0.13.0.0
   DESCRIPTION "Finite element definition and tabulation runtime library"
   HOMEPAGE_URL "https://fenicsproject.org"
   LANGUAGES CXX

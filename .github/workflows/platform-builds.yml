@@ -78,7 +78,7 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get -y update
-          apt-get -y install catch2 git libopenblas-dev liblapack-dev ninja-build python3-dev python3-venv
+          apt-get -y install catch2 g++-14 git libopenblas-dev liblapack-dev ninja-build python3-dev python3-venv
       - uses: actions/checkout@v7
       - name: Set up Python environment
         run: |
@@ -101,10 +101,11 @@ jobs:
           cmake --build build-dir-test
           ctest --test-dir build-dir-test --output-on-failure
       # Compile the installed headers with nvcc, using gcc as the host
-      # compiler, and link against the nvc++-built library
+      # compiler, and link against the nvc++-built library. nvcc ignores
+      # -std=c++23 with the default host compiler (gcc 13), so use gcc 14.
       - name: Run CUDA integration test
         env:
-          CUDAHOSTCXX: g++
+          CUDAHOSTCXX: g++-14
         run: |
           cmake -B build-dir-cuda -S test/test_cuda
           cmake --build build-dir-cuda

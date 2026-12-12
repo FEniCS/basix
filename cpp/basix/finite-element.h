@@ -7,7 +7,7 @@
 #include "cell.h"
 #include "element-families.h"
 #include "maps.h"
-#include "mdspan.hpp"
+#include "mdarray.h"
 #include "polyset.h"
 #include "precompute.h"
 #include "sobolev-spaces.h"
@@ -36,9 +36,7 @@ namespace impl
 template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
 template <typename T, std::size_t d>
-using mdarray_t
-    = md::MDSPAN_IMPL_PROPOSED_NAMESPACE::mdarray<T,
-                                                  md::dextents<std::size_t, d>>;
+using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
 
 /// Create a container of cmdspan2_t objects from a container of
 /// mdarray2_t objects
@@ -660,7 +658,7 @@ public:
         assert(U.extent(1) == u.extent(1));
         for (std::size_t i = 0; i < U.extent(0); ++i)
           for (std::size_t j = 0; j < U.extent(1); ++j)
-            u(i, j) = U(i, j);
+            u[i, j] = U[i, j];
       };
     case maps::type::covariantPiola:
       return [](O& u, const P& U, const Q& J, F detJ, const R& K)
@@ -1504,7 +1502,7 @@ private:
 
   // Shape function coefficient of expansion sets on cell. If shape
   // function is given by @f$\psi_i = \sum_{k} \phi_{k}
-  // \alpha^{i}_{k}@f$, then _coeffs(i, j) = @f$\alpha^i_k@f$. ie
+  // \alpha^{i}_{k}@f$, then _coeffs[i, j] = @f$\alpha^i_k@f$. ie
   // _coeffs.row(i) are the expansion coefficients for shape function i
   // (@f$\psi_{i}@f$).
   std::pair<std::vector<F>, std::array<std::size_t, 2>> _coeffs;

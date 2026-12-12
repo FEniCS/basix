@@ -4,7 +4,7 @@
 
 #include "polynomials.h"
 #include "indexing.h"
-#include "mdspan.hpp"
+#include "mdarray.h"
 #include "polyset.h"
 #include <algorithm>
 #include <array>
@@ -82,11 +82,11 @@ void tabulate_bernstein_unscaled(mdspan_t<T, 2> values,
   {
     auto& f = factors.emplace_back(degree + 1, lambdas.extent(1));
     for (std::size_t j = 0; j < f.extent(1); ++j)
-      f(0, j) = 1;
+      f[0, j] = 1;
     for (int k = 1; k <= degree; ++k)
     {
       for (std::size_t j = 0; j < f.extent(1); ++j)
-        f(k, j) = f(k - 1, j) * lambdas(l, j);
+        f[k, j] = f[k - 1, j] * lambdas[l, j];
     }
   }
 
@@ -102,16 +102,16 @@ void tabulate_bernstein_unscaled(mdspan_t<T, 2> values,
 
     double* row = row_buffer.data();
     if constexpr (std::same_as<T, double>)
-      row = &values(n, 0);
+      row = &values[n, 0];
     std::fill_n(row, values.extent(1), coefficient);
     for (std::size_t l = 0; l < factors.size(); ++l)
     {
-      const double* power = &factors[l](powers[l], 0);
+      const double* power = &factors[l][powers[l], 0];
       for (std::size_t j = 0; j < values.extent(1); ++j)
         row[j] *= power[j];
     }
     if constexpr (!std::same_as<T, double>)
-      std::copy_n(row, values.extent(1), &values(n, 0));
+      std::copy_n(row, values.extent(1), &values[n, 0]);
     advance_bernstein_powers(powers);
   }
 }
@@ -148,13 +148,13 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
 
   mdarray_t<T, 2> lambdas(x.extent(1) + 1, x.extent(0));
   for (std::size_t j = 0; j < lambdas.extent(1); ++j)
-    lambdas(0, j) = 1.0;
+    lambdas[0, j] = 1.0;
   for (std::size_t i = 0; i < x.extent(1); ++i)
   {
     for (std::size_t j = 0; j < x.extent(0); ++j)
     {
-      lambdas(0, j) -= x(j, i);
-      lambdas(i + 1, j) = x(j, i);
+      lambdas[0, j] -= x[j, i];
+      lambdas[i + 1, j] = x[j, i];
     }
   }
 
@@ -193,18 +193,18 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
     for (std::size_t j = 0; j < f.extent(1); ++j)
     {
       int exponent = 0;
-      f(1, j) = {std::frexp(lambdas(l, j), &exponent), exponent};
+      f[1, j] = {std::frexp(lambdas[l, j], &exponent), exponent};
     }
     for (int k = 2; k <= d; ++k)
     {
       for (std::size_t j = 0; j < f.extent(1); ++j)
       {
-        const BernsteinFactor& lambda = f(1, j);
-        const BernsteinFactor& prev = f(k - 1, j);
+        const BernsteinFactor& lambda = f[1, j];
+        const BernsteinFactor& prev = f[k - 1, j];
         int exponent = 0;
         const double fraction
             = std::frexp(prev.fraction * lambda.fraction, &exponent);
-        f(k, j) = {fraction, prev.exponent + lambda.exponent + exponent};
+        f[k, j] = {fraction, prev.exponent + lambda.exponent + exponent};
       }
     }
   }
@@ -227,13 +227,13 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
       BernsteinFactor value = coefficient;
       for (std::size_t l = 0; l < factors.size(); ++l)
       {
-        const BernsteinFactor& factor = factors[l](powers[l], j);
+        const BernsteinFactor& factor = factors[l][powers[l], j];
         value.fraction *= factor.fraction;
         value.exponent += factor.exponent;
       }
       const int exponent = static_cast<int>(
           std::clamp(value.exponent, min_exponent, max_exponent));
-      values(n, j) = std::ldexp(value.fraction, exponent);
+      values[n, j] = std::ldexp(value.fraction, exponent);
     }
 
     advance_bernstein_powers(powers);
@@ -271,12 +271,12 @@ void tabulate_lagrange_pyramid(
   if (n == 0)
   {
     for (std::size_t j = 0; j < P.extent(1); ++j)
-      P(pyr_idx(0, 0, 0), j) = std::sqrt(3);
+      P[pyr_idx(0, 0, 0), j] = std::sqrt(3);
     return;
   }
 
   for (std::size_t j = 0; j < P.extent(1); ++j)
-    P(pyr_idx(0, 0, 0), j) = 1.0;
+    P[pyr_idx(0, 0, 0), j] = 1.0;
 
   // r = 0
   for (std::size_t p = 0; p <= n; ++p)
@@ -376,7 +376,7 @@ void tabulate_lagrange_pyramid(
         auto pqr = md::submdspan(P, pyr_idx(p, q, r), md::full_extent);
         for (std::size_t i = 0; i < pqr.extent(0); ++i)
         {
-          pqr(i) *= std::sqrt(2 * (q + 0.5) * (p + 0.5)
+          pqr[i] *= std::sqrt(2 * (q + 0.5) * (p + 0.5)
                               * (std::max(p, q) + r + 1.5))
                     * 2;
         }

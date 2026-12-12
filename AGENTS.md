@@ -62,7 +62,7 @@ cmake -DCMAKE_BUILD_TYPE=Developer -B build-dir -S .
 cmake --build build-dir
 ```
 
-Requires a C++20 compiler, BLAS, and LAPACK.
+Requires a C++23 compiler, BLAS, and LAPACK.
 
 Use `Developer` mode for correctness testing of both the C++ library and
 the Python interface (`-Ccmake.build-type=Developer`). It enables compiler
@@ -127,7 +127,7 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
 
 ## C++ style
 
-- Use modern C++20, with concepts such as `std::floating_point` to
+- Use modern C++23, with concepts such as `std::floating_point` to
   constrain templates rather than SFINAE. Avoid C-style casts. Use
   `const`, `constexpr`, and `consteval` where appropriate.
 - Prefer explicit types when they help readers understand a value's
@@ -253,7 +253,10 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
 ## Conventions
 
 - `cpp/basix/mdspan.hpp` is a vendored third-party header (reference
-  implementation of `std::mdspan`). Do not modify or reformat it; exclude
+  implementation of `std::mdspan`), used only when the standard library
+  lacks `std::mdspan` (see `BASIX_MDSPAN` in `cpp/CMakeLists.txt`). Code
+  uses the `basix::md` namespace from `types.h`, the owning
+  `basix::mdex::mdarray` from `mdarray.h`, and `A[i, j]` indexing. Do not modify or reformat it; exclude
   it from repository-wide style fixes. It's also excluded from
   `clang-tidy` via `HeaderFilterRegex` in `.clang-tidy`.
 - C++ source files use a `// Copyright (c) <years> <authors>` + FEniCS

@@ -8,6 +8,27 @@ project(basix_test)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/BasixPythonHints.cmake)
 find_package(Basix REQUIRED CONFIG HINTS ${BASIX_PY_DIR})
 
+# Basix::basix carries the compile definition BASIX_USE_STD_MDSPAN if
+# Basix uses std::mdspan. This works for both the CMake config and the
+# CPS package (CMake >= 4.3).
+get_target_property(_basix_defs Basix::basix INTERFACE_COMPILE_DEFINITIONS)
+if("BASIX_USE_STD_MDSPAN" IN_LIST _basix_defs)
+  set(_basix_mdspan std)
+else()
+  set(_basix_mdspan kokkos)
+endif()
+message(STATUS "Basix mdspan implementation: ${_basix_mdspan}")
+
+# BasixConfig.cmake also sets Basix_MDSPAN. A CPS package cannot carry
+# variables, so it is not set if Basix was found through one.
+if(NOT Basix_DIR MATCHES "/cps/" AND NOT Basix_MDSPAN STREQUAL _basix_mdspan)
+  message(
+    FATAL_ERROR
+    "Basix_MDSPAN ('${Basix_MDSPAN}') does not match the Basix::basix "
+    "compile definitions ('${_basix_mdspan}')"
+  )
+endif()
+
 add_executable(a.out main.cpp)
 if(BASIX_PY_DIR AND IS_DIRECTORY ${BASIX_PY_DIR}/../fenics_basix.libs)
   set_target_properties(

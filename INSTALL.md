@@ -78,7 +78,20 @@ ctest --test-dir build-dir-test --output-on-failure
 
 ### C++
 
-Basix requires a C++20 compiler and depends on BLAS and LAPACK.
+Basix requires a C++23 compiler and depends on BLAS and LAPACK.
+
+Basix uses `std::mdspan` from the C++ standard library if it is
+available, and otherwise falls back to the vendored Kokkos reference
+implementation (`basix/mdspan.hpp`). The CMake option `BASIX_MDSPAN`
+(`auto`, the default, `std` or `kokkos`) overrides the choice. The
+implementation in use is recorded as follows. For `std::mdspan`,
+`BASIX_USE_STD_MDSPAN` is defined in the installed `basix/config.h` and
+exported as an interface compile definition of the `Basix::basix`
+target (so it is in the target's `INTERFACE_COMPILE_DEFINITIONS`
+whether Basix is found through its CMake config or its CPS package,
+and in the `Cflags` of `basix.pc`). The Basix CMake config also sets
+`Basix_MDSPAN` (`std` or `kokkos`), and `basix.pc` has an `mdspan`
+variable with the same value.
 
 ### External dependency metadata
 

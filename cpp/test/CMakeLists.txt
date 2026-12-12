@@ -25,6 +25,7 @@ add_executable(
   unittests
   cell.cpp
   finite-element.cpp
+  mdspan.cpp
   polyset.cpp
   quadrature.cpp
   sobolev-spaces.cpp

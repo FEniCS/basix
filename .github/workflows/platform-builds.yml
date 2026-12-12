@@ -84,11 +84,14 @@ jobs:
         run: |
           python3 -m venv /opt/venv
           /opt/venv/bin/pip install --upgrade pip
+          # The container's CMake does not know the nvc++ C++23 flag
+          /opt/venv/bin/pip install cmake
           echo "/opt/venv/bin" >> "$GITHUB_PATH"
       - name: Load environment variables
         run: cat .github/workflows/fenicsx-refs.env >> "$GITHUB_ENV"
       - name: Install Basix (C++)
         run: |
+          cmake --version
           cmake -DCMAKE_BUILD_TYPE=Developer -B build-dir -S cpp
           cmake --build build-dir
           cmake --install build-dir

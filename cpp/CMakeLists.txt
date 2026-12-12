@@ -48,6 +48,84 @@ add_feature_info(
   "Run clang-tidy while building"
 )
 
+# mdspan implementation: std::mdspan from the C++ standard library if it
+# is available, otherwise the vendored Kokkos reference implementation
+# (basix/mdspan.hpp). The choice is recorded in basix/config.h and is
+# exported to CMake (Basix_MDSPAN) and pkg-config (mdspan) consumers.
+set(
+  BASIX_MDSPAN
+  "auto"
+  CACHE STRING
+  "mdspan implementation: auto (std if available), std or kokkos"
+)
+set_property(CACHE BASIX_MDSPAN PROPERTY STRINGS auto std kokkos)
+if(NOT BASIX_MDSPAN MATCHES "^(auto|std|kokkos)$")
+  message(
+    FATAL_ERROR
+    "BASIX_MDSPAN must be auto, std or kokkos, not '${BASIX_MDSPAN}'."
+  )
+endif()
+
+if(BASIX_MDSPAN STREQUAL "kokkos")
+  set(BASIX_MDSPAN_IMPL kokkos)
+else()
+  # Use a C++ standard at least as recent as the one Basix requires
+  set(_basix_check_cxx_standard 23)
+  if(CMAKE_CXX_STANDARD AND CMAKE_CXX_STANDARD GREATER 23)
+    set(_basix_check_cxx_standard ${CMAKE_CXX_STANDARD})
+  endif()
+  set(
+    _basix_check_dir
+    ${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/basix_check_std_mdspan
+  )
+  file(
+    WRITE ${_basix_check_dir}/check_std_mdspan.cpp
+    [=[
+#include <cstddef>
+#include <mdspan>
+#if !defined(__cpp_lib_mdspan) || !defined(__cpp_multidimensional_subscript)
+#error "std::mdspan with operator[] is not available"
+#endif
+int main()
+{
+  double data[4] = {};
+  std::mdspan<double, std::dextents<std::size_t, 2>> A(data, 2, 2);
+  A[1, 0] = 1.0;
+  return A[0, 0] == 0.0 ? 0 : 1;
+}
+]=]
+  )
+  try_compile(
+    BASIX_HAVE_STD_MDSPAN
+    ${_basix_check_dir}
+    ${_basix_check_dir}/check_std_mdspan.cpp
+    CXX_STANDARD ${_basix_check_cxx_standard}
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+  )
+  if(BASIX_HAVE_STD_MDSPAN)
+    set(BASIX_MDSPAN_IMPL std)
+  elseif(BASIX_MDSPAN STREQUAL "std")
+    message(
+      FATAL_ERROR
+      "BASIX_MDSPAN=std, but the C++ standard library does not provide std::mdspan."
+    )
+  else()
+    set(BASIX_MDSPAN_IMPL kokkos)
+  endif()
+endif()
+if(BASIX_MDSPAN_IMPL STREQUAL "std")
+  set(BASIX_USE_STD_MDSPAN ON)
+else()
+  set(BASIX_USE_STD_MDSPAN OFF)
+endif()
+message(STATUS "Basix mdspan implementation: ${BASIX_MDSPAN_IMPL}")
+add_feature_info(
+  BASIX_USE_STD_MDSPAN
+  BASIX_USE_STD_MDSPAN
+  "Use std::mdspan from the C++ standard library (BASIX_MDSPAN=${BASIX_MDSPAN})."
+)
+
 find_package(BLAS REQUIRED)
 find_package(LAPACK REQUIRED)
 
@@ -61,9 +139,10 @@ add_library(basix)
 set_target_properties(basix PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
 
 # Set the C++ standard
-target_compile_features(basix PUBLIC cxx_std_20)
+target_compile_features(basix PUBLIC cxx_std_23)
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/basix/version.h.in basix/version.h)
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/basix/config.h.in basix/config.h)
 
 set(
   HEADERS_basix
@@ -93,8 +172,10 @@ set(
   basix/e-bubble.h
   basix/e-serendipity.h
   basix/e-hermite.h
+  basix/mdarray.h
   basix/mdspan.hpp
   basix/types.h
+  ${CMAKE_CURRENT_BINARY_DIR}/basix/config.h
   ${CMAKE_CURRENT_BINARY_DIR}/basix/version.h
 )
 
@@ -156,11 +237,6 @@ target_include_directories(
   PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR};${CMAKE_CURRENT_BINARY_DIR}>"
-)
-
-target_compile_definitions(
-  basix
-  PUBLIC MDSPAN_USE_PAREN_OPERATOR=1 MDSPAN_USE_BRACKET_OPERATOR=0
 )
 
 target_link_libraries(basix PRIVATE BLAS::BLAS LAPACK::LAPACK)
@@ -236,6 +312,12 @@ target_compile_definitions(
   basix
   PRIVATE $<$<CONFIG:Developer>:${BASIX_CXX_DEVELOPER_DEFINITIONS}>
 )
+
+# Export the mdspan choice on the target, so that consumers see it
+# whichever package file (CMake config, CPS or pkg-config) they use.
+if(BASIX_USE_STD_MDSPAN)
+  target_compile_definitions(basix PUBLIC BASIX_USE_STD_MDSPAN)
+endif()
 
 if(MSVC)
   # M_PI etc. are not not in the standard-compliant MSVC headers.

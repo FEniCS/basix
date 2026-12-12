@@ -40,7 +40,7 @@ file(
 
 add_executable(a.out main.cu)
 target_include_directories(a.out PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_compile_features(a.out PRIVATE cuda_std_20)
+target_compile_features(a.out PRIVATE cuda_std_23)
 # Fail on any nvcc front-end warning in the Basix headers
 target_compile_options(a.out PRIVATE --Werror=all-warnings)
 target_link_libraries(a.out PRIVATE Basix::basix)

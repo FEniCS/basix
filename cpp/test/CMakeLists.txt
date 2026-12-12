@@ -25,12 +25,13 @@ add_executable(
   unittests
   cell.cpp
   finite-element.cpp
+  mdspan.cpp
   polyset.cpp
   quadrature.cpp
   sobolev-spaces.cpp
 )
 target_link_libraries(unittests PRIVATE Basix::basix Catch2::Catch2WithMain)
-target_compile_features(unittests PRIVATE cxx_std_20)
+target_compile_features(unittests PRIVATE cxx_std_23)
 set_target_properties(unittests PROPERTIES CXX_EXTENSIONS OFF)
 
 if(BASIX_PY_DIR AND IS_DIRECTORY ${BASIX_PY_DIR}/../fenics_basix.libs)

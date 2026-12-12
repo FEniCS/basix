@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include "mdspan.hpp"
 #include "types.h"
 #include <algorithm>
 #include <cassert>
@@ -62,7 +61,7 @@ void l2_piola(O&& r, const P& U, const Q& /*J*/, double detJ, const R& /*K*/)
   assert(U.extent(1) == r.extent(1));
   for (std::size_t i = 0; i < U.extent(0); ++i)
     for (std::size_t j = 0; j < U.extent(1); ++j)
-      r(i, j) = U(i, j) / detJ;
+      r[i, j] = U[i, j] / detJ;
 }
 
 /// @brief Covariant Piola map.
@@ -85,8 +84,8 @@ void covariant_piola(O&& r, const P& U, const Q& /*J*/, double /*detJ*/,
     {
       T acc = 0;
       for (std::size_t k = 0; k < K.extent(0); ++k)
-        acc += static_cast<Z>(K(k, i)) * U(p, k);
-      r(p, i) = acc;
+        acc += static_cast<Z>(K[k, i]) * U[p, k];
+      r[p, i] = acc;
     }
   }
 }
@@ -111,8 +110,8 @@ void contravariant_piola(O&& r, const P& U, const Q& J, double detJ,
     {
       T acc = 0;
       for (std::size_t k = 0; k < J.extent(1); ++k)
-        acc += static_cast<Z>(J(i, k)) * U(p, k);
-      r(p, i) = acc;
+        acc += static_cast<Z>(J[i, k]) * U[p, k];
+      r[p, i] = acc;
     }
   }
 
@@ -147,8 +146,8 @@ void double_covariant_piola(O&& r, const P& U, const Q& /*J*/, double /*detJ*/,
         T acc = 0;
         for (std::size_t k = 0; k < K.extent(0); ++k)
           for (std::size_t l = 0; l < _U.extent(1); ++l)
-            acc += static_cast<Z>(K(k, i)) * _U(k, l) * static_cast<Z>(K(l, j));
-        _r(i, j) = acc;
+            acc += static_cast<Z>(K[k, i]) * _U[k, l] * static_cast<Z>(K[l, j]);
+        _r[i, j] = acc;
       }
     }
   }
@@ -183,8 +182,8 @@ void double_contravariant_piola(O&& r, const P& U, const Q& J, double detJ,
         T acc = 0;
         for (std::size_t k = 0; k < J.extent(1); ++k)
           for (std::size_t l = 0; l < _U.extent(1); ++l)
-            acc += static_cast<Z>(J(i, k)) * _U(k, l) * static_cast<Z>(J(j, l));
-        _r(i, j) = acc;
+            acc += static_cast<Z>(J[i, k]) * _U[k, l] * static_cast<Z>(J[j, l]);
+        _r[i, j] = acc;
       }
     }
   }

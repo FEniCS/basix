@@ -4,8 +4,8 @@
 
 #include "quadrature.h"
 #include "math.h"
-#include "mdspan.hpp"
 #include "quadrature-rules.h"
+#include "types.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -110,11 +110,11 @@ std::array<std::vector<T>, 2> gauss(std::span<const T> alpha,
   std::vector<T> Abuffer(alpha.size() * alpha.size(), 0);
   mdspan_t<T, 2> A(Abuffer.data(), alpha.size(), alpha.size());
   for (std::size_t i = 0; i < alpha.size(); ++i)
-    A(i, i) = alpha[i];
+    A[i, i] = alpha[i];
   for (std::size_t i = 0; i < alpha.size() - 1; ++i)
   {
-    A(i + 1, i) = std::sqrt(beta[i + 1]);
-    A(i, i + 1) = std::sqrt(beta[i + 1]);
+    A[i + 1, i] = std::sqrt(beta[i + 1]);
+    A[i, i + 1] = std::sqrt(beta[i + 1]);
   }
 
   auto [evals, evecs] = math::eigh<T>(Abuffer, alpha.size());
@@ -422,9 +422,9 @@ tensor_product(std::span<const T> pa, std::span<const T> wa,
     for (std::size_t j = 0; j < wb.size(); ++j, ++c)
     {
       for (std::size_t d = 0; d < da; ++d)
-        x(c, d) = xa(i, d);
+        x[c, d] = xa[i, d];
       for (std::size_t d = 0; d < db; ++d)
-        x(c, da + d) = xb(j, d);
+        x[c, da + d] = xb[j, d];
       wts[c] = wa[i] * wb[j];
     }
   }
@@ -474,7 +474,7 @@ std::array<std::vector<T>, 2> make_quadrature_triangle_collapsed(std::size_t m)
   auto [pts, wts] = tensor_product<T>(pu, wu, pv, wv);
   mdspan_t<T, 2> x(pts.data(), wts.size(), 2);
   for (std::size_t i = 0; i < x.extent(0); ++i)
-    x(i, 0) *= 1 - x(i, 1);
+    x[i, 0] *= 1 - x[i, 1];
 
   return {std::move(pts), std::move(wts)};
 }
@@ -512,8 +512,8 @@ make_quadrature_tetrahedron_collapsed(std::size_t m)
   mdspan_t<T, 2> x(pts.data(), wts.size(), 3);
   for (std::size_t i = 0; i < x.extent(0); ++i)
   {
-    x(i, 0) *= 1 - x(i, 2);
-    x(i, 1) *= 1 - x(i, 2);
+    x[i, 0] *= 1 - x[i, 2];
+    x[i, 1] *= 1 - x[i, 2];
   }
 
   return {std::move(pts), std::move(wts)};
@@ -553,9 +553,9 @@ std::array<std::vector<T>, 2> make_gauss_jacobi_quadrature(cell::type celltype,
     mdspan_t<T, 2> x(pts.data(), pts.size() / 3, 3);
     for (std::size_t i = 0; i < x.extent(0); ++i)
     {
-      const auto z = x(i, 2);
-      x(i, 0) *= (1 - z);
-      x(i, 1) *= (1 - z);
+      const auto z = x[i, 2];
+      x[i, 0] *= (1 - z);
+      x[i, 1] *= (1 - z);
       wts[i] *= (1 - z) * (1 - z);
     }
     return {std::move(pts), std::move(wts)};

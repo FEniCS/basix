@@ -2,6 +2,12 @@
 
 include(CMakeFindDependencyMacro)
 
+# mdspan implementation used by Basix: "std" (std::mdspan from the C++
+# standard library) or "kokkos" (the vendored reference implementation
+# in basix/mdspan.hpp). Code that uses the Basix mdspan types should use
+# basix::md, which refers to the implementation in use.
+set(Basix_MDSPAN "@BASIX_MDSPAN_IMPL@")
+
 if(NOT @BUILD_SHARED_LIBS@)
   # A static Basix::basix carries BLAS/LAPACK as link-only usage
   # requirements, so consumers need these imported targets to exist.

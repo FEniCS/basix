@@ -8,7 +8,6 @@
 #include "element-families.h"
 #include "maps.h"
 #include "math.h"
-#include "mdarray.h"
 #include "moments.h"
 #include "polyset.h"
 #include "quadrature.h"
@@ -20,6 +19,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -27,8 +27,10 @@ using namespace basix;
 namespace
 {
 //-----------------------------------------------------------------------------
+/// @return Coefficients (row-major) and their shape
 template <std::floating_point T>
-impl::mdarray_t<T, 2> create_nedelec_2d_space(int degree)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+create_nedelec_2d_space(int degree)
 {
   // Number of order (degree) vector polynomials
   const std::size_t nv = degree * (degree + 1) / 2;
@@ -52,7 +54,8 @@ impl::mdarray_t<T, 2> create_nedelec_2d_space(int degree)
   const std::size_t psize = phi.extent(1);
 
   // Create coefficients for order (degree-1) vector polynomials
-  impl::mdarray_t<T, 2> wcoeffs(nv * 2 + ns, psize * 2);
+  std::vector<T> wcoeffs_b((nv * 2 + ns) * psize * 2);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), nv * 2 + ns, psize * 2);
   for (std::size_t i = 0; i < nv; ++i)
   {
     wcoeffs[i, i] = 1.0;
@@ -105,11 +108,13 @@ impl::mdarray_t<T, 2> create_nedelec_2d_space(int degree)
 
   math::orthogonalise<T>(wcoeffs, nv * 2);
 
-  return wcoeffs;
+  return {std::move(wcoeffs_b), {wcoeffs.extent(0), wcoeffs.extent(1)}};
 }
 //-----------------------------------------------------------------------------
+/// @return Coefficients (row-major) and their shape
 template <std::floating_point T>
-impl::mdarray_t<T, 2> create_nedelec_3d_space(int degree)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+create_nedelec_3d_space(int degree)
 {
   // Reference tetrahedron
   const std::size_t tdim = 3;
@@ -143,7 +148,8 @@ impl::mdarray_t<T, 2> create_nedelec_3d_space(int degree)
   const std::size_t psize = phi.extent(1);
 
   // Create coefficients for order (degree-1) polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize * tdim);
+  std::vector<T> wcoeffs_b(ndofs * psize * tdim);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize * tdim);
   for (std::size_t i = 0; i < tdim; ++i)
     for (std::size_t j = 0; j < nv; ++j)
       wcoeffs[i * nv + j, i * psize + j] = 1.0;
@@ -218,7 +224,7 @@ impl::mdarray_t<T, 2> create_nedelec_3d_space(int degree)
 
   math::orthogonalise<T>(wcoeffs, nv * 3);
 
-  return wcoeffs;
+  return {std::move(wcoeffs_b), {wcoeffs.extent(0), wcoeffs.extent(1)}};
 }
 //-----------------------------------------------------------------------------
 } // namespace
@@ -234,13 +240,16 @@ FiniteElement<T> element::create_nedelec(cell::type celltype, int degree,
 
   const std::size_t tdim = cell::topological_dimension(celltype);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 0);
-    x[0] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[0] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[0].resize(num_ent);
+    x_shape[0].assign(num_ent, {0, tdim});
+    M_data[0].resize(num_ent);
+    M_shape[0].assign(num_ent, {0, tdim, 0, 1});
   }
 
   std::vector<T> wcoeffs;
@@ -248,21 +257,11 @@ FiniteElement<T> element::create_nedelec(cell::type celltype, int degree,
   switch (celltype)
   {
   case cell::type::triangle:
-  {
-    impl::mdarray_t<T, 2> w = create_nedelec_2d_space<T>(degree);
-    wshape = {w.extent(0), w.extent(1)};
-    wcoeffs.resize(wshape[0] * wshape[1]);
-    std::copy_n(w.data(), w.size(), wcoeffs.data());
+    std::tie(wcoeffs, wshape) = create_nedelec_2d_space<T>(degree);
     break;
-  }
   case cell::type::tetrahedron:
-  {
-    impl::mdarray_t<T, 2> w = create_nedelec_3d_space<T>(degree);
-    wshape = {w.extent(0), w.extent(1)};
-    wcoeffs.resize(wshape[0] * wshape[1]);
-    std::copy_n(w.data(), w.size(), wcoeffs.data());
+    std::tie(wcoeffs, wshape) = create_nedelec_3d_space<T>(degree);
     break;
-  }
   default:
     throw std::invalid_argument("Invalid celltype in Nedelec");
   }
@@ -276,9 +275,10 @@ FiniteElement<T> element::create_nedelec(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[1].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[1].emplace_back(std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]},
-                        _M[i]);
+      x_data[1].push_back(std::move(_x[i]));
+      x_shape[1].push_back({xshape[0], xshape[1]});
+      M_data[1].push_back(std::move(_M[i]));
+      M_shape[1].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
     }
   }
 
@@ -292,16 +292,19 @@ FiniteElement<T> element::create_nedelec(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[2].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[2].emplace_back(std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]},
-                        _M[i]);
+      x_data[2].push_back(std::move(_x[i]));
+      x_shape[2].push_back({xshape[0], xshape[1]});
+      M_data[2].push_back(std::move(_M[i]));
+      M_shape[2].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
     }
   }
   else
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 2);
-    x[2] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[2] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[2].resize(num_ent);
+    x_shape[2].assign(num_ent, {0, tdim});
+    M_data[2].resize(num_ent);
+    M_shape[2].assign(num_ent, {0, tdim, 0, 1});
   }
 
   // Volume dofs
@@ -316,21 +319,26 @@ FiniteElement<T> element::create_nedelec(cell::type celltype, int degree,
       assert(_x.size() == _M.size());
       for (std::size_t i = 0; i < _x.size(); ++i)
       {
-        x[3].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-        M[3].emplace_back(
-            std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]}, _M[i]);
+        x_data[3].push_back(std::move(_x[i]));
+        x_shape[3].push_back({xshape[0], xshape[1]});
+        M_data[3].push_back(std::move(_M[i]));
+        M_shape[3].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
       }
     }
     else
     {
       const std::size_t num_ent = cell::num_sub_entities(celltype, 3);
-      x[3] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-      M[3] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+      x_data[3].resize(num_ent);
+      x_shape[3].assign(num_ent, {0, tdim});
+      M_data[3].resize(num_ent);
+      M_shape[3].assign(num_ent, {0, tdim, 0, 1});
     }
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)
@@ -364,14 +372,17 @@ FiniteElement<T> element::create_nedelec2(cell::type celltype, int degree,
   if (degree < 1)
     throw std::invalid_argument("Degree must be at least 1");
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   const std::size_t tdim = cell::topological_dimension(celltype);
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 0);
-    x[0] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[0] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[0].resize(num_ent);
+    x_shape[0].assign(num_ent, {0, tdim});
+    M_data[0].resize(num_ent);
+    M_shape[0].assign(num_ent, {0, tdim, 0, 1});
   }
 
   // Integral representation for the edge dofs
@@ -384,9 +395,10 @@ FiniteElement<T> element::create_nedelec2(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[1].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[1].emplace_back(std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]},
-                        _M[i]);
+      x_data[1].push_back(std::move(_x[i]));
+      x_shape[1].push_back({xshape[0], xshape[1]});
+      M_data[1].push_back(std::move(_M[i]));
+      M_shape[1].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
     }
   }
 
@@ -400,16 +412,19 @@ FiniteElement<T> element::create_nedelec2(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[2].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[2].emplace_back(std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]},
-                        _M[i]);
+      x_data[2].push_back(std::move(_x[i]));
+      x_shape[2].push_back({xshape[0], xshape[1]});
+      M_data[2].push_back(std::move(_M[i]));
+      M_shape[2].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
     }
   }
   else
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 2);
-    x[2] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[2] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[2].resize(num_ent);
+    x_shape[2].assign(num_ent, {0, tdim});
+    M_data[2].resize(num_ent);
+    M_shape[2].assign(num_ent, {0, tdim, 0, 1});
   }
 
   if (tdim == 3)
@@ -423,21 +438,26 @@ FiniteElement<T> element::create_nedelec2(cell::type celltype, int degree,
       assert(_x.size() == _M.size());
       for (std::size_t i = 0; i < _x.size(); ++i)
       {
-        x[3].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-        M[3].emplace_back(
-            std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]}, _M[i]);
+        x_data[3].push_back(std::move(_x[i]));
+        x_shape[3].push_back({xshape[0], xshape[1]});
+        M_data[3].push_back(std::move(_M[i]));
+        M_shape[3].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
       }
     }
     else
     {
       const std::size_t num_ent = cell::num_sub_entities(celltype, 3);
-      x[3] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-      M[3] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+      x_data[3].resize(num_ent);
+      x_shape[3].assign(num_ent, {0, tdim});
+      M_data[3].resize(num_ent);
+      M_shape[3].assign(num_ent, {0, tdim, 0, 1});
     }
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)

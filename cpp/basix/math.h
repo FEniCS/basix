@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "mdarray.h"
+#include "types.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -227,9 +227,10 @@ std::vector<T> solve(md::mdspan<const T, md::dextents<std::size_t, 2>> A,
   }
 
   // Copy A and B to column-major storage
-  mdex::mdarray<T, md::dextents<std::size_t, 2>, md::layout_left> _A(
-      A.extents()),
-      _B(B.extents());
+  using cmmdspan2_t
+      = md::mdspan<T, md::dextents<std::size_t, 2>, md::layout_left>;
+  std::vector<T> Ab(A.size()), Bb(B.size());
+  cmmdspan2_t _A(Ab.data(), A.extents()), _B(Bb.data(), B.extents());
   for (std::size_t i = 0; i < A.extent(0); ++i)
     for (std::size_t j = 0; j < A.extent(1); ++j)
       _A[i, j] = A[i, j];
@@ -246,9 +247,9 @@ std::vector<T> solve(md::mdspan<const T, md::dextents<std::size_t, 2>> A,
   std::vector<int> piv(N);
   int info;
   if constexpr (std::is_same_v<T, float>)
-    sgesv_(&N, &nrhs, _A.data(), &lda, piv.data(), _B.data(), &ldb, &info);
+    sgesv_(&N, &nrhs, Ab.data(), &lda, piv.data(), Bb.data(), &ldb, &info);
   else if constexpr (std::is_same_v<T, double>)
-    dgesv_(&N, &nrhs, _A.data(), &lda, piv.data(), _B.data(), &ldb, &info);
+    dgesv_(&N, &nrhs, Ab.data(), &lda, piv.data(), Bb.data(), &ldb, &info);
   if (info != 0)
     throw std::runtime_error(std::format("Call to dgesv failed: {}", info));
 
@@ -275,8 +276,9 @@ bool is_singular(md::mdspan<const T, md::dextents<std::size_t, 2>> A)
   }
 
   // Copy to column major matrix
-  mdex::mdarray<T, md::dextents<std::size_t, 2>, md::layout_left> _A(
-      A.extents());
+  std::vector<T> Ab(A.size());
+  md::mdspan<T, md::dextents<std::size_t, 2>, md::layout_left> _A(Ab.data(),
+                                                                  A.extents());
   for (std::size_t i = 0; i < A.extent(0); ++i)
     for (std::size_t j = 0; j < A.extent(1); ++j)
       _A[i, j] = A[i, j];
@@ -291,9 +293,9 @@ bool is_singular(md::mdspan<const T, md::dextents<std::size_t, 2>> A)
   std::vector<int> piv(N);
   int info;
   if constexpr (std::is_same_v<T, float>)
-    sgesv_(&N, &nrhs, _A.data(), &lda, piv.data(), B.data(), &ldb, &info);
+    sgesv_(&N, &nrhs, Ab.data(), &lda, piv.data(), B.data(), &ldb, &info);
   else if constexpr (std::is_same_v<T, double>)
-    dgesv_(&N, &nrhs, _A.data(), &lda, piv.data(), B.data(), &ldb, &info);
+    dgesv_(&N, &nrhs, Ab.data(), &lda, piv.data(), B.data(), &ldb, &info);
 
   if (info < 0)
   {

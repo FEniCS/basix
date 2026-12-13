@@ -7,7 +7,6 @@
 #include "lattice.h"
 #include "maps.h"
 #include "math.h"
-#include "mdarray.h"
 #include "moments.h"
 #include "polynomials.h"
 #include "polyset.h"
@@ -131,15 +130,16 @@ FiniteElement<T> create_d_lagrange(cell::type celltype, int degree,
   const std::vector<std::vector<std::vector<int>>> topology
       = cell::topology(celltype);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   for (std::size_t i = 0; i < tdim; ++i)
   {
     std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector<impl::mdarray_t<T, 2>>(num_ent,
-                                              impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector<impl::mdarray_t<T, 4>>(
-        num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, 1, 0, 1});
   }
 
   const int lattice_degree
@@ -150,18 +150,20 @@ FiniteElement<T> create_d_lagrange(cell::type celltype, int degree,
   // Create points in interior
   const auto [pt, shape] = lattice::create<T>(
       celltype, lattice_degree, lattice_type, false, simplex_method);
-  x[tdim].emplace_back(shape, pt);
+  x_data[tdim].push_back(pt);
+  x_shape[tdim].push_back(shape);
 
   const std::size_t num_dofs = shape[0];
-  auto& _M = M[tdim].emplace_back(num_dofs, 1, num_dofs, 1);
+  impl::mdspan_t<T, 4> _M = impl::emplace_back(M_data[tdim], M_shape[tdim],
+                                               {num_dofs, 1, num_dofs, 1});
   for (std::size_t i = 0; i < _M.extent(0); ++i)
     _M[i, 0, i, 0] = 1.0;
 
   return FiniteElement(
       element::family::P, celltype, polyset::type::standard, degree, {},
       impl::mdspan_t<const T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
-      impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
-      sobolev::space::L2, true, degree, degree, variant,
+      impl::to_mdspan(x_data, x_shape), impl::to_mdspan(M_data, M_shape), 0,
+      maps::type::identity, sobolev::space::L2, true, degree, degree, variant,
       element::dpc_variant::unset, std::move(dof_ordering));
 }
 //----------------------------------------------------------------------------
@@ -182,15 +184,16 @@ create_d_iso(cell::type celltype, int degree, element::lagrange_variant variant,
   const std::vector<std::vector<std::vector<int>>> topology
       = cell::topology(celltype);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   for (std::size_t i = 0; i < tdim; ++i)
   {
     std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector<impl::mdarray_t<T, 2>>(num_ent,
-                                              impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector<impl::mdarray_t<T, 4>>(
-        num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, 1, 0, 1});
   }
 
   const int lattice_degree
@@ -202,18 +205,20 @@ create_d_iso(cell::type celltype, int degree, element::lagrange_variant variant,
   // Create points in interior
   const auto [pt, shape] = lattice::create<T>(
       celltype, lattice_degree, lattice_type, false, simplex_method);
-  x[tdim].emplace_back(shape, pt);
+  x_data[tdim].push_back(pt);
+  x_shape[tdim].push_back(shape);
 
   const std::size_t num_dofs = shape[0];
-  auto& _M = M[tdim].emplace_back(num_dofs, 1, num_dofs, 1);
+  impl::mdspan_t<T, 4> _M = impl::emplace_back(M_data[tdim], M_shape[tdim],
+                                               {num_dofs, 1, num_dofs, 1});
   for (std::size_t i = 0; i < _M.extent(0); ++i)
     _M[i, 0, i, 0] = 1.0;
 
   return FiniteElement(
       element::family::iso, celltype, polyset::type::macroedge, degree, {},
       impl::mdspan_t<const T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
-      impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
-      sobolev::space::L2, true, degree, degree, variant,
+      impl::to_mdspan(x_data, x_shape), impl::to_mdspan(M_data, M_shape), 0,
+      maps::type::identity, sobolev::space::L2, true, degree, degree, variant,
       element::dpc_variant::unset);
 }
 //----------------------------------------------------------------------------
@@ -231,8 +236,9 @@ FiniteElement<T> create_legendre(cell::type celltype, int degree,
   const std::vector<std::vector<std::vector<int>>> topology
       = cell::topology(celltype);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   // Evaluate moment space at quadrature points
   const auto [_pts, wts] = quadrature::make_quadrature<T>(
@@ -247,14 +253,15 @@ FiniteElement<T> create_legendre(cell::type celltype, int degree,
   {
     for (std::size_t e = 0; e < topology[d].size(); ++e)
     {
-      x[d].emplace_back(0, tdim);
-      M[d].emplace_back(0, 1, 0, 1);
+      impl::emplace_back(x_data[d], x_shape[d], {0, tdim});
+      impl::emplace_back(M_data[d], M_shape[d], {0, 1, 0, 1});
     }
   }
 
-  auto& _x = x[tdim].emplace_back(pts.extents());
-  std::copy_n(pts.data_handle(), pts.size(), _x.data());
-  auto& _M = M[tdim].emplace_back(ndofs, 1, pts.extent(0), 1);
+  x_data[tdim].emplace_back(pts.data_handle(), pts.data_handle() + pts.size());
+  x_shape[tdim].push_back({pts.extent(0), pts.extent(1)});
+  impl::mdspan_t<T, 4> _M = impl::emplace_back(M_data[tdim], M_shape[tdim],
+                                               {ndofs, 1, pts.extent(0), 1});
   for (std::size_t i = 0; i < ndofs; ++i)
     for (std::size_t j = 0; j < pts.extent(0); ++j)
       _M[i, 0, j, 0] = phi[i, j] * wts[j];
@@ -264,9 +271,10 @@ FiniteElement<T> create_legendre(cell::type celltype, int degree,
   return FiniteElement<T>(
       element::family::P, celltype, polyset::type::standard, degree, {},
       impl::mdspan_t<T, 2>(math::eye<T>(ndofs).data(), ndofs, ndofs),
-      impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity, space,
-      discontinuous, degree, degree, element::lagrange_variant::legendre,
-      element::dpc_variant::unset, std::move(dof_ordering));
+      impl::to_mdspan(x_data, x_shape), impl::to_mdspan(M_data, M_shape), 0,
+      maps::type::identity, space, discontinuous, degree, degree,
+      element::lagrange_variant::legendre, element::dpc_variant::unset,
+      std::move(dof_ordering));
 }
 //-----------------------------------------------------------------------------
 std::map<cell::type, std::vector<std::vector<std::size_t>>>
@@ -289,9 +297,13 @@ lattice_permutations(cell::type celltype, int degree, bool discontinuous)
   return perms;
 }
 //-----------------------------------------------------------------------------
+/// @return Interpolation points and matrices (buffers and shapes, as
+/// returned by element::make_discontinuous)
 template <std::floating_point T>
-std::pair<std::array<std::vector<impl::mdarray_t<T, 2>>, 4>,
-          std::array<std::vector<impl::mdarray_t<T, 4>>, 4>>
+std::tuple<std::array<std::vector<std::vector<T>>, 4>,
+           std::array<std::vector<std::array<std::size_t, 2>>, 4>,
+           std::array<std::vector<std::vector<T>>, 4>,
+           std::array<std::vector<std::array<std::size_t, 4>>, 4>>
 bernstein_interpolation_data(cell::type celltype, int degree)
 {
   assert(degree > 0);
@@ -306,8 +318,9 @@ bernstein_interpolation_data(cell::type celltype, int degree)
   const std::vector<std::vector<std::vector<int>>> topology
       = cell::topology(celltype);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   constexpr std::array<cell::type, 4> ct
       = {cell::type::point, cell::type::interval, cell::type::triangle,
@@ -316,8 +329,10 @@ bernstein_interpolation_data(cell::type celltype, int degree)
   for (std::size_t v = 0; v < topology[0].size(); ++v)
   {
     const auto [entity, shape] = cell::sub_entity_geometry<T>(celltype, 0, v);
-    x[0].emplace_back(shape, entity);
-    M[0].emplace_back(std::array<std::size_t, 4>{1, 1, 1, 1}, 1);
+    x_data[0].push_back(entity);
+    x_shape[0].push_back(shape);
+    M_shape[0].push_back({1, 1, 1, 1});
+    M_data[0].emplace_back(1, 1);
   }
 
   for (std::size_t d = 1; d <= tdim; ++d)
@@ -329,8 +344,8 @@ bernstein_interpolation_data(cell::type celltype, int degree)
     {
       for (std::size_t e = 0; e < topology[d].size(); ++e)
       {
-        x[d].emplace_back(0, tdim);
-        M[d].emplace_back(0, 1, 0, 1);
+        impl::emplace_back(x_data[d], x_shape[d], {0, tdim});
+        impl::emplace_back(M_data[d], M_shape[d], {0, 1, 0, 1});
       }
     }
     else
@@ -357,72 +372,67 @@ bernstein_interpolation_data(cell::type celltype, int degree)
 
       // mat = phi * (wts * bern)^T, computed via BLAS (math::dot) rather
       // than a triple loop.
-      impl::mdarray_t<T, 2> mat(nb, nb);
+      std::vector<T> mat_b(nb * nb);
+      impl::mdspan_t<T, 2> mat(mat_b.data(), nb, nb);
       {
         std::vector<T> Bb(wts.size() * nb);
         impl::mdspan_t<T, 2> B(Bb.data(), wts.size(), nb);
         for (std::size_t k = 0; k < wts.size(); ++k)
           for (std::size_t j = 0; j < nb; ++j)
             B[k, j] = wts[k] * bern[j, k];
-        math::dot(phi, B, impl::mdspan_t<T, 2>(mat.data(), mat.extents()));
+        math::dot(phi, B, mat);
       }
 
-      impl::mdarray_t<T, 2> minv(mat.extents());
-      {
-        std::vector<T> id = math::eye<T>(nb);
-        impl::mdspan_t<T, 2> _id(id.data(), nb, nb);
-        impl::mdspan_t<T, 2> _mat(mat.data(), mat.extents());
-        std::vector<T> minv_data = math::solve<T>(_mat, _id);
-        std::ranges::copy(minv_data, minv.data());
-      }
+      const std::vector<T> minv_b = math::solve<T>(
+          mat, impl::mdspan_t<const T, 2>(math::eye<T>(nb).data(), nb, nb));
+      impl::mdspan_t<const T, 2> minv(minv_b.data(), nb, nb);
 
       // The interior "bubble" dof interpolation matrix for dimension d is
       // the same for every entity of that dimension (only the physical
       // point mapping x[d][e] differs), so compute it once here via
       // math::dot rather than once per entity with a per-point loop.
-      impl::mdarray_t<T, 2> moment(nbub, npts);
+      std::vector<T> moment_b(nbub * npts);
+      impl::mdspan_t<T, 2> moment(moment_b.data(), nbub, npts);
       {
-        impl::mdarray_t<T, 2> minv_bubbles(nbub, nb);
+        std::vector<T> minv_bubbles_b(nbub * nb);
+        impl::mdspan_t<T, 2> minv_bubbles(minv_bubbles_b.data(), nbub, nb);
         for (std::size_t i = 0; i < nbub; ++i)
           for (std::size_t k = 0; k < nb; ++k)
             minv_bubbles[i, k] = minv[indices[i], k];
 
-        math::dot(impl::mdspan_t<const T, 2>(minv_bubbles.data(),
-                                             minv_bubbles.extents()),
-                  phi, impl::mdspan_t<T, 2>(moment.data(), moment.extents()));
+        math::dot(impl::mdspan_t<const T, 2>(minv_bubbles), phi, moment);
         for (std::size_t i = 0; i < nbub; ++i)
           for (std::size_t p = 0; p < npts; ++p)
             moment[i, p] *= wts[p];
       }
 
-      M[d] = std::vector<impl::mdarray_t<T, 4>>(
-          cell::num_sub_entities(celltype, d),
-          impl::mdarray_t<T, 4>(nbub, 1, npts, 1));
       for (std::size_t e = 0; e < topology[d].size(); ++e)
       {
         auto [_entity_x, shape] = cell::sub_entity_geometry<T>(celltype, d, e);
         impl::mdspan_t<T, 2> entity_x(_entity_x.data(), shape);
         std::span<const T> x0(entity_x.data_handle(), shape[1]);
-        {
-          auto& _x = x[d].emplace_back(pts.extent(0), shape[1]);
-          for (std::size_t i = 0; i < _x.extent(0); ++i)
-            for (std::size_t j = 0; j < _x.extent(1); ++j)
-              _x[i, j] = x0[j];
-        }
 
+        impl::mdspan_t<T, 2> _x = impl::emplace_back(x_data[d], x_shape[d],
+                                                     {pts.extent(0), shape[1]});
+        for (std::size_t i = 0; i < _x.extent(0); ++i)
+          for (std::size_t j = 0; j < _x.extent(1); ++j)
+            _x[i, j] = x0[j];
         for (std::size_t j = 0; j < pts.extent(0); ++j)
           for (std::size_t k0 = 0; k0 < pts.extent(1); ++k0)
             for (std::size_t k1 = 0; k1 < shape[1]; ++k1)
-              x[d][e][j, k1] += (entity_x[k0 + 1, k1] - x0[k1]) * pts[j, k0];
+              _x[j, k1] += (entity_x[k0 + 1, k1] - x0[k1]) * pts[j, k0];
 
+        impl::mdspan_t<T, 4> _M
+            = impl::emplace_back(M_data[d], M_shape[d], {nbub, 1, npts, 1});
         for (std::size_t i = 0; i < nbub; ++i)
           for (std::size_t p = 0; p < npts; ++p)
-            M[d][e][i, 0, p, 0] = moment[i, p];
+            _M[i, 0, p, 0] = moment[i, p];
       }
     }
   }
 
-  return {std::move(x), std::move(M)};
+  return {std::move(x_data), std::move(x_shape), std::move(M_data),
+          std::move(M_shape)};
 }
 //-----------------------------------------------------------------------------
 } // namespace
@@ -440,16 +450,19 @@ basix::element::create_lagrange(cell::type celltype, int degree,
       throw std::invalid_argument(
           "Can only create order 0 Lagrange on a point");
 
-    std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-    std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
-    x[0].emplace_back(1, 0);
-    M[0].emplace_back(md::dextents<std::size_t, 4>{1, 1, 1, 1}, 1);
+    std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+    std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+    std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
+    impl::emplace_back(x_data[0], x_shape[0], {1, 0});
+    M_shape[0].push_back({1, 1, 1, 1});
+    M_data[0].emplace_back(1, 1);
     return FiniteElement<T>(
         family::P, cell::type::point, polyset::type::standard, 0, {},
-        impl::mdspan_t<T, 2>(math::eye<T>(1).data(), 1, 1), impl::to_mdspan(x),
-        impl::to_mdspan(M), 0, maps::type::identity, sobolev::space::H1,
-        discontinuous, degree, degree, element::lagrange_variant::unset,
-        element::dpc_variant::unset, dof_ordering);
+        impl::mdspan_t<T, 2>(math::eye<T>(1).data(), 1, 1),
+        impl::to_mdspan(x_data, x_shape), impl::to_mdspan(M_data, M_shape), 0,
+        maps::type::identity, sobolev::space::H1, discontinuous, degree, degree,
+        element::lagrange_variant::unset, element::dpc_variant::unset,
+        dof_ordering);
   }
 
   if (variant == lagrange_variant::legendre)
@@ -458,10 +471,13 @@ basix::element::create_lagrange(cell::type celltype, int degree,
   const std::size_t tdim = cell::topological_dimension(celltype);
   const auto create_from_interpolation_data
       = [celltype, degree, discontinuous, &variant, &dof_ordering,
-         tdim](impl::mdspan_t<const T, 2> wcoeffs, auto& x, auto& M)
+         tdim](impl::mdspan_t<const T, 2> wcoeffs, const auto& x_data,
+               const auto& x_shape, const auto& M_data, const auto& M_shape)
   {
-    std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-    std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+    std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+        = impl::to_mdspan(x_data, x_shape);
+    std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+        = impl::to_mdspan(M_data, M_shape);
     std::array<std::vector<std::vector<T>>, 4> xbuffer;
     std::array<std::vector<std::vector<T>>, 4> Mbuffer;
     if (discontinuous)
@@ -492,12 +508,14 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     {
       // The barycentric exponents of the interior moments follow the
       // ordering of the interior simplex lattice.
-      auto [x, M] = bernstein_interpolation_data<T>(celltype, degree);
+      const auto [x_data, x_shape, M_data, M_shape]
+          = bernstein_interpolation_data<T>(celltype, degree);
       const std::size_t ndofs
           = polyset::dim(celltype, polyset::type::standard, degree);
       const std::vector<T> coeffs = math::eye<T>(ndofs);
       return create_from_interpolation_data(
-          impl::mdspan_t<const T, 2>(coeffs.data(), ndofs, ndofs), x, M);
+          impl::mdspan_t<const T, 2>(coeffs.data(), ndofs, ndofs), x_data,
+          x_shape, M_data, M_shape);
     }
   }
 
@@ -569,8 +587,9 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     math::dot(poly_table, B, wcoeffs);
   }
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   if (degree == 0)
   {
     if (!discontinuous)
@@ -582,15 +601,18 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     for (std::size_t i = 0; i < tdim; ++i)
     {
       std::size_t num_entities = cell::num_sub_entities(celltype, i);
-      x[i] = std::vector(num_entities, impl::mdarray_t<T, 2>(0, tdim));
-      M[i] = std::vector(num_entities, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+      x_data[i].resize(num_entities);
+      x_shape[i].assign(num_entities, {0, tdim});
+      M_data[i].resize(num_entities);
+      M_shape[i].assign(num_entities, {0, 1, 0, 1});
     }
 
     const auto [pt, shape]
         = lattice::create<T>(celltype, 0, lattice_type, true, simplex_method);
-    x[tdim].emplace_back(md::dextents<std::size_t, 2>{shape[0], shape[1]}, pt);
-    auto& _M = M[tdim].emplace_back(shape[0], 1, shape[0], 1);
-    std::fill(_M.data(), _M.data() + _M.size(), T(0));
+    x_data[tdim].push_back(pt);
+    x_shape[tdim].push_back({shape[0], shape[1]});
+    impl::mdspan_t<T, 4> _M = impl::emplace_back(M_data[tdim], M_shape[tdim],
+                                                 {shape[0], 1, shape[0], 1});
     for (std::size_t i = 0; i < shape[0]; ++i)
       _M[i, 0, i, 0] = 1;
   }
@@ -606,12 +628,11 @@ basix::element::create_lagrange(cell::type celltype, int degree,
             = cell::sub_entity_geometry<T>(celltype, dim, e);
         if (dim == 0)
         {
-          x[dim].emplace_back(md::dextents<std::size_t, 2>{entity_x_shape[0],
-                                                           entity_x_shape[1]},
-                              entity_x);
-          auto& _M
-              = M[dim].emplace_back(entity_x_shape[0], 1, entity_x_shape[0], 1);
-          std::fill(_M.data(), _M.data() + _M.size(), T(0));
+          x_data[dim].push_back(entity_x);
+          x_shape[dim].push_back({entity_x_shape[0], entity_x_shape[1]});
+          impl::mdspan_t<T, 4> _M = impl::emplace_back(
+              M_data[dim], M_shape[dim],
+              {entity_x_shape[0], 1, entity_x_shape[0], 1});
           for (std::size_t i = 0; i < entity_x_shape[0]; ++i)
             _M[i, 0, i, 0] = 1;
         }
@@ -619,10 +640,10 @@ basix::element::create_lagrange(cell::type celltype, int degree,
         {
           const auto [pt, shape] = lattice::create<T>(
               celltype, degree, lattice_type, false, simplex_method);
-          x[dim].emplace_back(md::dextents<std::size_t, 2>{shape[0], shape[1]},
-                              pt);
-          auto& _M = M[dim].emplace_back(shape[0], 1, shape[0], 1);
-          std::fill(_M.data(), _M.data() + _M.size(), T(0));
+          x_data[dim].push_back(pt);
+          x_shape[dim].push_back({shape[0], shape[1]});
+          impl::mdspan_t<T, 4> _M = impl::emplace_back(
+              M_data[dim], M_shape[dim], {shape[0], 1, shape[0], 1});
           for (std::size_t i = 0; i < shape[0]; ++i)
             _M[i, 0, i, 0] = 1;
         }
@@ -636,7 +657,8 @@ basix::element::create_lagrange(cell::type celltype, int degree,
           impl::mdspan_t<const T, 2> entity_x_view(entity_x.data(),
                                                    entity_x_shape);
 
-          auto& _x = x[dim].emplace_back(shape[0], entity_x_shape[1]);
+          impl::mdspan_t<T, 2> _x = impl::emplace_back(
+              x_data[dim], x_shape[dim], {shape[0], entity_x_shape[1]});
           for (std::size_t i = 0; i < shape[0]; ++i)
             for (std::size_t j = 0; j < entity_x_shape[1]; ++j)
               _x[i, j] = x0[j];
@@ -646,8 +668,8 @@ basix::element::create_lagrange(cell::type celltype, int degree,
               for (std::size_t q = 0; q < tdim; ++q)
                 _x[j, q] += (entity_x_view[k + 1, q] - x0[q]) * lattice[j, k];
 
-          auto& _M = M[dim].emplace_back(shape[0], 1, shape[0], 1);
-          std::fill(_M.data(), _M.data() + _M.size(), T(0));
+          impl::mdspan_t<T, 4> _M = impl::emplace_back(
+              M_data[dim], M_shape[dim], {shape[0], 1, shape[0], 1});
           for (std::size_t i = 0; i < shape[0]; ++i)
             _M[i, 0, i, 0] = 1;
         }
@@ -655,7 +677,8 @@ basix::element::create_lagrange(cell::type celltype, int degree,
     }
   }
 
-  return create_from_interpolation_data(wcoeffs, x, M);
+  return create_from_interpolation_data(wcoeffs, x_data, x_shape, M_data,
+                                        M_shape);
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -706,8 +729,9 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
   const std::vector<std::vector<std::vector<int>>> topology
       = cell::topology(celltype);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   if (degree == 0)
   {
     if (!discontinuous)
@@ -719,15 +743,18 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
     for (std::size_t i = 0; i < tdim; ++i)
     {
       std::size_t num_entities = cell::num_sub_entities(celltype, i);
-      x[i] = std::vector(num_entities, impl::mdarray_t<T, 2>(0, tdim));
-      M[i] = std::vector(num_entities, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+      x_data[i].resize(num_entities);
+      x_shape[i].assign(num_entities, {0, tdim});
+      M_data[i].resize(num_entities);
+      M_shape[i].assign(num_entities, {0, 1, 0, 1});
     }
 
     const auto [pt, shape]
         = lattice::create<T>(celltype, 0, lattice_type, true, simplex_method);
-    x[tdim].emplace_back(std::array<std::size_t, 2>{shape[0], shape[1]}, pt);
-    auto& _M = M[tdim].emplace_back(
-        std::array<std::size_t, 4>{shape[0], 1, shape[0], 1}, 0);
+    x_data[tdim].push_back(pt);
+    x_shape[tdim].push_back({shape[0], shape[1]});
+    impl::mdspan_t<T, 4> _M = impl::emplace_back(M_data[tdim], M_shape[tdim],
+                                                 {shape[0], 1, shape[0], 1});
     for (std::size_t i = 0; i < shape[0]; ++i)
       _M[i, 0, i, 0] = 1;
   }
@@ -743,11 +770,11 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
             = cell::sub_entity_geometry<T>(celltype, dim, e);
         if (dim == 0)
         {
-          x[dim].emplace_back(entity_x_shape, entity_x);
-          auto& _M = M[dim].emplace_back(
-              std::array<std::size_t, 4>{entity_x_shape[0], 1,
-                                         entity_x_shape[0], 1},
-              0);
+          x_data[dim].push_back(entity_x);
+          x_shape[dim].push_back(entity_x_shape);
+          impl::mdspan_t<T, 4> _M = impl::emplace_back(
+              M_data[dim], M_shape[dim],
+              {entity_x_shape[0], 1, entity_x_shape[0], 1});
           for (std::size_t i = 0; i < entity_x_shape[0]; ++i)
             _M[i, 0, i, 0] = 1;
         }
@@ -755,9 +782,10 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
         {
           const auto [pt, shape] = lattice::create<T>(
               celltype, 2 * degree, lattice_type, false, simplex_method);
-          x[dim].emplace_back(shape, pt);
-          auto& _M = M[dim].emplace_back(
-              std::array<std::size_t, 4>{shape[0], 1, shape[0], 1}, 0);
+          x_data[dim].push_back(pt);
+          x_shape[dim].push_back(shape);
+          impl::mdspan_t<T, 4> _M = impl::emplace_back(
+              M_data[dim], M_shape[dim], {shape[0], 1, shape[0], 1});
           for (std::size_t i = 0; i < shape[0]; ++i)
             _M[i, 0, i, 0] = 1;
         }
@@ -771,7 +799,8 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
           impl::mdspan_t<const T, 2> entity_x_view(entity_x.data(),
                                                    entity_x_shape);
 
-          auto& _x = x[dim].emplace_back(shape[0], entity_x_shape[1]);
+          impl::mdspan_t<T, 2> _x = impl::emplace_back(
+              x_data[dim], x_shape[dim], {shape[0], entity_x_shape[1]});
           for (std::size_t i = 0; i < shape[0]; ++i)
             for (std::size_t j = 0; j < entity_x_shape[1]; ++j)
               _x[i, j] = x0[j];
@@ -781,8 +810,8 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
               for (std::size_t q = 0; q < tdim; ++q)
                 _x[j, q] += (entity_x_view[k + 1, q] - x0[q]) * lattice[j, k];
 
-          auto& _M = M[dim].emplace_back(shape[0], 1, shape[0], 1);
-          std::fill(_M.data(), _M.data() + _M.size(), T(0));
+          impl::mdspan_t<T, 4> _M = impl::emplace_back(
+              M_data[dim], M_shape[dim], {shape[0], 1, shape[0], 1});
           for (std::size_t i = 0; i < shape[0]; ++i)
             _M[i, 0, i, 0] = 1;
         }
@@ -790,8 +819,10 @@ FiniteElement<T> basix::element::create_iso(cell::type celltype, int degree,
     }
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)

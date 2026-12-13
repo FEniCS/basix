@@ -7,10 +7,10 @@
 #include "cell.h"
 #include "element-families.h"
 #include "maps.h"
-#include "mdarray.h"
 #include "polyset.h"
 #include "precompute.h"
 #include "sobolev-spaces.h"
+#include "types.h"
 #include <array>
 #include <cassert>
 #include <concepts>
@@ -35,35 +35,24 @@ namespace impl
 {
 template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
+
+/// @brief Append a zero-initialised buffer with shape `s` to `data`,
+/// and `s` to `shape`.
+/// @note The returned view remains valid when `data` grows.
+/// @param[in,out] data Row-major buffers.
+/// @param[in,out] shape Shapes of the buffers in `data`.
+/// @param[in] s Shape of the new buffer.
+/// @return View of the new buffer.
 template <typename T, std::size_t d>
-using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
-
-/// Create a container of cmdspan2_t objects from a container of
-/// mdarray2_t objects
-template <typename T>
-std::array<std::vector<mdspan_t<const T, 2>>, 4>
-to_mdspan(std::array<std::vector<mdarray_t<T, 2>>, 4>& x)
+mdspan_t<T, d> emplace_back(std::vector<std::vector<T>>& data,
+                            std::vector<std::array<std::size_t, d>>& shape,
+                            const std::array<std::size_t, d>& s)
 {
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> x1;
-  for (std::size_t i = 0; i < x.size(); ++i)
-    for (std::size_t j = 0; j < x[i].size(); ++j)
-      x1[i].emplace_back(x[i][j].data(), x[i][j].extents());
-
-  return x1;
-}
-
-/// Create a container of cmdspan4_t objects from a container of
-/// mdarray4_t objects
-template <typename T>
-std::array<std::vector<mdspan_t<const T, 4>>, 4>
-to_mdspan(std::array<std::vector<mdarray_t<T, 4>>, 4>& M)
-{
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> M1;
-  for (std::size_t i = 0; i < M.size(); ++i)
-    for (std::size_t j = 0; j < M[i].size(); ++j)
-      M1[i].emplace_back(M[i][j].data(), M[i][j].extents());
-
-  return M1;
+  std::size_t size = 1;
+  for (std::size_t n : s)
+    size *= n;
+  shape.push_back(s);
+  return mdspan_t<T, d>(data.emplace_back(size).data(), s);
 }
 
 /// Create a container of cmdspan2_t objects from containers holding

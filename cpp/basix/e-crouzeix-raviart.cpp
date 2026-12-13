@@ -7,7 +7,6 @@
 #include "element-families.h"
 #include "maps.h"
 #include "math.h"
-#include "mdarray.h"
 #include "quadrature.h"
 #include "sobolev-spaces.h"
 #include <array>
@@ -51,38 +50,44 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
   const auto [gdata, gshape] = cell::geometry<T>(celltype);
   impl::mdspan_t<const T, 2> geometry(gdata.data(), gshape);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   for (std::size_t i = 0; i < tdim - 1; ++i)
   {
     const std::size_t num_ent = topology[i].size();
-    x[i] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, 1, 0, 1});
   }
 
-  x[tdim - 1]
-      = std::vector(facet_topology.size(), impl::mdarray_t<T, 2>(1, tdim));
-  M[tdim - 1] = std::vector(
-      facet_topology.size(),
-      impl::mdarray_t<T, 4>(std::array<std::size_t, 4>{1, 1, 1, 1}, 1));
+  // One point (the facet midpoint) and one unit weight per facet
+  x_data[tdim - 1].assign(facet_topology.size(), std::vector<T>(tdim, 0));
+  x_shape[tdim - 1].assign(facet_topology.size(), {1, tdim});
+  M_data[tdim - 1].assign(facet_topology.size(), std::vector<T>(1, 1));
+  M_shape[tdim - 1].assign(facet_topology.size(), {1, 1, 1, 1});
 
   // Compute facet midpoints
   for (std::size_t f = 0; f < facet_topology.size(); ++f)
   {
     const std::vector<int>& ft = facet_topology[f];
-    auto& _x = x[tdim - 1][f];
+    std::vector<T>& _x = x_data[tdim - 1][f];
     for (std::size_t i = 0; i < ft.size(); ++i)
     {
       for (std::size_t j = 0; j < geometry.extent(1); ++j)
-        _x[0, j] += geometry[ft[i], j] / ft.size();
+        _x[j] += geometry[ft[i], j] / ft.size();
     }
   }
 
-  x[tdim] = std::vector(topology[tdim].size(), impl::mdarray_t<T, 2>(0, tdim));
-  M[tdim]
-      = std::vector(topology[tdim].size(), impl::mdarray_t<T, 4>(0, 1, 0, 1));
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  x_data[tdim].resize(topology[tdim].size());
+  x_shape[tdim].assign(topology[tdim].size(), {0, tdim});
+  M_data[tdim].resize(topology[tdim].size());
+  M_shape[tdim].assign(topology[tdim].size(), {0, 1, 0, 1});
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)
@@ -116,7 +121,8 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
         cell::type::quadrilateral, polyset::type::standard, degree + 1, 0, pts);
     impl::mdspan_t<const T, 3> phi(_phi.data(), shape);
 
-    impl::mdarray_t<T, 2> wcoeffs(ndofs, 9);
+    std::vector<T> wcoeffs_b(ndofs * 9);
+    impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, 9);
     wcoeffs[0, 0] = 1;
     wcoeffs[1, 1] = 1;
     wcoeffs[2, 3] = 1;
@@ -153,7 +159,8 @@ FiniteElement<T> basix::element::create_cr(cell::type celltype, int degree,
         cell::type::hexahedron, polyset::type::standard, degree + 1, 0, pts);
     impl::mdspan_t<const T, 3> phi(_phi.data(), shape);
 
-    impl::mdarray_t<T, 2> wcoeffs(ndofs, 27);
+    std::vector<T> wcoeffs_b(ndofs * 27);
+    impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, 27);
     wcoeffs[0, 0] = 1;
     wcoeffs[1, 1] = 1;
     wcoeffs[2, 3] = 1;

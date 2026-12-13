@@ -25,8 +25,6 @@ namespace
 {
 template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
-template <typename T, std::size_t d>
-using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
 
 //----------------------------------------------------------------------------
 std::vector<int> axis_points(const cell::type celltype)
@@ -54,12 +52,14 @@ std::vector<int> axis_points(const cell::type celltype)
 /// @param[in] celltype0 Parent cell type
 /// @param[in] celltype1 Sub-entity of `celltype0` type
 /// @param[in] x Coordinates defined on an entity of type `celltype1`
-/// @return (0) Coordinates of points in the full space of `celltype1`
-/// (the shape is (num_entities, num points per entity, tdim of
-/// celltype0) and (1) local axes on each entity (num_entities,
+/// @return (0) Coordinates of points in the full space of `celltype0`,
+/// one row-major buffer per entity, (1) the shape of each buffer (num
+/// points per entity, tdim of celltype0), (2) local axes on each entity
+/// (row-major) and (3) the shape of the axes (num_entities,
 /// entity_dim, tdim).
 template <std::floating_point T>
-std::pair<std::vector<mdarray_t<T, 2>>, mdarray_t<T, 3>>
+std::tuple<std::vector<std::vector<T>>, std::array<std::size_t, 2>,
+           std::vector<T>, std::array<std::size_t, 3>>
 map_points(const cell::type celltype0, const cell::type celltype1,
            mdspan_t<const T, 2> x)
 {
@@ -67,9 +67,12 @@ map_points(const cell::type celltype0, const cell::type celltype1,
   std::size_t entity_dim = cell::topological_dimension(celltype1);
   std::size_t num_entities = cell::num_sub_entities(celltype0, entity_dim);
 
-  std::vector<mdarray_t<T, 2>> p(num_entities,
-                                 mdarray_t<T, 2>(x.extent(0), tdim));
-  mdarray_t<T, 3> axes(num_entities, entity_dim, tdim);
+  const std::array<std::size_t, 2> pshape = {x.extent(0), tdim};
+  std::vector<std::vector<T>> pb(num_entities,
+                                 std::vector<T>(pshape[0] * pshape[1]));
+  const std::array<std::size_t, 3> ashape = {num_entities, entity_dim, tdim};
+  std::vector<T> axes_b(ashape[0] * ashape[1] * ashape[2]);
+  mdspan_t<T, 3> axes(axes_b.data(), ashape);
 
   const std::vector<int> axis_pts = axis_points(celltype0);
   for (std::size_t e = 0; e < num_entities; ++e)
@@ -85,8 +88,8 @@ map_points(const cell::type celltype0, const cell::type celltype1,
         axes[e, i, j] = entity_x[axis_pts[i], j] - entity_x[0, j];
 
     // Compute x = x0 + \Delta x
-    std::vector<T> axes_b(axes.extent(1) * axes.extent(2));
-    mdspan_t<T, 2> axes_e(axes_b.data(), axes.extent(1), axes.extent(2));
+    std::vector<T> axes_eb(axes.extent(1) * axes.extent(2));
+    mdspan_t<T, 2> axes_e(axes_eb.data(), axes.extent(1), axes.extent(2));
     for (std::size_t i = 0; i < axes_e.extent(0); ++i)
       for (std::size_t j = 0; j < axes_e.extent(1); ++j)
         axes_e[i, j] = axes[e, i, j];
@@ -95,12 +98,13 @@ map_points(const cell::type celltype0, const cell::type celltype1,
     mdspan_t<T, 2> dx(dxbuffer.data(), x.extent(0), axes_e.extent(1));
     math::dot(x, axes_e, dx);
 
-    for (std::size_t i = 0; i < p[e].extent(0); ++i)
-      for (std::size_t j = 0; j < p[e].extent(1); ++j)
-        p[e][i, j] = entity_x[0, j] + dx[i, j];
+    mdspan_t<T, 2> p(pb[e].data(), pshape);
+    for (std::size_t i = 0; i < p.extent(0); ++i)
+      for (std::size_t j = 0; j < p.extent(1); ++j)
+        p[i, j] = entity_x[0, j] + dx[i, j];
   }
 
-  return {p, axes};
+  return {std::move(pb), pshape, std::move(axes_b), ashape};
 }
 //----------------------------------------------------------------------------
 } // namespace
@@ -154,7 +158,9 @@ moments::make_integral_moments(const FiniteElement<T>& V, cell::type celltype,
   std::vector<mdspan_t<T, 4>> D;
 
   // Map quadrature points onto facet (cell entity e)
-  const auto [points, axes] = map_points(celltype, sub_celltype, pts);
+  const auto [pb, pshape, axes_b, ashape]
+      = map_points(celltype, sub_celltype, pts);
+  mdspan_t<const T, 3> axes(axes_b.data(), ashape);
 
   // -- Compute entity integral moments
 
@@ -194,12 +200,6 @@ moments::make_integral_moments(const FiniteElement<T>& V, cell::type celltype,
       }
     }
   }
-
-  const std::array<std::size_t, 2> pshape
-      = {points.front().extent(0), points.front().extent(1)};
-  std::vector<std::vector<T>> pb;
-  for (const mdarray_t<T, 2>& p : points)
-    pb.emplace_back(p.data(), p.data() + p.size());
 
   return {pb, pshape, Db, Dshape};
 }
@@ -242,7 +242,9 @@ moments::make_dot_integral_moments(const FiniteElement<T>& V,
   // Value size of the moment function: phi.extent(2)
 
   // Map quadrature points onto facet (cell entity e)
-  const auto [points, axes] = map_points(celltype, sub_celltype, pts);
+  const auto [pb, pshape, axes_b, ashape]
+      = map_points(celltype, sub_celltype, pts);
+  mdspan_t<const T, 3> axes(axes_b.data(), ashape);
 
   // Shape (num dofs, value size, num points)
   const std::array<std::size_t, 4> Dshape
@@ -277,12 +279,6 @@ moments::make_dot_integral_moments(const FiniteElement<T>& V,
       }
     }
   }
-
-  const std::array<std::size_t, 2> pshape
-      = {points.front().extent(0), points.front().extent(1)};
-  std::vector<std::vector<T>> pb;
-  for (const mdarray_t<T, 2>& p : points)
-    pb.emplace_back(p.data(), p.data() + p.size());
 
   return {pb, pshape, Db, Dshape};
 }

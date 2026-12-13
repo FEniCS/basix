@@ -4,7 +4,6 @@
 
 #include "dof-transformations.h"
 #include "math.h"
-#include "mdarray.h"
 #include "polyset.h"
 #include <algorithm>
 #include <array>
@@ -27,14 +26,15 @@ using namespace basix;
 namespace
 {
 template <typename T, std::size_t d>
-using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
-template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
 
+/// Map of a sub-entity onto itself: point map, Jacobian J, detJ and
+/// inverse Jacobian K. J and K are row-major (tdim, tdim) matrices,
+/// where tdim is the topological dimension of the cell.
 template <typename T>
 using map_data_t
     = std::tuple<std::function<std::array<T, 3>(std::span<const T>)>,
-                 mdarray_t<T, 2>, T, mdarray_t<T, 2>>;
+                 std::vector<T>, T, std::vector<T>>;
 template <typename T>
 using mapinfo_t = std::map<cell::type, std::vector<map_data_t<T>>>;
 
@@ -95,12 +95,10 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
     mapinfo_t<T> mapinfo;
     auto& data = mapinfo.try_emplace(cell::type::interval).first->second;
     auto map = [](auto pt) -> std::array<T, 3> { return {pt[1], pt[0], 0}; };
-    mdex::mdarray<T, md::extents<std::size_t, 2, 2>> J(
-        md::extents<std::size_t, 2, 2>{}, {0., 1., 1., 0.});
+    std::vector<T> J = {0., 1., 1., 0.};
 
     T detJ = -1;
-    mdex::mdarray<T, md::extents<std::size_t, 2, 2>> K(
-        md::extents<std::size_t, 2, 2>{}, {0., 1., 1., 0.});
+    std::vector<T> K = {0., 1., 1., 0.};
     data.push_back(std::tuple(map, J, detJ, K));
     return mapinfo;
   }
@@ -110,12 +108,10 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
     auto& data = mapinfo.try_emplace(cell::type::interval).first->second;
     auto map
         = [](auto pt) -> std::array<T, 3> { return {1 - pt[0], pt[1], 0}; };
-    mdex::mdarray<T, md::extents<std::size_t, 2, 2>> J(
-        md::extents<std::size_t, 2, 2>{}, {-1., 0., 0., 1.});
+    std::vector<T> J = {-1., 0., 0., 1.};
 
     T detJ = -1.0;
-    mdex::mdarray<T, md::extents<std::size_t, 2, 2>> K(
-        md::extents<std::size_t, 2, 2>{}, {-1., 0., 0., 1.});
+    std::vector<T> K = {-1., 0., 0., 1.};
     data.push_back(std::tuple(map, J, detJ, K));
     return mapinfo;
   }
@@ -126,14 +122,10 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       auto& data = mapinfo.try_emplace(cell::type::interval).first->second;
       auto map
           = [](auto pt) -> std::array<T, 3> { return {pt[0], pt[2], pt[1]}; };
-      mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-          md::extents<std::size_t, 3, 3>{},
-          {1., 0., 0., 0., 0., 1., 0., 1., 0.});
+      std::vector<T> J = {1., 0., 0., 0., 0., 1., 0., 1., 0.};
 
       T detJ = -1.0;
-      mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-          md::extents<std::size_t, 3, 3>{},
-          {1., 0., 0., 0., 0., 1., 0., 1., 0.});
+      std::vector<T> K = {1., 0., 0., 0., 0., 1., 0., 1., 0.};
       data.push_back(std::tuple(map, J, detJ, K));
     }
 
@@ -142,27 +134,19 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       {
         auto map
             = [](auto pt) -> std::array<T, 3> { return {pt[2], pt[0], pt[1]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., 0., 0., 1., 1., 0., 0.});
+        std::vector<T> J = {0., 1., 0., 0., 0., 1., 1., 0., 0.};
 
         T detJ = 1.0;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 0., 1., 1., 0., 0., 0., 1., 0.});
+        std::vector<T> K = {0., 0., 1., 1., 0., 0., 0., 1., 0.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
       {
         auto map
             = [](auto pt) -> std::array<T, 3> { return {pt[0], pt[2], pt[1]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {1., 0., 0., 0., 0., 1., 0., 1., 0.});
+        std::vector<T> J = {1., 0., 0., 0., 0., 1., 0., 1., 0.};
 
         T detJ = -1.0;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {1., 0., 0., 0., 0., 1., 0., 1., 0.});
+        std::vector<T> K = {1., 0., 0., 0., 0., 1., 0., 1., 0.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
     }
@@ -176,14 +160,10 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       auto& data = mapinfo.try_emplace(cell::type::interval).first->second;
       auto map = [](auto pt) -> std::array<T, 3>
       { return {1 - pt[0], pt[1], pt[2]}; };
-      mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-          md::extents<std::size_t, 3, 3>{},
-          {-1., 0., 0., 0., 1., 0., 0., 0., 1.});
+      std::vector<T> J = {-1., 0., 0., 0., 1., 0., 0., 0., 1.};
 
       T detJ = -1.0;
-      mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-          md::extents<std::size_t, 3, 3>{},
-          {-1., 0., 0., 0., 1., 0., 0., 0., 1.});
+      std::vector<T> K = {-1., 0., 0., 0., 1., 0., 0., 0., 1.};
       data.push_back(std::tuple(map, J, detJ, K));
     }
 
@@ -192,27 +172,19 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       {
         auto map = [](auto pt) -> std::array<T, 3>
         { return {1 - pt[1], pt[0], pt[2]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., -1., 0., 0., 0., 0., 1.});
+        std::vector<T> J = {0., 1., 0., -1., 0., 0., 0., 0., 1.};
 
         T detJ = 1.0;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., -1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> K = {0., -1., 0., 1., 0., 0., 0., 0., 1.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
       {
         auto map
             = [](auto pt) -> std::array<T, 3> { return {pt[1], pt[0], pt[2]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> J = {0., 1., 0., 1., 0., 0., 0., 0., 1.};
 
         T detJ = -1.0;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> K = {0., 1., 0., 1., 0., 0., 0., 0., 1.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
     }
@@ -225,13 +197,9 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       auto& data = mapinfo.try_emplace(cell::type::interval).first->second;
       auto map = [](auto pt) -> std::array<T, 3>
       { return {1 - pt[0], pt[1], pt[2]}; };
-      mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-          md::extents<std::size_t, 3, 3>{},
-          {-1., 0., 0., 0., 1., 0., 0., 0., 1.});
+      std::vector<T> J = {-1., 0., 0., 0., 1., 0., 0., 0., 1.};
       T detJ = -1.0;
-      mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-          md::extents<std::size_t, 3, 3>{},
-          {-1., 0., 0., 0., 1., 0., 0., 0., 1.});
+      std::vector<T> K = {-1., 0., 0., 0., 1., 0., 0., 0., 1.};
       data.push_back(std::tuple(map, J, detJ, K));
     }
     {
@@ -239,25 +207,17 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       {
         auto map = [](auto pt) -> std::array<T, 3>
         { return {1 - pt[1] - pt[0], pt[0], pt[2]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., -1., -1., 0., 0., 0., 1.});
+        std::vector<T> J = {0., 1., 0., -1., -1., 0., 0., 0., 1.};
         T detJ = 1.0;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {-1., -1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> K = {-1., -1., 0., 1., 0., 0., 0., 0., 1.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
       {
         auto map
             = [](auto pt) -> std::array<T, 3> { return {pt[1], pt[0], pt[2]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> J = {0., 1., 0., 1., 0., 0., 0., 0., 1.};
         T detJ = -1.;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> K = {0., 1., 0., 1., 0., 0., 0., 0., 1.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
     }
@@ -266,25 +226,17 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       {
         auto map = [](auto pt) -> std::array<T, 3>
         { return {1 - pt[2], pt[1], pt[0]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 0., 1., 0., 1., 0., -1., 0., 0.});
+        std::vector<T> J = {0., 0., 1., 0., 1., 0., -1., 0., 0.};
         T detJ = 1.0;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 0., -1., 0., 1., 0., 1., 0., 0.});
+        std::vector<T> K = {0., 0., -1., 0., 1., 0., 1., 0., 0.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
       { // scope
         auto map
             = [](auto pt) -> std::array<T, 3> { return {pt[2], pt[1], pt[0]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 0., 1., 0., 1., 0., 1., 0., 0.});
+        std::vector<T> J = {0., 0., 1., 0., 1., 0., 1., 0., 0.};
         T detJ = -1.;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 0., 1., 0., 1., 0., 1., 0., 0.});
+        std::vector<T> K = {0., 0., 1., 0., 1., 0., 1., 0., 0.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
     }
@@ -298,13 +250,9 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       auto& data = mapinfo.try_emplace(cell::type::interval).first->second;
       auto map = [](auto pt) -> std::array<T, 3>
       { return {1 - pt[0], pt[1], pt[2]}; };
-      mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-          md::extents<std::size_t, 3, 3>{},
-          {-1., 0., 0., 0., 1., 0., 0., 0., 1.});
+      std::vector<T> J = {-1., 0., 0., 0., 1., 0., 0., 0., 1.};
       T detJ = -1.;
-      mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-          md::extents<std::size_t, 3, 3>{},
-          {-1., 0., 0., 0., 1., 0., 0., 0., 1.});
+      std::vector<T> K = {-1., 0., 0., 0., 1., 0., 0., 0., 1.};
       data.push_back(std::tuple(map, J, detJ, K));
     }
 
@@ -313,25 +261,17 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       {
         auto map = [](auto pt) -> std::array<T, 3>
         { return {1 - pt[1], pt[0], pt[2]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., -1., 0., 0., 0., 0., 1.});
+        std::vector<T> J = {0., 1., 0., -1., 0., 0., 0., 0., 1.};
         T detJ = 1.;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., -1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> K = {0., -1., 0., 1., 0., 0., 0., 0., 1.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
       {
         auto map
             = [](auto pt) -> std::array<T, 3> { return {pt[1], pt[0], pt[2]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> J = {0., 1., 0., 1., 0., 0., 0., 0., 1.};
         T detJ = -1.;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 1., 0., 1., 0., 0., 0., 0., 1.});
+        std::vector<T> K = {0., 1., 0., 1., 0., 0., 0., 0., 1.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
     }
@@ -341,25 +281,17 @@ mapinfo_t<T> get_mapinfo(cell::type cell_type)
       {
         auto map = [](auto pt) -> std::array<T, 3>
         { return {1 - pt[2] - pt[0], pt[1], pt[0]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 0., 1., 0., 1., 0., -1., 0., -1.});
+        std::vector<T> J = {0., 0., 1., 0., 1., 0., -1., 0., -1.};
         T detJ = 1.;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {-1., 0., -1., 0., 1., 0., 1., 0., 0.});
+        std::vector<T> K = {-1., 0., -1., 0., 1., 0., 1., 0., 0.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
       {
         auto map
             = [](auto pt) -> std::array<T, 3> { return {pt[2], pt[1], pt[0]}; };
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> J(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 0., 1., 0., 1., 0., 1., 0., 0.});
+        std::vector<T> J = {0., 0., 1., 0., 1., 0., 1., 0., 0.};
         T detJ = -1.;
-        mdex::mdarray<T, md::extents<std::size_t, 3, 3>> K(
-            md::extents<std::size_t, 3, 3>{},
-            {0., 0., 1., 0., 1., 0., 1., 0., 0.});
+        std::vector<T> K = {0., 0., 1., 0., 1., 0., 1., 0., 0.};
         data.push_back(std::tuple(map, J, detJ, K));
       }
     }
@@ -375,8 +307,8 @@ template <std::floating_point T>
 std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_transformation(
     cell::type cell_type, std::array<std::vector<mdspan_t<const T, 2>>, 4> x,
     std::array<std::vector<mdspan_t<const T, 4>>, 4> M,
-    mdspan_t<const T, 2> coeffs, const mdarray_t<T, 2>& J, T detJ,
-    const mdarray_t<T, 2>& K,
+    mdspan_t<const T, 2> coeffs, mdspan_t<const T, 2> J, T detJ,
+    mdspan_t<const T, 2> K,
     const std::function<std::array<T, 3>(std::span<const T>)>& map_point,
     int degree, int tdim, int entity, std::size_t vs, const maps::type map_type,
     const polyset::type ptype)
@@ -404,7 +336,8 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_transformation(
       total_ndofs += M[d][i].extent(0);
 
   // Map the points to reverse the edge, then tabulate at those points
-  mdarray_t<T, 2> mapped_pts(pts.extents());
+  std::vector<T> mapped_pts_b(pts.size());
+  mdspan_t<T, 2> mapped_pts(mapped_pts_b.data(), pts.extents());
   for (std::size_t p = 0; p < mapped_pts.extent(0); ++p)
   {
     std::array<T, 3> mp = map_point(
@@ -414,8 +347,7 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_transformation(
   }
 
   auto [polyset_vals_b, polyset_shape] = polyset::tabulate(
-      cell_type, ptype, degree, 0,
-      mdspan_t<const T, 2>(mapped_pts.data(), mapped_pts.extents()));
+      cell_type, ptype, degree, 0, mdspan_t<const T, 2>(mapped_pts));
   assert(polyset_shape[0] == 1);
   mdspan_t<const T, 2> polyset_vals(polyset_vals_b.data(), polyset_shape[1],
                                     polyset_shape[2]);
@@ -445,12 +377,14 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_transformation(
   // varying per point), so push forward all points in a single call by
   // viewing the (npts, total_ndofs, vs) buffer as one flat
   // (npts * total_ndofs, vs) matrix, rather than once per point.
-  mdarray_t<T, 3> pushed_data(tabulated_data.extents());
+  std::vector<T> pushed_data_b(tabulated_data_b.size());
+  mdspan_t<T, 3> pushed_data(pushed_data_b.data(), tabulated_data.extents());
   {
     mdspan_t<const T, 2> tab_all(tabulated_data_b.data(),
                                  npts * tabulated_data.extent(1),
                                  tabulated_data.extent(2));
-    mdspan_t<T, 2> pushed_all(pushed_data.data(), npts * pushed_data.extent(1),
+    mdspan_t<T, 2> pushed_all(pushed_data_b.data(),
+                              npts * pushed_data.extent(1),
                               pushed_data.extent(2));
     push_forward(map_type, pushed_all, tab_all, J, detJ, K);
   }
@@ -548,6 +482,7 @@ doftransforms::compute_entity_transformations(
   std::map<cell::type, std::pair<std::vector<T>, std::array<std::size_t, 3>>>
       out;
   const mapinfo_t<T> mapinfo = get_mapinfo<T>(cell_type);
+  const std::size_t cell_tdim = cell::topological_dimension(cell_type);
   for (auto& [entity_type, emap_data] : mapinfo)
   {
     const int tdim = cell::topological_dimension(entity_type);
@@ -557,9 +492,13 @@ doftransforms::compute_entity_transformations(
     transform.reserve(emap_data.size() * ndofs * ndofs);
     for (auto& [mapfn, J, detJ, K] : emap_data)
     {
-      auto [t2b, _]
-          = compute_transformation(cell_type, x, M, coeffs, J, detJ, K, mapfn,
-                                   degree, tdim, entity, vs, map_type, ptype);
+      assert(J.size() == cell_tdim * cell_tdim);
+      assert(K.size() == cell_tdim * cell_tdim);
+      auto [t2b, _] = compute_transformation(
+          cell_type, x, M, coeffs,
+          mdspan_t<const T, 2>(J.data(), cell_tdim, cell_tdim), detJ,
+          mdspan_t<const T, 2>(K.data(), cell_tdim, cell_tdim), mapfn, degree,
+          tdim, entity, vs, map_type, ptype);
       transform.insert(transform.end(), t2b.begin(), t2b.end());
     }
 

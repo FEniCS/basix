@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -64,7 +65,8 @@ FiniteElement<T> basix::element::create_rt(cell::type celltype, int degree,
   const std::size_t psize = phi.extent(1);
 
   // Create coefficients for order (degree-1) vector polynomials
-  impl::mdarray_t<T, 2> B(nv * tdim + ns, psize * tdim);
+  std::vector<T> Bb((nv * tdim + ns) * psize * tdim);
+  impl::mdspan_t<T, 2> B(Bb.data(), nv * tdim + ns, psize * tdim);
   for (std::size_t i = 0; i < tdim; ++i)
     for (std::size_t j = 0; j < nv; ++j)
       B[nv * i + j, psize * i + j] = 1.0;
@@ -102,13 +104,16 @@ FiniteElement<T> basix::element::create_rt(cell::type celltype, int degree,
 
   math::orthogonalise<T>(B, nv * tdim);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   for (std::size_t i = 0; i < tdim - 1; ++i)
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, tdim, 0, 1});
   }
 
   // Add integral moments on facets
@@ -121,8 +126,10 @@ FiniteElement<T> basix::element::create_rt(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[tdim - 1].emplace_back(xshape, _x[i]);
-      M[tdim - 1].emplace_back(Mshape, _M[i]);
+      x_data[tdim - 1].push_back(std::move(_x[i]));
+      x_shape[tdim - 1].push_back(xshape);
+      M_data[tdim - 1].push_back(std::move(_M[i]));
+      M_shape[tdim - 1].push_back(Mshape);
     }
   }
 
@@ -136,19 +143,25 @@ FiniteElement<T> basix::element::create_rt(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[tdim].emplace_back(xshape, _x[i]);
-      M[tdim].emplace_back(Mshape, _M[i]);
+      x_data[tdim].push_back(std::move(_x[i]));
+      x_shape[tdim].push_back(xshape);
+      M_data[tdim].push_back(std::move(_M[i]));
+      M_shape[tdim].push_back(Mshape);
     }
   }
   else
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, tdim);
-    x[tdim] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[tdim] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[tdim].resize(num_ent);
+    x_shape[tdim].assign(num_ent, {0, tdim});
+    M_data[tdim].resize(num_ent);
+    M_shape[tdim].assign(num_ent, {0, tdim, 0, 1});
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)
@@ -164,10 +177,9 @@ FiniteElement<T> basix::element::create_rt(cell::type celltype, int degree,
   sobolev::space space
       = discontinuous ? sobolev::space::L2 : sobolev::space::HDiv;
   return FiniteElement<T>(
-      element::family::RT, celltype, polyset::type::standard, degree, {tdim},
-      impl::mdspan_t<T, 2>(B.data(), B.extents()), xview, Mview, 0,
-      maps::type::contravariantPiola, space, discontinuous, degree - 1, degree,
-      lvariant, element::dpc_variant::unset);
+      element::family::RT, celltype, polyset::type::standard, degree, {tdim}, B,
+      xview, Mview, 0, maps::type::contravariantPiola, space, discontinuous,
+      degree - 1, degree, lvariant, element::dpc_variant::unset);
 }
 //-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS

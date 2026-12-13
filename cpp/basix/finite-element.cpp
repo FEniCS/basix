@@ -45,8 +45,6 @@ using namespace basix;
 
 template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
-template <typename T, std::size_t d>
-using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
 
 namespace
 {
@@ -116,8 +114,8 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_dual_matrix(
   }
 
   std::size_t pdim = polyset::dim(cell_type, poly_type, degree);
-  mdarray_t<T, 3> D(vs, pdim, num_dofs);
-  std::fill(D.data(), D.data() + D.size(), T(0));
+  std::vector<T> Db(vs * pdim * num_dofs, 0);
+  mdspan_t<T, 3> D(Db.data(), vs, pdim, num_dofs);
   std::vector<T> Pb;
 
   // Loop over different dimensions
@@ -184,7 +182,7 @@ std::pair<std::vector<T>, std::array<std::size_t, 2>> compute_dual_matrix(
   }
 
   // Flatten D
-  mdspan_t<const T, 2> Df(D.data(), D.extent(0) * D.extent(1), D.extent(2));
+  mdspan_t<const T, 2> Df(Db.data(), D.extent(0) * D.extent(1), D.extent(2));
 
   std::array shape = {B.extent(0), Df.extent(1)};
   std::vector<T> C(shape[0] * shape[1]);

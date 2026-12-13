@@ -171,8 +171,9 @@ std::vector<T> create_interval(std::size_t n, lattice::type lattice_type,
   }
 }
 //-----------------------------------------------------------------------------
+/// @return Values (row-major) and shape (ndofs, npts)
 template <std::floating_point T>
-mdex::mdarray<T, md::dextents<std::size_t, 2>>
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
 tabulate_dlagrange(std::size_t n, std::span<const T> x)
 {
   std::vector<T> equi_pts(n + 1);
@@ -199,9 +200,8 @@ tabulate_dlagrange(std::size_t n, std::span<const T> x)
   md::mdspan<const T, md::dextents<std::size_t, 2>> tabulated(
       tabulated_values_b.data(), tshape[1], tshape[2]);
 
-  std::vector<T> c = math::solve<T>(dualmat, tabulated);
-  return mdex::mdarray<T, md::dextents<std::size_t, 2>>(tabulated.extents(),
-                                                        std::move(c));
+  return {math::solve<T>(dualmat, tabulated),
+          {tabulated.extent(0), tabulated.extent(1)}};
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -212,7 +212,8 @@ std::vector<T> warp_function(lattice::type lattice_type, int n,
   for (int i = 0; i < n + 1; ++i)
     pts[i] -= static_cast<T>(i) / static_cast<T>(n);
 
-  mdex::mdarray<T, md::dextents<std::size_t, 2>> v = tabulate_dlagrange(n, x);
+  const auto [vb, vshape] = tabulate_dlagrange(n, x);
+  md::mdspan<const T, md::dextents<std::size_t, 2>> v(vb.data(), vshape);
   std::vector<T> w(v.extent(1), 0);
   for (std::size_t i = 0; i < v.extent(0); ++i)
     for (std::size_t j = 0; j < v.extent(1); ++j)

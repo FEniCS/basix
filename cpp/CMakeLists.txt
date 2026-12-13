@@ -172,7 +172,6 @@ set(
   basix/e-bubble.h
   basix/e-serendipity.h
   basix/e-hermite.h
-  basix/mdarray.h
   basix/mdspan.hpp
   basix/types.h
   ${CMAKE_CURRENT_BINARY_DIR}/basix/config.h

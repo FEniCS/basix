@@ -35,7 +35,9 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
   const int basis_size
       = polyset::dim(celltype, polyset::type::standard, degree);
 
-  impl::mdarray_t<T, 2> wcoeffs(basis_size * nc, basis_size * tdim * tdim);
+  std::vector<T> wcoeffs_b(basis_size * nc * basis_size * tdim * tdim);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), basis_size * nc,
+                               basis_size * tdim * tdim);
   for (std::size_t i = 0; i < tdim; ++i)
   {
     for (std::size_t j = 0; j < tdim; ++j)
@@ -56,8 +58,9 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
   const auto [gbuffer, gshape] = cell::geometry<T>(celltype);
   impl::mdspan_t<const T, 2> geometry(gbuffer.data(), gshape);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   const std::size_t facet_dim = tdim - 1;
 
@@ -66,8 +69,8 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
   {
     for (std::size_t e = 0; e < topology[d].size(); ++e)
     {
-      x[d].emplace_back(0, tdim);
-      M[d].emplace_back(0, tdim * tdim, 0, 1);
+      impl::emplace_back(x_data[d], x_shape[d], {0, tdim});
+      impl::emplace_back(M_data[d], M_shape[d], {0, tdim * tdim, 0, 1});
     }
   }
   // DOFs on facets
@@ -105,7 +108,8 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
       impl::mdspan_t<const T, 2> entity_x(entity_x_buffer.data(), eshape);
 
       // Copy points
-      auto& _x = x[facet_dim].emplace_back(pts.extent(0), tdim);
+      impl::mdspan_t<T, 2> _x = impl::emplace_back(
+          x_data[facet_dim], x_shape[facet_dim], {pts.extent(0), tdim});
       for (std::size_t p = 0; p < pts.extent(0); ++p)
       {
         for (std::size_t k = 0; k < _x.extent(1); ++k)
@@ -115,8 +119,9 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
             _x[p, k1] += (entity_x[k0 + 1, k1] - x0[k1]) * pts[p, k0];
       }
 
-      auto& _M
-          = M[facet_dim].emplace_back(ndofs, tdim * tdim, pts.extent(0), 1);
+      impl::mdspan_t<T, 4> _M
+          = impl::emplace_back(M_data[facet_dim], M_shape[facet_dim],
+                               {ndofs, tdim * tdim, pts.extent(0), 1});
       for (int n = 0; n < moment_space.dim(); ++n)
       {
         for (std::size_t q = 0; q < pts.extent(0); ++q)
@@ -142,8 +147,8 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
   {
     if (degree == 0)
     {
-      x[tdim].emplace_back(0, tdim);
-      M[tdim].emplace_back(0, tdim * tdim, 0, 1);
+      impl::emplace_back(x_data[tdim], x_shape[tdim], {0, tdim});
+      impl::emplace_back(M_data[tdim], M_shape[tdim], {0, tdim * tdim, 0, 1});
     }
     else
     {
@@ -156,14 +161,17 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
       impl::mdspan_t<const T, 2> pts(ptsbuffer.data(), wts.size(), tdim);
 
       // Copy points
-      auto& _x = x[tdim].emplace_back(pts.extent(0), tdim);
+      impl::mdspan_t<T, 2> _x = impl::emplace_back(x_data[tdim], x_shape[tdim],
+                                                   {pts.extent(0), tdim});
       for (std::size_t p = 0; p < pts.extent(0); ++p)
       {
         for (std::size_t k = 0; k < pts.extent(1); ++k)
           _x[p, k] += pts[p, k];
       }
 
-      auto& _M = M[tdim].emplace_back(ndofs * 3, tdim * tdim, pts.extent(0), 1);
+      impl::mdspan_t<T, 4> _M
+          = impl::emplace_back(M_data[tdim], M_shape[tdim],
+                               {ndofs * 3, tdim * tdim, pts.extent(0), 1});
 
       FiniteElement<T> moment_space = create_lagrange<T>(
           celltype, degree - 1, element::lagrange_variant::legendre, true);
@@ -208,15 +216,17 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
     impl::mdspan_t<const T, 2> pts(ptsbuffer.data(), wts.size(), tdim);
 
     // Copy points
-    auto& _x = x[tdim].emplace_back(pts.extent(0), tdim);
+    impl::mdspan_t<T, 2> _x = impl::emplace_back(x_data[tdim], x_shape[tdim],
+                                                 {pts.extent(0), tdim});
     for (std::size_t p = 0; p < pts.extent(0); ++p)
     {
       for (std::size_t k = 0; k < pts.extent(1); ++k)
         _x[p, k] += pts[p, k];
     }
 
-    auto& _M = M[tdim].emplace_back(ndofs0 * 4 + ndofs1 * 2, tdim * tdim,
-                                    pts.extent(0), 1);
+    impl::mdspan_t<T, 4> _M = impl::emplace_back(
+        M_data[tdim], M_shape[tdim],
+        {ndofs0 * 4 + ndofs1 * 2, tdim * tdim, pts.extent(0), 1});
 
     if (degree > 0)
     {
@@ -304,9 +314,9 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
   }
 
   std::array<std::vector<impl::mdspan_t<const T, 2>>, 4> xview
-      = impl::to_mdspan(x);
+      = impl::to_mdspan(x_data, x_shape);
   std::array<std::vector<impl::mdspan_t<const T, 4>>, 4> Mview
-      = impl::to_mdspan(M);
+      = impl::to_mdspan(M_data, M_shape);
 
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
@@ -325,10 +335,9 @@ FiniteElement<T> basix::element::create_hhj(cell::type celltype, int degree,
 
   return FiniteElement<T>(
       element::family::HHJ, celltype, polyset::type::standard, degree,
-      {tdim, tdim}, impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extents()),
-      xview, Mview, 0, maps::type::doubleContravariantPiola, space,
-      discontinuous, -1, degree, element::lagrange_variant::unset,
-      element::dpc_variant::unset);
+      {tdim, tdim}, wcoeffs, xview, Mview, 0,
+      maps::type::doubleContravariantPiola, space, discontinuous, -1, degree,
+      element::lagrange_variant::unset, element::dpc_variant::unset);
 }
 //-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS

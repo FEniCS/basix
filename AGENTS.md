@@ -255,8 +255,9 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
 - `cpp/basix/mdspan.hpp` is a vendored third-party header (reference
   implementation of `std::mdspan`), used only when the standard library
   lacks `std::mdspan` (see `BASIX_MDSPAN` in `cpp/CMakeLists.txt`). Code
-  uses the `basix::md` namespace from `types.h`, the owning
-  `basix::mdex::mdarray` from `mdarray.h`, and `A[i, j]` indexing. Do not modify or reformat it; exclude
+  uses the `basix::md` namespace from `types.h` and `A[i, j]`
+  indexing. Multidimensional data is held in a `std::vector` with an
+  `mdspan` view over it. Do not modify or reformat it; exclude
   it from repository-wide style fixes. It's also excluded from
   `clang-tidy` via `HeaderFilterRegex` in `.clang-tidy`.
 - C++ source files use a `// Copyright (c) <years> <authors>` + FEniCS

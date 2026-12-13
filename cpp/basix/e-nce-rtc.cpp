@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -56,7 +57,8 @@ FiniteElement<T> basix::element::create_rtc(cell::type celltype, int degree,
   const std::size_t ndofs = facet_count * facet_dofs + internal_dofs;
 
   // Create coefficients for order (degree-1) vector polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize * tdim);
+  std::vector<T> wcoeffs_b(ndofs * psize * tdim);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize * tdim);
   const int nv
       = polyset::dim(cell::type::interval, polyset::type::standard, degree);
   const int ns
@@ -91,14 +93,17 @@ FiniteElement<T> basix::element::create_rtc(cell::type celltype, int degree,
 
   assert((std::size_t)dof == ndofs);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   for (std::size_t i = 0; i < tdim - 1; ++i)
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, tdim, 0, 1});
   }
 
   {
@@ -109,9 +114,10 @@ FiniteElement<T> basix::element::create_rtc(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[tdim - 1].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[tdim - 1].emplace_back(
-          std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]}, _M[i]);
+      x_data[tdim - 1].push_back(std::move(_x[i]));
+      x_shape[tdim - 1].push_back({xshape[0], xshape[1]});
+      M_data[tdim - 1].push_back(std::move(_M[i]));
+      M_shape[tdim - 1].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
     }
   }
 
@@ -124,20 +130,25 @@ FiniteElement<T> basix::element::create_rtc(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[tdim].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[tdim].emplace_back(
-          std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]}, _M[i]);
+      x_data[tdim].push_back(std::move(_x[i]));
+      x_shape[tdim].push_back({xshape[0], xshape[1]});
+      M_data[tdim].push_back(std::move(_M[i]));
+      M_shape[tdim].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
     }
   }
   else
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, tdim);
-    x[tdim] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[tdim] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[tdim].resize(num_ent);
+    x_shape[tdim].assign(num_ent, {0, tdim});
+    M_data[tdim].resize(num_ent);
+    M_shape[tdim].assign(num_ent, {0, tdim, 0, 1});
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)
@@ -154,9 +165,8 @@ FiniteElement<T> basix::element::create_rtc(cell::type celltype, int degree,
       = discontinuous ? sobolev::space::L2 : sobolev::space::HCurl;
   return FiniteElement<T>(
       element::family::RT, celltype, polyset::type::standard, degree, {tdim},
-      impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extents()), xview, Mview, 0,
-      maps::type::contravariantPiola, space, discontinuous, degree - 1, degree,
-      lvariant, element::dpc_variant::unset);
+      wcoeffs, xview, Mview, 0, maps::type::contravariantPiola, space,
+      discontinuous, degree - 1, degree, lvariant, element::dpc_variant::unset);
 }
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -192,7 +202,8 @@ FiniteElement<T> basix::element::create_nce(cell::type celltype, int degree,
                             + volume_count * volume_dofs;
 
   // Create coefficients for order (degree-1) vector polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize * tdim);
+  std::vector<T> wcoeffs_b(ndofs * psize * tdim);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize * tdim);
 
   const int nv
       = polyset::dim(cell::type::interval, polyset::type::standard, degree);
@@ -229,13 +240,15 @@ FiniteElement<T> basix::element::create_nce(cell::type celltype, int degree,
 
   assert((std::size_t)dof == ndofs);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
-  x[0] = std::vector(cell::num_sub_entities(celltype, 0),
-                     impl::mdarray_t<T, 2>(0, tdim));
-  M[0] = std::vector(cell::num_sub_entities(celltype, 0),
-                     impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+  const std::size_t num_vertices = cell::num_sub_entities(celltype, 0);
+  x_data[0].resize(num_vertices);
+  x_shape[0].assign(num_vertices, {0, tdim});
+  M_data[0].resize(num_vertices);
+  M_shape[0].assign(num_vertices, {0, tdim, 0, 1});
 
   {
     FiniteElement<T> edge_moment_space = element::create_lagrange<T>(
@@ -246,9 +259,10 @@ FiniteElement<T> basix::element::create_nce(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[1].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[1].emplace_back(std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]},
-                        _M[i]);
+      x_data[1].push_back(std::move(_x[i]));
+      x_shape[1].push_back({xshape[0], xshape[1]});
+      M_data[1].push_back(std::move(_M[i]));
+      M_shape[1].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
     }
   }
 
@@ -263,16 +277,19 @@ FiniteElement<T> basix::element::create_nce(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[2].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[2].emplace_back(std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]},
-                        _M[i]);
+      x_data[2].push_back(std::move(_x[i]));
+      x_shape[2].push_back({xshape[0], xshape[1]});
+      M_data[2].push_back(std::move(_M[i]));
+      M_shape[2].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
     }
   }
   else
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 2);
-    x[2] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[2] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[2].resize(num_ent);
+    x_shape[2].assign(num_ent, {0, tdim});
+    M_data[2].resize(num_ent);
+    M_shape[2].assign(num_ent, {0, tdim, 0, 1});
   }
   if (tdim == 3)
   {
@@ -286,21 +303,26 @@ FiniteElement<T> basix::element::create_nce(cell::type celltype, int degree,
       assert(_x.size() == _M.size());
       for (std::size_t i = 0; i < _x.size(); ++i)
       {
-        x[3].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-        M[3].emplace_back(
-            std::array{Mshape[0], Mshape[1], Mshape[2], Mshape[3]}, _M[i]);
+        x_data[3].push_back(std::move(_x[i]));
+        x_shape[3].push_back({xshape[0], xshape[1]});
+        M_data[3].push_back(std::move(_M[i]));
+        M_shape[3].push_back({Mshape[0], Mshape[1], Mshape[2], Mshape[3]});
       }
     }
     else
     {
       const std::size_t num_ent = cell::num_sub_entities(celltype, 3);
-      x[3] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-      M[3] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+      x_data[3].resize(num_ent);
+      x_shape[3].assign(num_ent, {0, tdim});
+      M_data[3].resize(num_ent);
+      M_shape[3].assign(num_ent, {0, tdim, 0, 1});
     }
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)
@@ -317,9 +339,8 @@ FiniteElement<T> basix::element::create_nce(cell::type celltype, int degree,
       = discontinuous ? sobolev::space::L2 : sobolev::space::HCurl;
   return FiniteElement<T>(
       element::family::N1E, celltype, polyset::type::standard, degree, {tdim},
-      impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extents()), xview, Mview, 0,
-      maps::type::covariantPiola, space, discontinuous, degree - 1, degree,
-      lvariant, element::dpc_variant::unset);
+      wcoeffs, xview, Mview, 0, maps::type::covariantPiola, space,
+      discontinuous, degree - 1, degree, lvariant, element::dpc_variant::unset);
 }
 //-----------------------------------------------------------------------------
 /// @cond DOXYGEN_SHOULD_SKIP_THIS

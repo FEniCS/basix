@@ -36,7 +36,8 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
   const std::size_t ndofs = basis_size * nc;
   const std::size_t psize = basis_size * tdim * tdim;
 
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize);
+  std::vector<T> wcoeffs_b(ndofs * psize);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize);
   for (std::size_t i = 0; i < tdim; ++i)
   {
     for (std::size_t j = 0; j < tdim; ++j)
@@ -57,13 +58,16 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
   const auto [gbuffer, gshape] = cell::geometry<T>(celltype);
   impl::mdspan_t<const T, 2> geometry(gbuffer.data(), gshape);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 0);
-    x[0] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[0] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim * tdim, 0, 1));
+    x_data[0].resize(num_ent);
+    x_shape[0].assign(num_ent, {0, tdim});
+    M_data[0].resize(num_ent);
+    M_shape[0].assign(num_ent, {0, tdim * tdim, 0, 1});
   }
 
   // Loop over edge and higher dimension entities
@@ -73,8 +77,8 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
     {
       for (std::size_t e = 0; e < topology[d].size(); ++e)
       {
-        x[d].emplace_back(0, tdim);
-        M[d].emplace_back(0, tdim * tdim, 0, 1);
+        impl::emplace_back(x_data[d], x_shape[d], {0, tdim});
+        impl::emplace_back(M_data[d], M_shape[d], {0, tdim * tdim, 0, 1});
       }
     }
     else
@@ -112,7 +116,8 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
             = cell::sub_entity_geometry<T>(celltype, d, e);
         impl::mdspan_t<const T, 2> entity_x(ebuffer.data(), eshape);
 
-        auto& _x = x[d].emplace_back(pts.extent(0), tdim);
+        impl::mdspan_t<T, 2> _x
+            = impl::emplace_back(x_data[d], x_shape[d], {pts.extent(0), tdim});
 
         // Copy points
         for (std::size_t p = 0; p < pts.extent(0); ++p)
@@ -128,8 +133,10 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
         // Store up outer(t, t) for all tangents
         const std::vector<int>& vert_ids = topology[d][e];
         const std::size_t ntangents = d * (d + 1) / 2;
-        mdex::mdarray<T, md::dextents<std::size_t, 3>> vvt(
-            ntangents, geometry.extent(1), geometry.extent(1));
+        std::vector<T> vvt_b(ntangents * geometry.extent(1)
+                             * geometry.extent(1));
+        impl::mdspan_t<T, 3> vvt(vvt_b.data(), ntangents, geometry.extent(1),
+                                 geometry.extent(1));
         std::vector<T> edge(geometry.extent(1));
 
         int c = 0;
@@ -151,8 +158,9 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
           }
         }
 
-        auto& _M = M[d].emplace_back(entity_ndofs * ntangents, tdim * tdim,
-                                     pts.extent(0), 1);
+        impl::mdspan_t<T, 4> _M = impl::emplace_back(
+            M_data[d], M_shape[d],
+            {entity_ndofs * ntangents, tdim * tdim, pts.extent(0), 1});
         for (int n = 0; n < moment_space.dim(); ++n)
         {
           for (std::size_t j = 0; j < ntangents; ++j)
@@ -178,8 +186,10 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
   // Regge has (d+1) dofs on each edge, 3d(d+1)/2 on each face and
   // d(d-1)(d+1) on the interior in 3D
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)
@@ -196,9 +206,8 @@ FiniteElement<T> element::create_regge(cell::type celltype, int degree,
       = discontinuous ? sobolev::space::L2 : sobolev::space::HEin;
   return FiniteElement<T>(
       element::family::Regge, celltype, polyset::type::standard, degree,
-      {tdim, tdim}, impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extents()),
-      xview, Mview, 0, maps::type::doubleCovariantPiola, space, discontinuous,
-      -1, degree, element::lagrange_variant::unset,
+      {tdim, tdim}, wcoeffs, xview, Mview, 0, maps::type::doubleCovariantPiola,
+      space, discontinuous, -1, degree, element::lagrange_variant::unset,
       element::dpc_variant::unset);
 }
 //-----------------------------------------------------------------------------

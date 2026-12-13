@@ -69,14 +69,16 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
 
   const std::size_t tdim = cell::topological_dimension(celltype);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
-
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   for (std::size_t i = 0; i < tdim; ++i)
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, 1, 0, 1});
   }
 
   // Evaluate the expansion polynomials at the quadrature points
@@ -97,7 +99,8 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
     const auto [points, pshape] = lattice::create<T>(
         celltype, degree, lattice::type::equispaced, false);
     ndofs = pshape[0];
-    x[tdim].emplace_back(pshape, points);
+    x_data[tdim].push_back(points);
+    x_shape[tdim].push_back(pshape);
   }
 
   auto create_phi1 = [](auto& phi, auto& buffer)
@@ -193,29 +196,29 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
 
   // wcoeffs = phi1 * (wts * bubble * phi)^T, computed via BLAS (math::dot)
   // rather than a triple loop.
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize);
+  std::vector<T> wcoeffs_b(ndofs * psize);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize);
   std::vector<T> Bb(wts.size() * psize);
   impl::mdspan_t<T, 2> B(Bb.data(), wts.size(), psize);
   for (std::size_t k = 0; k < wts.size(); ++k)
     for (std::size_t j = 0; j < psize; ++j)
       B[k, j] = wts[k] * bubble[k] * phi[0, j, k];
-  math::dot(phi1, B,
-            impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extent(0),
-                                 wcoeffs.extent(1)));
+  math::dot(phi1, B, wcoeffs);
 
   math::orthogonalise<T>(wcoeffs);
 
-  auto& _M = M[tdim].emplace_back(ndofs, 1, ndofs, 1);
+  impl::mdspan_t<T, 4> _M
+      = impl::emplace_back(M_data[tdim], M_shape[tdim], {ndofs, 1, ndofs, 1});
   for (std::size_t i = 0; i < _M.extent(0); ++i)
     _M[i, 0, i, 0] = 1.0;
 
-  impl::mdspan_t<T, 2> wview(wcoeffs.data(), wcoeffs.extents());
   sobolev::space space
       = discontinuous ? sobolev::space::L2 : sobolev::space::H1;
   return FiniteElement<T>(
       element::family::bubble, celltype, polyset::type::standard, degree, {},
-      wview, impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
-      space, discontinuous, -1, degree, element::lagrange_variant::unset,
+      wcoeffs, impl::to_mdspan(x_data, x_shape),
+      impl::to_mdspan(M_data, M_shape), 0, maps::type::identity, space,
+      discontinuous, -1, degree, element::lagrange_variant::unset,
       element::dpc_variant::unset);
 }
 //-----------------------------------------------------------------------------

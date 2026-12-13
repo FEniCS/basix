@@ -8,7 +8,6 @@
 #include "lattice.h"
 #include "maps.h"
 #include "math.h"
-#include "mdarray.h"
 #include "moments.h"
 #include "polynomials.h"
 #include "polyset.h"
@@ -21,6 +20,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -28,8 +28,10 @@ using namespace basix;
 namespace
 {
 //----------------------------------------------------------------------------
+/// @return Coefficients (row-major) and their shape
 template <std::floating_point T>
-impl::mdarray_t<T, 2> make_serendipity_space_2d(int degree)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+make_serendipity_space_2d(int degree)
 {
   const std::size_t ndofs = degree == 1 ? 4 : degree * (degree + 3) / 2 + 3;
 
@@ -46,7 +48,8 @@ impl::mdarray_t<T, 2> make_serendipity_space_2d(int degree)
   const std::size_t psize = Pq.extent(1);
 
   // Create coefficients for order (degree) polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize);
+  std::vector<T> wcoeffs_b(ndofs * psize);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize);
   int row_n = 0;
   for (int i = 0; i <= degree; ++i)
     for (int j = 0; j <= degree - i + (i == 1 || i == degree ? 1 : 0); ++j)
@@ -54,11 +57,13 @@ impl::mdarray_t<T, 2> make_serendipity_space_2d(int degree)
 
   assert(std::size_t(row_n) == ndofs);
 
-  return wcoeffs;
+  return {std::move(wcoeffs_b), {wcoeffs.extent(0), wcoeffs.extent(1)}};
 }
 //----------------------------------------------------------------------------
+/// @return Coefficients (row-major) and their shape
 template <std::floating_point T>
-impl::mdarray_t<T, 2> make_serendipity_space_3d(int degree)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+make_serendipity_space_3d(int degree)
 {
   const std::size_t ndofs
       = degree == 0
@@ -83,7 +88,8 @@ impl::mdarray_t<T, 2> make_serendipity_space_3d(int degree)
   const std::size_t psize = Ph.extent(1);
 
   // Create coefficients for order (degree) polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize);
+  std::vector<T> wcoeffs_b(ndofs * psize);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize);
   int row_n = 0;
 
   for (int i = 0; i <= degree; ++i)
@@ -106,11 +112,13 @@ impl::mdarray_t<T, 2> make_serendipity_space_3d(int degree)
 
   assert((std::size_t)row_n == ndofs);
 
-  return wcoeffs;
+  return {std::move(wcoeffs_b), {wcoeffs.extent(0), wcoeffs.extent(1)}};
 }
 //----------------------------------------------------------------------------
+/// @return Coefficients (row-major) and their shape
 template <std::floating_point T>
-impl::mdarray_t<T, 2> make_serendipity_div_space_2d(int degree)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+make_serendipity_div_space_2d(int degree)
 {
   const std::size_t ndofs = degree * (degree + 3) + 4;
 
@@ -129,7 +137,8 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_2d(int degree)
       = polyset::dim(cell::type::triangle, polyset::type::standard, degree);
 
   // Create coefficients for order (degree) vector polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize * 2);
+  std::vector<T> wcoeffs_b(ndofs * psize * 2);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize * 2);
   int row_n = 0;
   for (int i = 0; i <= degree; ++i)
     for (int j = 0; j <= degree - i; ++j)
@@ -193,15 +202,15 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_2d(int degree)
     }
   }
 
-  math::orthogonalise(impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extent(0),
-                                           wcoeffs.extent(1)),
-                      2 * nv);
+  math::orthogonalise(wcoeffs, 2 * nv);
 
-  return wcoeffs;
+  return {std::move(wcoeffs_b), {wcoeffs.extent(0), wcoeffs.extent(1)}};
 }
 //----------------------------------------------------------------------------
+/// @return Coefficients (row-major) and their shape
 template <std::floating_point T>
-impl::mdarray_t<T, 2> make_serendipity_div_space_3d(int degree)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+make_serendipity_div_space_3d(int degree)
 {
   const std::size_t ndofs = (degree + 1) * (degree * (degree + 5) + 12) / 2;
 
@@ -221,7 +230,8 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_3d(int degree)
       = polyset::dim(cell::type::tetrahedron, polyset::type::standard, degree);
 
   // Create coefficients for order (degree) vector polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize * 3);
+  std::vector<T> wcoeffs_b(ndofs * psize * 3);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize * 3);
   int row_n = 0;
   for (int i = 0; i <= degree; ++i)
   {
@@ -355,15 +365,15 @@ impl::mdarray_t<T, 2> make_serendipity_div_space_3d(int degree)
     }
   }
 
-  math::orthogonalise(impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extent(0),
-                                           wcoeffs.extent(1)),
-                      3 * nv);
+  math::orthogonalise(wcoeffs, 3 * nv);
 
-  return wcoeffs;
+  return {std::move(wcoeffs_b), {wcoeffs.extent(0), wcoeffs.extent(1)}};
 }
 //----------------------------------------------------------------------------
+/// @return Coefficients (row-major) and their shape
 template <std::floating_point T>
-impl::mdarray_t<T, 2> make_serendipity_curl_space_2d(int degree)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+make_serendipity_curl_space_2d(int degree)
 {
   const std::size_t ndofs = degree * (degree + 3) + 4;
 
@@ -382,7 +392,8 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_2d(int degree)
       = polyset::dim(cell::type::triangle, polyset::type::standard, degree);
 
   // Create coefficients for order (degree) vector polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize * 2);
+  std::vector<T> wcoeffs_b(ndofs * psize * 2);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize * 2);
   int row_n = 0;
   for (int i = 0; i <= degree; ++i)
     for (int j = 0; j <= degree - i; ++j)
@@ -446,15 +457,15 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_2d(int degree)
     }
   }
 
-  math::orthogonalise(impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extent(0),
-                                           wcoeffs.extent(1)),
-                      2 * nv);
+  math::orthogonalise(wcoeffs, 2 * nv);
 
-  return wcoeffs;
+  return {std::move(wcoeffs_b), {wcoeffs.extent(0), wcoeffs.extent(1)}};
 }
 //----------------------------------------------------------------------------
+/// @return Coefficients (row-major) and their shape
 template <std::floating_point T>
-impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+make_serendipity_curl_space_3d(int degree)
 {
   const std::size_t ndofs = degree <= 3
                                 ? 6 * (degree * (degree + 1) + 2)
@@ -476,7 +487,8 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
       = polyset::dim(cell::type::tetrahedron, polyset::type::standard, degree);
 
   // Create coefficients for order (degree) vector polynomials
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize * 3);
+  std::vector<T> wcoeffs_b(ndofs * psize * 3);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize * 3);
   int row_n = 0;
   for (int i = 0; i <= degree; ++i)
   {
@@ -675,11 +687,9 @@ impl::mdarray_t<T, 2> make_serendipity_curl_space_3d(int degree)
 
   assert((std::size_t)c == ndofs);
 
-  math::orthogonalise(impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extent(0),
-                                           wcoeffs.extent(1)),
-                      3 * nv);
+  math::orthogonalise(wcoeffs, 3 * nv);
 
-  return wcoeffs;
+  return {std::move(wcoeffs_b), {wcoeffs.extent(0), wcoeffs.extent(1)}};
 }
 //----------------------------------------------------------------------------
 template <std::floating_point T>
@@ -718,21 +728,26 @@ FiniteElement<T> create_legendre_dpc(cell::type celltype, int degree,
                                                    celltype, degree, pts);
   impl::mdspan_t<const T, 2> phi(_phi.data(), shape);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   for (std::size_t i = 0; i < tdim; ++i)
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, 1, 0, 1});
   }
 
-  x[tdim].emplace_back(pts.extents(), _pts);
-  auto& _M = M[tdim].emplace_back(
-      std::array<std::size_t, 4>{ndofs, 1, pts.extent(0), 1}, 0);
+  x_data[tdim].push_back(_pts);
+  x_shape[tdim].push_back({pts.extent(0), pts.extent(1)});
+  impl::mdspan_t<T, 4> _M = impl::emplace_back(M_data[tdim], M_shape[tdim],
+                                               {ndofs, 1, pts.extent(0), 1});
 
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize);
+  std::vector<T> wcoeffs_b(ndofs * psize);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize);
   if (celltype == cell::type::quadrilateral)
   {
     int row_n = 0;
@@ -772,26 +787,25 @@ FiniteElement<T> create_legendre_dpc(cell::type celltype, int degree,
 
   return FiniteElement<T>(
       element::family::DPC, celltype, polyset::type::standard, degree, {},
-      impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extents()),
-      impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
+      wcoeffs, impl::to_mdspan(x_data, x_shape),
+      impl::to_mdspan(M_data, M_shape), 0, maps::type::identity,
       sobolev::space::L2, discontinuous, degree, degree,
       element::lagrange_variant::unset, element::dpc_variant::legendre);
 }
 //-----------------------------------------------------------------------------
+/// @return Points (row-major) and their shape (num_points, tdim)
 template <std::floating_point T>
-impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
-                                      element::dpc_variant variant)
+std::pair<std::vector<T>, std::array<std::size_t, 2>>
+make_dpc_points(cell::type celltype, int degree, element::dpc_variant variant)
 {
   auto to_mdspan = [](auto& x, auto shape)
   { return impl::mdspan_t<const T, 2>(x.data(), shape); };
-  auto to_mdarray
-      = [](auto& x, auto shape) { return impl::mdarray_t<T, 2>(shape, x); };
 
   if (degree == 0)
   {
     const auto [data, shape]
         = lattice::create<T>(celltype, 0, lattice::type::equispaced, true);
-    return to_mdarray(data, shape);
+    return {data, shape};
   }
 
   if (variant == element::dpc_variant::simplex_equispaced
@@ -810,13 +824,13 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
     {
       const auto [data, shape] = lattice::create<T>(
           cell::type::triangle, degree, latticetype, true, latticesm);
-      return to_mdarray(data, shape);
+      return {data, shape};
     }
     case cell::type::hexahedron:
     {
       const auto [data, shape] = lattice::create<T>(
           cell::type::tetrahedron, degree, latticetype, true, latticesm);
-      return to_mdarray(data, shape);
+      return {data, shape};
     }
     default:
       throw std::invalid_argument("Invalid cell type");
@@ -835,7 +849,9 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
     {
     case cell::type::quadrilateral:
     {
-      impl::mdarray_t<T, 2> pts((degree + 2) * (degree + 1) / 2, 2);
+      std::vector<T> pts_b(((degree + 2) * (degree + 1) / 2) * 2);
+      impl::mdspan_t<T, 2> pts(pts_b.data(), (degree + 2) * (degree + 1) / 2,
+                               2);
       std::size_t n = 0;
       for (int j = 0; j <= degree; ++j)
       {
@@ -850,12 +866,14 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
           ++n;
         }
       }
-      return pts;
+      return {std::move(pts_b), {pts.extent(0), pts.extent(1)}};
     }
     case cell::type::hexahedron:
     {
-      impl::mdarray_t<T, 2> pts((degree + 3) * (degree + 2) * (degree + 1) / 6,
-                                3);
+      std::vector<T> pts_b(((degree + 3) * (degree + 2) * (degree + 1) / 6)
+                           * 3);
+      impl::mdspan_t<T, 2> pts(
+          pts_b.data(), (degree + 3) * (degree + 2) * (degree + 1) / 6, 3);
       std::size_t n = 0;
       for (int k = 0; k <= degree; ++k)
       {
@@ -879,7 +897,7 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
           }
         }
       }
-      return pts;
+      return {std::move(pts_b), {pts.extent(0), pts.extent(1)}};
     }
     default:
       throw std::invalid_argument("Invalid cell type");
@@ -899,7 +917,9 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
     {
     case cell::type::quadrilateral:
     {
-      impl::mdarray_t<T, 2> pts((degree + 2) * (degree + 1) / 2, 2);
+      std::vector<T> pts_b(((degree + 2) * (degree + 1) / 2) * 2);
+      impl::mdspan_t<T, 2> pts(pts_b.data(), (degree + 2) * (degree + 1) / 2,
+                               2);
       const T gap
           = static_cast<T>(2 * (degree + 1)) / (degree * degree + degree + 1);
 
@@ -920,12 +940,14 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
           ++n;
         }
       }
-      return pts;
+      return {std::move(pts_b), {pts.extent(0), pts.extent(1)}};
     }
     case cell::type::hexahedron:
     {
-      impl::mdarray_t<T, 2> pts((degree + 3) * (degree + 2) * (degree + 1) / 6,
-                                3);
+      std::vector<T> pts_b(((degree + 3) * (degree + 2) * (degree + 1) / 6)
+                           * 3);
+      impl::mdspan_t<T, 2> pts(
+          pts_b.data(), (degree + 3) * (degree + 2) * (degree + 1) / 6, 3);
 
       const T gap = static_cast<T>(3 * degree) / (degree * degree + 1);
 
@@ -973,7 +995,7 @@ impl::mdarray_t<T, 2> make_dpc_points(cell::type celltype, int degree,
           }
         }
       }
-      return pts;
+      return {std::move(pts_b), {pts.extent(0), pts.extent(1)}};
     }
     default:
       throw std::invalid_argument("Invalid cell type");
@@ -1027,19 +1049,22 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
 
   const std::size_t tdim = cell::topological_dimension(celltype);
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   // dim 0 (vertices)
   const auto [gdata, gshape] = cell::geometry<T>(celltype);
   impl::mdspan_t<const T, 2> geometry(gdata.data(), gshape);
   for (std::size_t i = 0; i < geometry.extent(0); ++i)
   {
-    auto& _x = x[0].emplace_back(1, geometry.extent(1));
+    impl::mdspan_t<T, 2> _x
+        = impl::emplace_back(x_data[0], x_shape[0], {1, geometry.extent(1)});
     for (std::size_t j = 0; j < geometry.extent(1); ++j)
       _x[0, j] = geometry[i, j];
 
-    auto& _M = M[0].emplace_back(1, 1, 1, 1);
+    impl::mdspan_t<T, 4> _M
+        = impl::emplace_back(M_data[0], M_shape[0], {1, 1, 1, 1});
     _M[0, 0, 0, 0] = 1.0;
   }
 
@@ -1052,15 +1077,19 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[1].emplace_back(xshape, _x[i]);
-      M[1].emplace_back(Mshape, _M[i]);
+      x_data[1].push_back(std::move(_x[i]));
+      x_shape[1].push_back(xshape);
+      M_data[1].push_back(std::move(_M[i]));
+      M_shape[1].push_back(Mshape);
     }
   }
   else
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 1);
-    x[1] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[1] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+    x_data[1].resize(num_ent);
+    x_shape[1].assign(num_ent, {0, tdim});
+    M_data[1].resize(num_ent);
+    M_shape[1].assign(num_ent, {0, 1, 0, 1});
   }
 
   if (tdim >= 2)
@@ -1074,15 +1103,19 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
       assert(_x.size() == _M.size());
       for (std::size_t i = 0; i < _x.size(); ++i)
       {
-        x[2].emplace_back(xshape, _x[i]);
-        M[2].emplace_back(Mshape, _M[i]);
+        x_data[2].push_back(std::move(_x[i]));
+        x_shape[2].push_back(xshape);
+        M_data[2].push_back(std::move(_M[i]));
+        M_shape[2].push_back(Mshape);
       }
     }
     else
     {
       const std::size_t num_ent = cell::num_sub_entities(celltype, 2);
-      x[2] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-      M[2] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+      x_data[2].resize(num_ent);
+      x_shape[2].assign(num_ent, {0, tdim});
+      M_data[2].resize(num_ent);
+      M_shape[2].assign(num_ent, {0, 1, 0, 1});
     }
   }
 
@@ -1097,15 +1130,19 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
       assert(_x.size() == _M.size());
       for (std::size_t i = 0; i < _x.size(); ++i)
       {
-        x[3].emplace_back(xshape, _x[i]);
-        M[3].emplace_back(Mshape, _M[i]);
+        x_data[3].push_back(std::move(_x[i]));
+        x_shape[3].push_back(xshape);
+        M_data[3].push_back(std::move(_M[i]));
+        M_shape[3].push_back(Mshape);
       }
     }
     else
     {
       const std::size_t num_ent = cell::num_sub_entities(celltype, 3);
-      x[3] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-      M[3] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+      x_data[3].resize(num_ent);
+      x_shape[3].assign(num_ent, {0, tdim});
+      M_data[3].resize(num_ent);
+      M_shape[3].assign(num_ent, {0, 1, 0, 1});
     }
   }
 
@@ -1119,23 +1156,21 @@ FiniteElement<T> element::create_serendipity(cell::type celltype, int degree,
   }
   else if (tdim == 2)
   {
-    auto w = make_serendipity_space_2d<T>(degree);
-    wbuffer.assign(w.data(), w.data() + w.size());
-    wshape = {w.extent(0), w.extent(1)};
+    std::tie(wbuffer, wshape) = make_serendipity_space_2d<T>(degree);
   }
   else if (tdim == 3)
   {
-    auto w = make_serendipity_space_3d<T>(degree);
-    wbuffer.assign(w.data(), w.data() + w.size());
-    wshape = {w.extent(0), w.extent(1)};
+    std::tie(wbuffer, wshape) = make_serendipity_space_3d<T>(degree);
   }
   else
   {
     throw std::invalid_argument("Unsupported tdim");
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)
@@ -1199,7 +1234,8 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
       = polyset::dim(simplex_type, polyset::type::standard, degree);
   const std::size_t psize
       = polyset::dim(celltype, polyset::type::standard, degree);
-  impl::mdarray_t<T, 2> wcoeffs(ndofs, psize);
+  std::vector<T> wcoeffs_b(ndofs * psize);
+  impl::mdspan_t<T, 2> wcoeffs(wcoeffs_b.data(), ndofs, psize);
   if (celltype == cell::type::quadrilateral)
   {
     int row_n = 0;
@@ -1223,28 +1259,32 @@ FiniteElement<T> element::create_dpc(cell::type celltype, int degree,
     }
   }
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   const std::size_t tdim = cell::topological_dimension(celltype);
   for (std::size_t i = 0; i < tdim; ++i)
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, 1, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, 1, 0, 1});
   }
 
-  auto& _M
-      = M[tdim].emplace_back(std::array<std::size_t, 4>{ndofs, 1, ndofs, 1}, 0);
+  impl::mdspan_t<T, 4> _M
+      = impl::emplace_back(M_data[tdim], M_shape[tdim], {ndofs, 1, ndofs, 1});
   for (std::size_t i = 0; i < _M.extent(0); ++i)
     _M[i, 0, i, 0] = 1.0;
 
-  impl::mdarray_t<T, 2> pt = make_dpc_points<T>(celltype, degree, variant);
-  x[tdim].push_back(pt);
+  auto [pt, ptshape] = make_dpc_points<T>(celltype, degree, variant);
+  x_data[tdim].push_back(std::move(pt));
+  x_shape[tdim].push_back(ptshape);
   return FiniteElement<T>(
       element::family::DPC, celltype, polyset::type::standard, degree, {},
-      impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extents()),
-      impl::to_mdspan(x), impl::to_mdspan(M), 0, maps::type::identity,
+      wcoeffs, impl::to_mdspan(x_data, x_shape),
+      impl::to_mdspan(M_data, M_shape), 0, maps::type::identity,
       sobolev::space::L2, discontinuous, degree, degree,
       element::lagrange_variant::unset, variant);
 }
@@ -1267,14 +1307,17 @@ FiniteElement<T> element::create_serendipity_div(
   const cell::type facettype
       = (tdim == 2) ? cell::type::interval : cell::type::quadrilateral;
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
 
   for (std::size_t i = 0; i < tdim - 1; ++i)
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, tdim, 0, 1});
   }
 
   {
@@ -1288,8 +1331,10 @@ FiniteElement<T> element::create_serendipity_div(
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[tdim - 1].emplace_back(xshape, _x[i]);
-      M[tdim - 1].emplace_back(Mshape, _M[i]);
+      x_data[tdim - 1].push_back(std::move(_x[i]));
+      x_shape[tdim - 1].push_back(xshape);
+      M_data[tdim - 1].push_back(std::move(_M[i]));
+      M_shape[tdim - 1].push_back(Mshape);
     }
   }
 
@@ -1303,36 +1348,38 @@ FiniteElement<T> element::create_serendipity_div(
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[tdim].emplace_back(xshape, _x[i]);
-      M[tdim].emplace_back(Mshape, _M[i]);
+      x_data[tdim].push_back(std::move(_x[i]));
+      x_shape[tdim].push_back(xshape);
+      M_data[tdim].push_back(std::move(_M[i]));
+      M_shape[tdim].push_back(Mshape);
     }
   }
   else
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, tdim);
-    x[tdim] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[tdim] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[tdim].resize(num_ent);
+    x_shape[tdim].assign(num_ent, {0, tdim});
+    M_data[tdim].resize(num_ent);
+    M_shape[tdim].assign(num_ent, {0, tdim, 0, 1});
   }
 
   std::vector<T> wbuffer;
   std::array<std::size_t, 2> wshape;
   if (tdim == 2)
   {
-    auto w = make_serendipity_div_space_2d<T>(degree);
-    wbuffer.assign(w.data(), w.data() + w.size());
-    wshape = {w.extent(0), w.extent(1)};
+    std::tie(wbuffer, wshape) = make_serendipity_div_space_2d<T>(degree);
   }
   else if (tdim == 3)
   {
-    auto w = make_serendipity_div_space_3d<T>(degree);
-    wbuffer.assign(w.data(), w.data() + w.size());
-    wshape = {w.extent(0), w.extent(1)};
+    std::tie(wbuffer, wshape) = make_serendipity_div_space_3d<T>(degree);
   }
   else
     throw std::invalid_argument("Unsupported tdim");
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)
@@ -1381,27 +1428,26 @@ FiniteElement<T> element::create_serendipity_curl(
   std::array<std::size_t, 2> wshape;
   if (tdim == 2)
   {
-    auto w = make_serendipity_curl_space_2d<T>(degree);
-    wbuffer.assign(w.data(), w.data() + w.size());
-    wshape = {w.extent(0), w.extent(1)};
+    std::tie(wbuffer, wshape) = make_serendipity_curl_space_2d<T>(degree);
   }
   else if (tdim == 3)
   {
-    auto w = make_serendipity_curl_space_3d<T>(degree);
-    wbuffer.assign(w.data(), w.data() + w.size());
-    wshape = {w.extent(0), w.extent(1)};
+    std::tie(wbuffer, wshape) = make_serendipity_curl_space_3d<T>(degree);
   }
   else
   {
     throw std::invalid_argument("Unsupported tdim");
   }
 
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 0);
-    x[0] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[0] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[0].resize(num_ent);
+    x_shape[0].assign(num_ent, {0, tdim});
+    M_data[0].resize(num_ent);
+    M_shape[0].assign(num_ent, {0, tdim, 0, 1});
   }
 
   {
@@ -1413,8 +1459,10 @@ FiniteElement<T> element::create_serendipity_curl(
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[1].emplace_back(xshape, _x[i]);
-      M[1].emplace_back(Mshape, _M[i]);
+      x_data[1].push_back(std::move(_x[i]));
+      x_shape[1].push_back(xshape);
+      M_data[1].push_back(std::move(_M[i]));
+      M_shape[1].push_back(Mshape);
     }
   }
 
@@ -1428,15 +1476,19 @@ FiniteElement<T> element::create_serendipity_curl(
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[2].emplace_back(xshape, _x[i]);
-      M[2].emplace_back(Mshape, _M[i]);
+      x_data[2].push_back(std::move(_x[i]));
+      x_shape[2].push_back(xshape);
+      M_data[2].push_back(std::move(_M[i]));
+      M_shape[2].push_back(Mshape);
     }
   }
   else
   {
     const std::size_t num_ent = cell::num_sub_entities(celltype, 2);
-    x[2] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[2] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[2].resize(num_ent);
+    x_shape[2].assign(num_ent, {0, tdim});
+    M_data[2].resize(num_ent);
+    M_shape[2].assign(num_ent, {0, tdim, 0, 1});
   }
 
   if (tdim == 3)
@@ -1451,20 +1503,26 @@ FiniteElement<T> element::create_serendipity_curl(
       assert(_x.size() == _M.size());
       for (std::size_t i = 0; i < _x.size(); ++i)
       {
-        x[3].emplace_back(xshape, _x[i]);
-        M[3].emplace_back(Mshape, _M[i]);
+        x_data[3].push_back(std::move(_x[i]));
+        x_shape[3].push_back(xshape);
+        M_data[3].push_back(std::move(_M[i]));
+        M_shape[3].push_back(Mshape);
       }
     }
     else
     {
       const std::size_t num_ent = cell::num_sub_entities(celltype, 3);
-      x[3] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-      M[3] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+      x_data[3].resize(num_ent);
+      x_shape[3].assign(num_ent, {0, tdim});
+      M_data[3].resize(num_ent);
+      M_shape[3].assign(num_ent, {0, tdim, 0, 1});
     }
   }
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)

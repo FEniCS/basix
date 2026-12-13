@@ -4,7 +4,6 @@
 
 #include "polynomials.h"
 #include "indexing.h"
-#include "mdarray.h"
 #include "polyset.h"
 #include <algorithm>
 #include <array>
@@ -24,8 +23,6 @@ using namespace basix::indexing;
 
 namespace
 {
-template <typename T, std::size_t d>
-using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
 template <typename T, std::size_t d>
 using mdspan_t = md::mdspan<T, md::dextents<std::size_t, d>>;
 
@@ -76,17 +73,19 @@ void tabulate_bernstein_unscaled(mdspan_t<T, 2> values,
   for (int k = 1; k <= degree; ++k)
     factorials[k] = factorials[k - 1] * k;
 
-  std::vector<mdarray_t<double, 2>> factors;
-  factors.reserve(lambdas.extent(0));
-  for (std::size_t l = 0; l < lambdas.extent(0); ++l)
+  // factors[l, k, j] = lambdas[l, j]^k
+  std::vector<double> factors_b(lambdas.extent(0) * (degree + 1)
+                                * lambdas.extent(1));
+  mdspan_t<double, 3> factors(factors_b.data(), lambdas.extent(0), degree + 1,
+                              lambdas.extent(1));
+  for (std::size_t l = 0; l < factors.extent(0); ++l)
   {
-    auto& f = factors.emplace_back(degree + 1, lambdas.extent(1));
-    for (std::size_t j = 0; j < f.extent(1); ++j)
-      f[0, j] = 1;
+    for (std::size_t j = 0; j < factors.extent(2); ++j)
+      factors[l, 0, j] = 1;
     for (int k = 1; k <= degree; ++k)
     {
-      for (std::size_t j = 0; j < f.extent(1); ++j)
-        f[k, j] = f[k - 1, j] * lambdas[l, j];
+      for (std::size_t j = 0; j < factors.extent(2); ++j)
+        factors[l, k, j] = factors[l, k - 1, j] * lambdas[l, j];
     }
   }
 
@@ -104,9 +103,9 @@ void tabulate_bernstein_unscaled(mdspan_t<T, 2> values,
     if constexpr (std::same_as<T, double>)
       row = &values[n, 0];
     std::fill_n(row, values.extent(1), coefficient);
-    for (std::size_t l = 0; l < factors.size(); ++l)
+    for (std::size_t l = 0; l < factors.extent(0); ++l)
     {
-      const double* power = &factors[l][powers[l], 0];
+      const double* power = &factors[l, powers[l], 0];
       for (std::size_t j = 0; j < values.extent(1); ++j)
         row[j] *= power[j];
     }
@@ -146,7 +145,8 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
   }
   mdspan_t<T, 2> values(values_b.data(), shape);
 
-  mdarray_t<T, 2> lambdas(x.extent(1) + 1, x.extent(0));
+  std::vector<T> lambdas_b((x.extent(1) + 1) * x.extent(0));
+  mdspan_t<T, 2> lambdas(lambdas_b.data(), x.extent(1) + 1, x.extent(0));
   for (std::size_t j = 0; j < lambdas.extent(1); ++j)
     lambdas[0, j] = 1.0;
   for (std::size_t i = 0; i < x.extent(1); ++i)
@@ -165,10 +165,10 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
   // the absolute error is below 2^(d - 1074) and negligible.
   if (d <= max_unscaled_bernstein_degree
       and std::ranges::all_of(
-          std::span(lambdas.data(), lambdas.size()), [](T lambda)
+          lambdas_b, [](T lambda)
           { return std::abs(lambda) <= max_unscaled_bernstein_coordinate; }))
   {
-    tabulate_bernstein_unscaled<T>(values, lambdas.to_mdspan(), d);
+    tabulate_bernstein_unscaled<T>(values, lambdas, d);
     return {std::move(values_b), shape};
   }
 
@@ -184,27 +184,31 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
     factorials[k] = {fraction, prev.exponent + exponent};
   }
 
-  std::vector<mdarray_t<BernsteinFactor, 2>> factors;
-  factors.reserve(lambdas.extent(0));
-  for (std::size_t l = 0; l < lambdas.extent(0); ++l)
+  // factors[l, k, j] = lambdas[l, j]^k, with a separate exponent
+  std::vector<BernsteinFactor> factors_b(lambdas.extent(0)
+                                         * (static_cast<std::size_t>(d) + 1)
+                                         * lambdas.extent(1));
+  mdspan_t<BernsteinFactor, 3> factors(factors_b.data(), lambdas.extent(0),
+                                       static_cast<std::size_t>(d) + 1,
+                                       lambdas.extent(1));
+  for (std::size_t l = 0; l < factors.extent(0); ++l)
   {
-    auto& f = factors.emplace_back(static_cast<std::size_t>(d) + 1,
-                                   lambdas.extent(1));
-    for (std::size_t j = 0; j < f.extent(1); ++j)
+    for (std::size_t j = 0; j < factors.extent(2); ++j)
     {
       int exponent = 0;
-      f[1, j] = {std::frexp(lambdas[l, j], &exponent), exponent};
+      factors[l, 1, j] = {std::frexp(lambdas[l, j], &exponent), exponent};
     }
     for (int k = 2; k <= d; ++k)
     {
-      for (std::size_t j = 0; j < f.extent(1); ++j)
+      for (std::size_t j = 0; j < factors.extent(2); ++j)
       {
-        const BernsteinFactor& lambda = f[1, j];
-        const BernsteinFactor& prev = f[k - 1, j];
+        const BernsteinFactor& lambda = factors[l, 1, j];
+        const BernsteinFactor& prev = factors[l, k - 1, j];
         int exponent = 0;
         const double fraction
             = std::frexp(prev.fraction * lambda.fraction, &exponent);
-        f[k, j] = {fraction, prev.exponent + lambda.exponent + exponent};
+        factors[l, k, j]
+            = {fraction, prev.exponent + lambda.exponent + exponent};
       }
     }
   }
@@ -225,9 +229,9 @@ tabulate_bernstein(cell::type celltype, int d, mdspan_t<const T, 2> x)
     for (std::size_t j = 0; j < values.extent(1); ++j)
     {
       BernsteinFactor value = coefficient;
-      for (std::size_t l = 0; l < factors.size(); ++l)
+      for (std::size_t l = 0; l < factors.extent(0); ++l)
       {
-        const BernsteinFactor& factor = factors[l][powers[l], j];
+        const BernsteinFactor& factor = factors[l, powers[l], j];
         value.fraction *= factor.fraction;
         value.exponent += factor.exponent;
       }

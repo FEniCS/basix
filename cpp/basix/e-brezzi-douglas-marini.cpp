@@ -8,7 +8,6 @@
 #include "element-families.h"
 #include "maps.h"
 #include "math.h"
-#include "mdarray.h"
 #include "moments.h"
 #include "polyset.h"
 #include "sobolev-spaces.h"
@@ -18,6 +17,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace basix;
@@ -35,13 +35,16 @@ FiniteElement<T> element::create_bdm(cell::type celltype, int degree,
     throw std::invalid_argument("Degree must be at least 1");
 
   const std::size_t tdim = cell::topological_dimension(celltype);
-  std::array<std::vector<impl::mdarray_t<T, 2>>, 4> x;
-  std::array<std::vector<impl::mdarray_t<T, 4>>, 4> M;
+  std::array<std::vector<std::vector<T>>, 4> x_data, M_data;
+  std::array<std::vector<std::array<std::size_t, 2>>, 4> x_shape;
+  std::array<std::vector<std::array<std::size_t, 4>>, 4> M_shape;
   for (std::size_t i = 0; i < tdim - 1; ++i)
   {
     std::size_t num_ent = cell::num_sub_entities(celltype, i);
-    x[i] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[i] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[i].resize(num_ent);
+    x_shape[i].assign(num_ent, {0, tdim});
+    M_data[i].resize(num_ent);
+    M_shape[i].assign(num_ent, {0, tdim, 0, 1});
   }
 
   // Integral moments on facets
@@ -55,8 +58,10 @@ FiniteElement<T> element::create_bdm(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[tdim - 1].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[tdim - 1].emplace_back(Mshape, _M[i]);
+      x_data[tdim - 1].push_back(std::move(_x[i]));
+      x_shape[tdim - 1].push_back(xshape);
+      M_data[tdim - 1].push_back(std::move(_M[i]));
+      M_shape[tdim - 1].push_back(Mshape);
     }
   }
 
@@ -70,22 +75,28 @@ FiniteElement<T> element::create_bdm(cell::type celltype, int degree,
     assert(_x.size() == _M.size());
     for (std::size_t i = 0; i < _x.size(); ++i)
     {
-      x[tdim].emplace_back(std::array{xshape[0], xshape[1]}, _x[i]);
-      M[tdim].emplace_back(Mshape, _M[i]);
+      x_data[tdim].push_back(std::move(_x[i]));
+      x_shape[tdim].push_back(xshape);
+      M_data[tdim].push_back(std::move(_M[i]));
+      M_shape[tdim].push_back(Mshape);
     }
   }
   else
   {
     std::size_t num_ent = cell::num_sub_entities(celltype, tdim);
-    x[tdim] = std::vector(num_ent, impl::mdarray_t<T, 2>(0, tdim));
-    M[tdim] = std::vector(num_ent, impl::mdarray_t<T, 4>(0, tdim, 0, 1));
+    x_data[tdim].resize(num_ent);
+    x_shape[tdim].assign(num_ent, {0, tdim});
+    M_data[tdim].resize(num_ent);
+    M_shape[tdim].assign(num_ent, {0, tdim, 0, 1});
   }
 
   const std::vector<std::vector<std::vector<int>>> topology
       = cell::topology(celltype);
 
-  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview = impl::to_mdspan(x);
-  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview = impl::to_mdspan(M);
+  std::array<std::vector<mdspan_t<const T, 2>>, 4> xview
+      = impl::to_mdspan(x_data, x_shape);
+  std::array<std::vector<mdspan_t<const T, 4>>, 4> Mview
+      = impl::to_mdspan(M_data, M_shape);
   std::array<std::vector<std::vector<T>>, 4> xbuffer;
   std::array<std::vector<std::vector<T>>, 4> Mbuffer;
   if (discontinuous)

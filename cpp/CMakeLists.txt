@@ -160,10 +160,7 @@ target_include_directories(
 
 target_compile_definitions(
   basix
-  PUBLIC
-    MDSPAN_IMPL_STANDARD_NAMESPACE=Kokkos
-    MDSPAN_USE_PAREN_OPERATOR=1
-    MDSPAN_USE_BRACKET_OPERATOR=0
+  PUBLIC MDSPAN_USE_PAREN_OPERATOR=1 MDSPAN_USE_BRACKET_OPERATOR=0
 )
 
 target_link_libraries(basix PRIVATE BLAS::BLAS LAPACK::LAPACK)
@@ -252,6 +249,10 @@ install(
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT RuntimeExecutables
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT RuntimeLibraries
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
+)
+install(
+  FILES basix/detail/mdspan.hpp
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/basix/detail
 )
 if(INSTALL_RUNTIME_DEPENDENCIES AND WIN32)
   # Regexes below accept either separator, so CMP0207 normalisation is a no-op.

@@ -94,6 +94,7 @@ set(
   basix/e-serendipity.h
   basix/e-hermite.h
   basix/mdspan.hpp
+  basix/types.h
   ${CMAKE_CURRENT_BINARY_DIR}/basix/version.h
 )
 
@@ -249,6 +250,9 @@ install(
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT RuntimeLibraries
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
 )
+# PRIVATE_HEADER installs flatten subdirectories, so the vendored
+# mdspan header, which is included as basix/detail/mdspan.hpp, is
+# installed separately
 install(
   FILES basix/detail/mdspan.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/basix/detail

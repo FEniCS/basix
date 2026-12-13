@@ -6,6 +6,12 @@
 
 #pragma once
 
+// Keep the vendored mdspan implementation in its own namespace rather
+// than injecting it into namespace std, where it can clash with a
+// standard library <mdspan>
+#ifndef MDSPAN_IMPL_STANDARD_NAMESPACE
+#define MDSPAN_IMPL_STANDARD_NAMESPACE Kokkos
+#endif
 #include "mdspan.hpp"
 
 namespace basix

@@ -160,7 +160,10 @@ target_include_directories(
 
 target_compile_definitions(
   basix
-  PUBLIC MDSPAN_USE_PAREN_OPERATOR=1 MDSPAN_USE_BRACKET_OPERATOR=0
+  PUBLIC
+    MDSPAN_IMPL_STANDARD_NAMESPACE=Kokkos
+    MDSPAN_USE_PAREN_OPERATOR=1
+    MDSPAN_USE_BRACKET_OPERATOR=0
 )
 
 target_link_libraries(basix PRIVATE BLAS::BLAS LAPACK::LAPACK)
@@ -182,15 +185,6 @@ endif()
 check_cxx_compiler_flag(-Wno-comment HAVE_NO_COMMENT)
 if(HAVE_NO_COMMENT)
   list(APPEND BASIX_CXX_DEVELOPER_FLAGS -Wno-comment)
-endif()
-
-if(CMAKE_CXX_COMPILER_ID STREQUAL "NVHPC")
-  # The vendored mdspan.hpp has a 'using std::dynamic_extent;' inside
-  # namespace std, which nvc++ warns about
-  list(
-    APPEND BASIX_CXX_DEVELOPER_FLAGS
-    --diag_suppress=useless_using_declaration
-  )
 endif()
 
 # Debug flags

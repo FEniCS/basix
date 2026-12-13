@@ -6,7 +6,7 @@
 #include "cell.h"
 #include "indexing.h"
 #include "math.h"
-#include "mdspan.hpp"
+#include "types.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -99,8 +99,9 @@ void tabulate_polyset_line_derivs(
       for (std::size_t i = 0; i < P.extent(2); ++i)
       {
         P(k, p, i) = (x0[i] * 2.0 - 1.0) * P(k, p - 1, i) * (a + 1.0)
-                     + 2 * k * P(k - 1, p - 1, i) * (a + 1.0)
-                     - P(k, p - 2, i) * a;
+                     + 2 * k * P(k - 1, p - 1, i) * (a + 1.0);
+        if (p > 1)
+          P(k, p, i) -= P(k, p - 2, i) * a;
       }
     }
   }
@@ -2873,8 +2874,9 @@ void tabulate_polyset_prism_derivs(
         {
           auto result = md::submdspan(P, idx(kx, ky, kz), md::full_extent,
                                       md::full_extent);
-          auto result0 = md::submdspan(P, idx(kx, ky, kz - 1), md::full_extent,
-                                       md::full_extent);
+          // Lower z-derivative, only read if kz > 0
+          auto result0 = md::submdspan(P, idx(kx, ky, kz > 0 ? kz - 1 : 0),
+                                       md::full_extent, md::full_extent);
           for (std::size_t p = 0; p <= n; ++p)
           {
             for (std::size_t q = 0; q <= n - p; ++q)

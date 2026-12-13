@@ -7,7 +7,6 @@
 // points.
 
 #include <basix/finite-element.h>
-#include <basix/mdspan.hpp>
 #include <basix/types.h>
 #include <cassert>
 #include <cstddef>

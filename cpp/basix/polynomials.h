@@ -5,7 +5,6 @@
 #pragma once
 
 #include "cell.h"
-#include "mdspan.hpp"
 #include "types.h"
 #include <array>
 #include <concepts>

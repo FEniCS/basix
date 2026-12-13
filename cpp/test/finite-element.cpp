@@ -9,11 +9,11 @@
 #include <basix/element-families.h>
 #include <basix/finite-element.h>
 #include <basix/maps.h>
+#include <basix/mdspan.hpp>
 #include <basix/moments.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>
 #include <basix/sobolev-spaces.h>
-#include <basix/types.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

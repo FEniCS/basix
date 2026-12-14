@@ -61,7 +61,7 @@ add_library(basix)
 set_target_properties(basix PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
 
 # Set the C++ standard
-target_compile_features(basix PUBLIC cxx_std_20)
+target_compile_features(basix PUBLIC cxx_std_23)
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/basix/version.h.in basix/version.h)
 
@@ -155,11 +155,6 @@ target_include_directories(
   PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR};${CMAKE_CURRENT_BINARY_DIR}>"
-)
-
-target_compile_definitions(
-  basix
-  PUBLIC MDSPAN_USE_PAREN_OPERATOR=1 MDSPAN_USE_BRACKET_OPERATOR=0
 )
 
 target_link_libraries(basix PRIVATE BLAS::BLAS LAPACK::LAPACK)
@@ -314,9 +309,11 @@ endif()
 # Configure and install pkg-config file
 get_target_property(PKG_BASIX_DEFINITIONS basix INTERFACE_COMPILE_DEFINITIONS)
 set(PKG_DEFINITIONS)
-foreach(_def ${PKG_BASIX_DEFINITIONS})
-  set(PKG_DEFINITIONS "${PKG_DEFINITIONS} -D${_def}")
-endforeach()
+if(PKG_BASIX_DEFINITIONS)
+  foreach(_def ${PKG_BASIX_DEFINITIONS})
+    set(PKG_DEFINITIONS "${PKG_DEFINITIONS} -D${_def}")
+  endforeach()
+endif()
 
 string(REPLACE ";" " " PKG_CXXFLAGS "${CMAKE_CXX_FLAGS}")
 get_target_property(_cxx_standard basix CXX_STANDARD)

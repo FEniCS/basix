@@ -47,6 +47,15 @@ is built with. Do not define them to other values."
 
 #include "detail/mdspan.hpp"
 
+// Basix indexes mdspans with the C++23 multidimensional subscript
+// operator, A[i, j]. The vendored header enables it by default for C++23
+// compilers that support it.
+#if !MDSPAN_USE_BRACKET_OPERATOR
+#error "Basix requires the C++23 multidimensional subscript operator \
+(A[i, j]) for mdspan. Compile as C++23 with a compiler that supports it, \
+and do not define MDSPAN_USE_BRACKET_OPERATOR=0."
+#endif
+
 namespace basix
 {
 /// @private mdspan namespace

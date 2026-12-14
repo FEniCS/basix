@@ -216,7 +216,7 @@ std::vector<T> warp_function(lattice::type lattice_type, int n,
   std::vector<T> w(v.extent(1), 0);
   for (std::size_t i = 0; i < v.extent(0); ++i)
     for (std::size_t j = 0; j < v.extent(1); ++j)
-      w[j] += v(i, j) * pts[i];
+      w[j] += v[i, j] * pts[i];
 
   return w;
 }
@@ -271,8 +271,8 @@ create_quad(std::size_t n, lattice::type lattice_type, bool exterior)
     {
       for (std::size_t i = 0; i < m; ++i)
       {
-        x(c, 0) = r[i];
-        x(c, 1) = r[j];
+        x[c, 0] = r[i];
+        x[c, 1] = r[j];
         c++;
       }
     }
@@ -305,9 +305,9 @@ create_hex(int n, lattice::type lattice_type, bool exterior)
       {
         for (std::size_t i = 0; i < m; ++i)
         {
-          x(k, j, i, 0) = r[i];
-          x(k, j, i, 1) = r[j];
-          x(k, j, i, 2) = r[k];
+          x[k, j, i, 0] = r[i];
+          x[k, j, i, 1] = r[j];
+          x[k, j, i, 2] = r[k];
         }
       }
     }
@@ -334,8 +334,8 @@ create_tri_equispaced(std::size_t n, bool exterior)
   {
     for (std::size_t i = b; i < (n - b + 1 - j); ++i)
     {
-      p(c, 0) = r[2 * i];
-      p(c, 1) = r[2 * j];
+      p[c, 0] = r[2 * i];
+      p[c, 1] = r[2 * j];
       ++c;
     }
   }
@@ -373,12 +373,12 @@ create_tri_warped(std::size_t n, lattice::type lattice_type, bool exterior)
     {
       const T x = r[2 * i];
       const T y = r[2 * j];
-      p(c, 0) = x;
-      p(c, 1) = y;
+      p[c, 0] = x;
+      p[c, 1] = y;
       const std::size_t l = n - j - i;
       const T a = r[2 * l];
-      p(c, 0) += x * (a * wbar[n + i - l] + y * wbar[n + i - j]);
-      p(c, 1) += y * (a * wbar[n + j - l] + x * wbar[n + j - i]);
+      p[c, 0] += x * (a * wbar[n + i - l] + y * wbar[n + i - j]);
+      p[c, 1] += y * (a * wbar[n + j - l] + x * wbar[n + j - i]);
       ++c;
     }
   }
@@ -457,7 +457,7 @@ create_tri_isaac(std::size_t n, lattice::type lattice_type, bool exterior)
       const std::vector isaac_p = isaac_point<T>(
           lattice_type, std::array{i, j, n - i - j}, interval_pts);
       for (std::size_t k = 0; k < 2; ++k)
-        p(c, k) = isaac_p[k];
+        p[c, k] = isaac_p[k];
       ++c;
     }
   }
@@ -492,8 +492,8 @@ create_tri_centroid(std::size_t n, lattice::type lattice_type, bool exterior)
     {
       const T xj = x[j];
       const T xk = x[i + j + 1];
-      p(c, 0) = (2 * xj + xk - xi) / 3;
-      p(c, 1) = (2 * xi + xk - xj) / 3;
+      p[c, 0] = (2 * xj + xk - xi) / 3;
+      p[c, 1] = (2 * xi + xk - xj) / 3;
       ++c;
     }
   }
@@ -557,9 +557,9 @@ create_tet_equispaced(std::size_t n, bool exterior)
     {
       for (std::size_t i = b; i < (n - b + 1 - j - k); ++i)
       {
-        x(c, 0) = r[2 * i];
-        x(c, 1) = r[2 * j];
-        x(c, 2) = r[2 * k];
+        x[c, 0] = r[2 * i];
+        x[c, 1] = r[2 * j];
+        x[c, 2] = r[2 * k];
         ++c;
       }
     }
@@ -602,7 +602,7 @@ create_tet_isaac(std::size_t n, lattice::type lattice_type, bool exterior)
         const std::vector ip = isaac_point<T>(
             lattice_type, std::array{i, j, k, n - i - j - k}, interval_pts);
         for (std::size_t l = 0; l < 3; ++l)
-          x(c, l) = ip[l];
+          x[c, l] = ip[l];
         ++c;
       }
     }
@@ -642,9 +642,9 @@ create_tet_warped(std::size_t n, lattice::type lattice_type, bool exterior)
         const T y = r[2 * j];
         const T z = r[2 * k];
         const T a = r[2 * l];
-        p(c, 0) = x;
-        p(c, 1) = y;
-        p(c, 2) = z;
+        p[c, 0] = x;
+        p[c, 1] = y;
+        p[c, 2] = z;
         const T dx = x
                      * (a * wbar[n + i - l] + y * wbar[n + i - j]
                         + z * wbar[n + i - k]);
@@ -654,9 +654,9 @@ create_tet_warped(std::size_t n, lattice::type lattice_type, bool exterior)
         const T dz = z
                      * (a * wbar[n + k - l] + x * wbar[n + k - i]
                         + y * wbar[n + k - j]);
-        p(c, 0) += dx;
-        p(c, 1) += dy;
-        p(c, 2) += dz;
+        p[c, 0] += dx;
+        p[c, 1] += dy;
+        p[c, 2] += dz;
 
         ++c;
       }
@@ -697,9 +697,9 @@ create_tet_centroid(std::size_t n, lattice::type lattice_type, bool exterior)
       {
         const T xk = x[k];
         const T xl = x[i + j + k + 2];
-        p(c, 0) = (3 * xk + xl - xi - xj) / 4;
-        p(c, 1) = (3 * xj + xl - xi - xk) / 4;
-        p(c, 2) = (3 * xi + xl - xj - xk) / 4;
+        p[c, 0] = (3 * xk + xl - xi - xj) / 4;
+        p[c, 1] = (3 * xj + xl - xi - xk) / 4;
+        p[c, 2] = (3 * xi + xl - xj - xk) / 4;
         ++c;
       }
     }
@@ -770,14 +770,14 @@ create_prism(std::size_t n, lattice::type lattice_type, bool exterior,
     for (std::size_t i = 0; i < line_pts.size(); ++i)
       for (std::size_t j = 0; j < tri_pts.extent(0); ++j)
         for (std::size_t k = 0; k < 2; ++k)
-          x(i * tri_pts.extent(0) + j, k) = tri_pts(j, k);
+          x[i * tri_pts.extent(0) + j, k] = tri_pts[j, k];
 
     for (std::size_t i = 0; i < line_pts.size(); ++i)
     {
       for (std::size_t j = i * tri_pts.extent(0);
            j < (i + 1) * tri_pts.extent(0); ++j)
       {
-        x(j, 2) = line_pts[i];
+        x[j, 2] = line_pts[i];
       }
     }
 
@@ -805,9 +805,9 @@ create_pyramid_equispaced(int n, bool exterior)
     {
       for (int i = 0; i < n + 1 - k; ++i)
       {
-        x(c, 0) = h * (i + b);
-        x(c, 1) = h * (j + b);
-        x(c, 2) = h * (k + b);
+        x[c, 0] = h * (i + b);
+        x[c, 1] = h * (j + b);
+        x[c, 2] = h * (k + b);
         c++;
       }
     }
@@ -877,9 +877,9 @@ create_pyramid_warped(int n, lattice::type lattice_type, bool exterior)
       {
         // Indices of the point in the degree n lattice
         const int p = i + b, q = j + b, s = k + b;
-        x(c, 0) = h * p;
-        x(c, 1) = h * q;
-        x(c, 2) = h * s;
+        x[c, 0] = h * p;
+        x[c, 1] = h * q;
+        x[c, 2] = h * s;
 
         // Barycentric coordinates of the triangle in the x-z plane
         // (l0, l1, l2) and of the triangle in the y-z plane (l3, l4,
@@ -921,19 +921,19 @@ create_pyramid_warped(int n, lattice::type lattice_type, bool exterior)
         // along the two directions of the base. The warp function takes
         // its argument in [0, 1], so the positions are mapped from
         // [-1, 1].
-        r(c, 0) = 0.5 * (1.0 + (l1 - l2) * f0 + (l4 - l5) * (1.0 - f0));
-        r(c, 1) = 0.5 * (1.0 + (l1 - l2) * f1 + (l4 - l3) * (1.0 - f1));
-        r(c, 2) = 0.5 * (1.0 + (l1 - l0) * f2 + (l4 - l5) * (1.0 - f2));
-        r(c, 3) = 0.5 * (1.0 + (l1 - l0) * f3 + (l4 - l3) * (1.0 - f3));
-        r(c, 4) = 0.5 * (1.0 + l0 - l2);
-        r(c, 5) = 0.5 * (1.0 + l3 - l5);
+        r[c, 0] = 0.5 * (1.0 + (l1 - l2) * f0 + (l4 - l5) * (1.0 - f0));
+        r[c, 1] = 0.5 * (1.0 + (l1 - l2) * f1 + (l4 - l3) * (1.0 - f1));
+        r[c, 2] = 0.5 * (1.0 + (l1 - l0) * f2 + (l4 - l5) * (1.0 - f2));
+        r[c, 3] = 0.5 * (1.0 + (l1 - l0) * f3 + (l4 - l3) * (1.0 - f3));
+        r[c, 4] = 0.5 * (1.0 + l0 - l2);
+        r[c, 5] = 0.5 * (1.0 + l3 - l5);
 
-        wt(c, 0) = b0 * b3;
-        wt(c, 1) = b0 * b5;
-        wt(c, 2) = b2 * b3;
-        wt(c, 3) = b2 * b5;
-        wt(c, 4) = b1;
-        wt(c, 5) = b4;
+        wt[c, 0] = b0 * b3;
+        wt[c, 1] = b0 * b5;
+        wt[c, 2] = b2 * b3;
+        wt[c, 3] = b2 * b5;
+        wt[c, 4] = b1;
+        wt[c, 5] = b4;
       }
     }
   }
@@ -943,11 +943,11 @@ create_pyramid_warped(int n, lattice::type lattice_type, bool exterior)
       wb.data(), shape[0], 6);
   for (std::size_t i = 0; i < shape[0]; ++i)
   {
-    const T w0 = wt(i, 0) * w(i, 0), w1 = wt(i, 1) * w(i, 1);
-    const T w2 = wt(i, 2) * w(i, 2), w3 = wt(i, 3) * w(i, 3);
-    x(i, 0) += -w2 - w3 + wt(i, 4) * w(i, 4);
-    x(i, 1) += -w1 - w3 + wt(i, 5) * w(i, 5);
-    x(i, 2) += w0 + w1 + w2 + w3;
+    const T w0 = wt[i, 0] * w[i, 0], w1 = wt[i, 1] * w[i, 1];
+    const T w2 = wt[i, 2] * w[i, 2], w3 = wt[i, 3] * w[i, 3];
+    x[i, 0] += -w2 - w3 + wt[i, 4] * w[i, 4];
+    x[i, 1] += -w1 - w3 + wt[i, 5] * w[i, 5];
+    x[i, 2] += w0 + w1 + w2 + w3;
   }
 
   return {std::move(xb), shape};

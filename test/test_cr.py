@@ -3,8 +3,30 @@
 # SPDX-License-Identifier: MIT
 
 import numpy as np
+import pytest
 
 import basix
+import basix.ufl
+
+
+@pytest.mark.parametrize(
+    "family, cell",
+    [
+        ("CR", "triangle"),
+        ("CR", "tetrahedron"),
+        ("Crouzeix-Raviart", "triangle"),
+        ("CR", "quadrilateral"),
+        ("CR", "hexahedron"),
+        ("Crouzeix-Raviart", "quadrilateral"),
+        ("Rannacher-Turek", "quadrilateral"),
+        ("Rannacher-Turek", "hexahedron"),
+    ],
+)
+def test_cr_from_string(family, cell):
+    assert basix.finite_element.string_to_family(family, cell) == basix.ElementFamily.CR
+    from_string = basix.ufl.element(family, cell, 1)
+    from_enum = basix.ufl.element(basix.ElementFamily.CR, basix.CellType[cell], 1)
+    assert from_string == from_enum
 
 
 def test_rannacher_turek_quadrilateral():

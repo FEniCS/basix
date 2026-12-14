@@ -318,7 +318,12 @@ if(PKG_BASIX_DEFINITIONS)
 endif()
 
 string(REPLACE ";" " " PKG_CXXFLAGS "${CMAKE_CXX_FLAGS}")
-string(APPEND PKG_CXXFLAGS " -std=c++${BASIX_CXX_STANDARD}")
+# Honour a newer standard set with CMAKE_CXX_STANDARD
+get_target_property(_cxx_standard basix CXX_STANDARD)
+if(NOT _cxx_standard OR _cxx_standard LESS BASIX_CXX_STANDARD)
+  set(_cxx_standard ${BASIX_CXX_STANDARD})
+endif()
+string(APPEND PKG_CXXFLAGS " -std=c++${_cxx_standard}")
 
 # Only a static Basix::basix needs its consumers to also link
 # BLAS/LAPACK, so they go in Libs.private.

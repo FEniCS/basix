@@ -45,6 +45,14 @@ is built with. Do not define them to other values."
 #undef BASIX_MDSPAN_CAT
 #undef BASIX_MDSPAN_CAT_IMPL
 
+// The vendored header disables the bracket operator for clang <= 17.0.0,
+// to work around an LLVM bug fixed in 17.0.1. Apple Clang has its own
+// version numbers: Apple Clang 17 is based on LLVM 19, so is unaffected.
+#if !defined(MDSPAN_USE_BRACKET_OPERATOR) && defined(__apple_build_version__)  \
+    && defined(__cpp_multidimensional_subscript) && __clang_major__ >= 17
+#define MDSPAN_USE_BRACKET_OPERATOR 1
+#endif
+
 #include "detail/mdspan.hpp"
 
 // Basix indexes mdspans with the C++23 multidimensional subscript

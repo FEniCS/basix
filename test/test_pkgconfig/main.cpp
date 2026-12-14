@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // Exercise the public header before any other Basix header.
-#include <basix/mdspan.hpp>
+#include <basix/mdspan.h>
 
 #include <basix/finite-element.h>
 #include <basix/polyset.h>

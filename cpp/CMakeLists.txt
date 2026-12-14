@@ -93,8 +93,7 @@ set(
   basix/e-bubble.h
   basix/e-serendipity.h
   basix/e-hermite.h
-  basix/mdspan.hpp
-  basix/types.h
+  basix/mdspan.h
   ${CMAKE_CURRENT_BINARY_DIR}/basix/version.h
 )
 

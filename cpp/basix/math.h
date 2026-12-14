@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "mdspan.hpp"
+#include "mdspan.h"
 #include <algorithm>
 #include <array>
 #include <cassert>

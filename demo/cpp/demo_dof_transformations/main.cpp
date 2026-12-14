@@ -22,7 +22,7 @@
 
 #include <basix/finite-element.h>
 #include <basix/lattice.h>
-#include <basix/mdspan.hpp>
+#include <basix/mdspan.h>
 #include <cstddef>
 #include <iomanip>
 #include <iostream>

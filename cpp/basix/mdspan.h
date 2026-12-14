@@ -12,8 +12,8 @@
 // implementation that libbasix was not built with.
 #if defined(MDSPAN_SINGLE_HEADER_INCLUDE_GUARD_) || defined(MDSPAN_HPP_)       \
     || defined(MDARRAY_HPP_)
-#error "Another mdspan implementation was included before basix/mdspan.hpp. \
-Basix must use its vendored mdspan; include basix/mdspan.hpp first and \
+#error "Another mdspan implementation was included before basix/mdspan.h. \
+Basix must use its vendored mdspan; include basix/mdspan.h first and \
 do not mix it with other copies of the Kokkos mdspan header."
 #endif
 

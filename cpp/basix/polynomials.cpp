@@ -4,7 +4,7 @@
 
 #include "polynomials.h"
 #include "indexing.h"
-#include "mdspan.hpp"
+#include "mdspan.h"
 #include "polyset.h"
 #include <algorithm>
 #include <array>

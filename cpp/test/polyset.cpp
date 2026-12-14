@@ -6,7 +6,7 @@
 #include <array>
 #include <basix/cell.h>
 #include <basix/indexing.h>
-#include <basix/mdspan.hpp>
+#include <basix/mdspan.h>
 #include <basix/polynomials.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>

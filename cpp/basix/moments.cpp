@@ -6,7 +6,7 @@
 #include "cell.h"
 #include "finite-element.h"
 #include "math.h"
-#include "mdspan.hpp"
+#include "mdspan.h"
 #include "quadrature.h"
 #include <array>
 #include <cassert>

@@ -10,7 +10,7 @@
 #include <basix/finite-element.h>
 #include <basix/interpolation.h>
 #include <basix/maps.h>
-#include <basix/mdspan.hpp>
+#include <basix/mdspan.h>
 #include <basix/polyset.h>
 #include <basix/sobolev-spaces.h>
 #include <cstddef>

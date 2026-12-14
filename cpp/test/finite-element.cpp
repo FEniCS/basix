@@ -9,7 +9,7 @@
 #include <basix/element-families.h>
 #include <basix/finite-element.h>
 #include <basix/maps.h>
-#include <basix/mdspan.hpp>
+#include <basix/mdspan.h>
 #include <basix/moments.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>

@@ -93,8 +93,7 @@ set(
   basix/e-bubble.h
   basix/e-serendipity.h
   basix/e-hermite.h
-  basix/mdspan.hpp
-  basix/types.h
+  basix/mdspan.h
   ${CMAKE_CURRENT_BINARY_DIR}/basix/version.h
 )
 
@@ -184,15 +183,6 @@ if(HAVE_NO_COMMENT)
   list(APPEND BASIX_CXX_DEVELOPER_FLAGS -Wno-comment)
 endif()
 
-if(CMAKE_CXX_COMPILER_ID STREQUAL "NVHPC")
-  # The vendored mdspan.hpp has a 'using std::dynamic_extent;' inside
-  # namespace std, which nvc++ warns about
-  list(
-    APPEND BASIX_CXX_DEVELOPER_FLAGS
-    --diag_suppress=useless_using_declaration
-  )
-endif()
-
 # Debug flags
 check_cxx_compiler_flag(-g HAVE_DEBUG)
 if(HAVE_DEBUG)
@@ -258,6 +248,13 @@ install(
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT RuntimeExecutables
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT RuntimeLibraries
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Development
+)
+# PRIVATE_HEADER installs flatten subdirectories, so the vendored
+# mdspan header, which is included as basix/detail/mdspan.hpp, is
+# installed separately
+install(
+  FILES basix/detail/mdspan.hpp
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/basix/detail
 )
 if(INSTALL_RUNTIME_DEPENDENCIES AND WIN32)
   # Regexes below accept either separator, so CMP0207 normalisation is a no-op.

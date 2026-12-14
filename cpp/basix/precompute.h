@@ -5,7 +5,7 @@
 #pragma once
 
 #include "math.h"
-#include "mdspan.hpp"
+#include "mdspan.h"
 #include <array>
 #include <concepts>
 #include <cstddef>

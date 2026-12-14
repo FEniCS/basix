@@ -252,7 +252,7 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
 
 ## Conventions
 
-- `cpp/basix/mdspan.hpp` is a vendored third-party header (reference
+- `cpp/basix/detail/mdspan.hpp` is a vendored third-party header (reference
   implementation of `std::mdspan`). Do not modify or reformat it; exclude
   it from repository-wide style fixes. It's also excluded from
   `clang-tidy` via `HeaderFilterRegex` in `.clang-tidy`.

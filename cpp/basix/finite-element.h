@@ -7,7 +7,7 @@
 #include "cell.h"
 #include "element-families.h"
 #include "maps.h"
-#include "mdspan.hpp"
+#include "mdspan.h"
 #include "polyset.h"
 #include "precompute.h"
 #include "sobolev-spaces.h"

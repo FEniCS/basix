@@ -60,8 +60,10 @@ add_library(basix)
 # automatically as on Unix. No-op on other platforms.
 set_target_properties(basix PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
 
-# Set the C++ standard
-target_compile_features(basix PUBLIC cxx_std_23)
+# Set the C++ standard. Code that includes Basix headers must use it too
+# (see basix/mdspan.h), so it is also written to the pkg-config file.
+set(BASIX_CXX_STANDARD 23)
+target_compile_features(basix PUBLIC cxx_std_${BASIX_CXX_STANDARD})
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/basix/version.h.in basix/version.h)
 
@@ -316,10 +318,7 @@ if(PKG_BASIX_DEFINITIONS)
 endif()
 
 string(REPLACE ";" " " PKG_CXXFLAGS "${CMAKE_CXX_FLAGS}")
-get_target_property(_cxx_standard basix CXX_STANDARD)
-if(_cxx_standard)
-  string(APPEND PKG_CXXFLAGS " -std=c++${_cxx_standard}")
-endif()
+string(APPEND PKG_CXXFLAGS " -std=c++${BASIX_CXX_STANDARD}")
 
 # Only a static Basix::basix needs its consumers to also link
 # BLAS/LAPACK, so they go in Libs.private.

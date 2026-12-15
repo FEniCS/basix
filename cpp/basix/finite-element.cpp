@@ -15,6 +15,7 @@
 #include "e-raviart-thomas.h"
 #include "e-regge.h"
 #include "e-serendipity.h"
+#include "maps.h"
 #include "math.h"
 #include "polyset.h"
 #include <algorithm>
@@ -50,25 +51,6 @@ using mdarray_t = mdex::mdarray<T, md::dextents<std::size_t, d>>;
 
 namespace
 {
-//----------------------------------------------------------------------------
-constexpr int compute_value_size(maps::type map_type, int dim)
-{
-  switch (map_type)
-  {
-  case maps::type::identity:
-    return 1;
-  case maps::type::covariantPiola:
-    return dim;
-  case maps::type::contravariantPiola:
-    return dim;
-  case maps::type::doubleCovariantPiola:
-    return dim * dim;
-  case maps::type::doubleContravariantPiola:
-    return dim * dim;
-  default:
-    throw std::invalid_argument("Mapping not yet implemented");
-  }
-}
 //-----------------------------------------------------------------------------
 constexpr int num_transformations(cell::type cell_type)
 {
@@ -2062,8 +2044,11 @@ FiniteElement<F>::push_forward(impl::mdspan_t<const F, 3> U,
                                std::span<const F> detJ,
                                impl::mdspan_t<const F, 3> K) const
 {
-  const std::size_t physical_value_size
-      = compute_value_size(_map_type, J.extent(1));
+  const std::size_t reference_value_size
+      = std::accumulate(_value_shape.begin(), _value_shape.end(),
+                        std::size_t{1}, std::multiplies{});
+  const std::size_t physical_value_size = maps::impl::physical_value_size(
+      _map_type, J.extent(1), reference_value_size);
 
   std::array<std::size_t, 3> shape
       = {U.extent(0), U.extent(1), physical_value_size};

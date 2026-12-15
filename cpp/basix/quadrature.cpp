@@ -4,7 +4,7 @@
 
 #include "quadrature.h"
 #include "math.h"
-#include "mdspan.hpp"
+#include "mdspan.h"
 #include "quadrature-rules.h"
 #include <algorithm>
 #include <array>

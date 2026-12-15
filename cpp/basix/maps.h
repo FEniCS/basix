@@ -4,8 +4,7 @@
 
 #pragma once
 
-#include "mdspan.hpp"
-#include "types.h"
+#include "mdspan.h"
 #include <algorithm>
 #include <cassert>
 #include <cstddef>

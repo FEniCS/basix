@@ -1099,6 +1099,9 @@ def string_to_family(family: str, cell: str) -> ElementFamily:
                 "BDMCE": ElementFamily.N2E,
                 "AAF": ElementFamily.BDM,
                 "AAE": ElementFamily.N2E,
+                "CR": ElementFamily.CR,
+                "Crouzeix-Raviart": ElementFamily.CR,
+                "Rannacher-Turek": ElementFamily.CR,
             }
         )
 

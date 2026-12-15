@@ -8,7 +8,7 @@
 #include "lattice.h"
 #include "maps.h"
 #include "math.h"
-#include "mdspan.hpp"
+#include "mdspan.h"
 #include "moments.h"
 #include "polynomials.h"
 #include "polyset.h"

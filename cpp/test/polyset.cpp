@@ -6,10 +6,10 @@
 #include <array>
 #include <basix/cell.h>
 #include <basix/indexing.h>
+#include <basix/mdspan.h>
 #include <basix/polynomials.h>
 #include <basix/polyset.h>
 #include <basix/quadrature.h>
-#include <basix/types.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>

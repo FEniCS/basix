@@ -151,7 +151,7 @@ TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")
     // The basis functions sum to 1 ...
     double sum = 0.0;
     for (std::size_t i = 0; i < shape[2]; ++i)
-      sum += T(0, p, i, 0);
+      sum += T[0, p, i, 0];
     CHECK(sum == Catch::Approx(1.0).margin(1e-12));
 
     // ... so all of their derivatives sum to 0
@@ -159,7 +159,7 @@ TEST_CASE("Lagrange elements are a partition of unity", "[finite-element]")
     {
       double dsum = 0.0;
       for (std::size_t i = 0; i < shape[2]; ++i)
-        dsum += T(d, p, i, 0);
+        dsum += T[d, p, i, 0];
       CHECK(dsum == Catch::Approx(0.0).margin(1e-10));
     }
   }
@@ -184,7 +184,7 @@ TEST_CASE("The Lagrange basis is a Kronecker delta at the element points",
   md::mdspan<const double, md::dextents<std::size_t, 4>> T(_T.data(), shape);
   for (std::size_t p = 0; p < shape[1]; ++p)
     for (std::size_t i = 0; i < shape[2]; ++i)
-      CHECK(T(0, p, i, 0) == Catch::Approx(p == i ? 1.0 : 0.0).margin(1e-11));
+      CHECK(T[0, p, i, 0] == Catch::Approx(p == i ? 1.0 : 0.0).margin(1e-11));
 }
 
 TEST_CASE("Entity DOFs partition the element degrees of freedom",

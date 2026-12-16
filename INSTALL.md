@@ -78,7 +78,10 @@ ctest --test-dir build-dir-test --output-on-failure
 
 ### C++
 
-Basix requires a C++20 compiler and depends on BLAS and LAPACK.
+Basix requires a C++23 compiler that supports the multidimensional
+subscript operator (`A[i, j]`), e.g. GCC 12 or later or Clang 17 or
+later (Apple Clang 17 or later). It depends on BLAS and LAPACK. Code
+that includes Basix headers must also be compiled as C++23.
 
 ### External dependency metadata
 

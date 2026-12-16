@@ -70,7 +70,6 @@ build-frontend = { name = "build", args = [
 build = [
     "cp3{11,12,13,14}-manylinux_x86_64",
     "cp3{11,12,13,14}-manylinux_aarch64",
-    "cp3{11,12,13,14}-macosx_x86_64",
     "cp3{11,12,13,14}-macosx_arm64",
     "cp3{11,12,13,14}-win_amd64",
     "cp3{11,12,13,14}-win_arm64",

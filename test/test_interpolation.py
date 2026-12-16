@@ -47,7 +47,7 @@ def test_interpolation_matrix(cell_type, degree, element_type, element_args):
     assert np.shares_memory(weights, i_m)
 
     # Applying the DOF functionals to the basis functions gives the identity.
-    coeffs = np.einsum("icpd,dpjc->ij", weights, tabulated)
+    coeffs = np.einsum("icpd,dpjc->ij", weights, tabulated, optimize=True)
     assert np.allclose(coeffs, np.identity(coeffs.shape[0]))
 
 

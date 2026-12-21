@@ -221,8 +221,9 @@ def test_hash():
         basix.PolysetType.standard,
     )
 
-    e6 = basix.create_element(basix.ElementFamily.P, basix.CellType.quadrilateral, 2)
-    e7 = basix.create_tp_element(basix.ElementFamily.P, basix.CellType.quadrilateral, 2)
+    args = (basix.ElementFamily.P, basix.CellType.quadrilateral, 2)
+    e6 = basix.create_element(*args)
+    e7 = basix.create_element(*args, dof_ordering=basix.tp_dof_ordering(*args))
 
     assert hash(e0) == hash(e1) == hash(e2)
 

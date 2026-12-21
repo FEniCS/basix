@@ -419,32 +419,6 @@ basix::create_element(element::family, cell::type, int,
                       const std::vector<int>&);
 //-----------------------------------------------------------------------------
 template <std::floating_point T>
-FiniteElement<T>
-basix::create_tp_element(element::family family, cell::type cell, int degree,
-                         element::lagrange_variant lvariant,
-                         element::dpc_variant dvariant, bool discontinuous)
-{
-  std::optional<std::vector<int>> dof_ordering = tp_dof_ordering(
-      family, cell, degree, lvariant, dvariant, discontinuous);
-
-  if (!dof_ordering.has_value())
-  {
-    throw std::invalid_argument(
-        "Element does not have tensor product factorisation.");
-  }
-
-  return create_element<T>(family, cell, degree, lvariant, dvariant,
-                           discontinuous, *dof_ordering);
-}
-//-----------------------------------------------------------------------------
-template basix::FiniteElement<float>
-basix::create_tp_element(element::family, cell::type, int,
-                         element::lagrange_variant, element::dpc_variant, bool);
-template basix::FiniteElement<double>
-basix::create_tp_element(element::family, cell::type, int,
-                         element::lagrange_variant, element::dpc_variant, bool);
-//-----------------------------------------------------------------------------
-template <std::floating_point T>
 std::optional<std::vector<std::vector<FiniteElement<T>>>>
 basix::tp_factors(element::family family, cell::type cell, int degree,
                   element::lagrange_variant lvariant,

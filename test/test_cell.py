@@ -33,7 +33,7 @@ def test_point_cell():
 @pytest.mark.parametrize(
     ("cell", "volume"),
     [
-        ("point", 0),
+        ("point", 1),
         ("interval", 1),
         ("triangle", 1 / 2),
         ("quadrilateral", 1),

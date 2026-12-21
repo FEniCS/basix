@@ -902,7 +902,10 @@ def tp_dof_ordering(
     element with DOFs ordered in a tensor product order. The ordering
     depends only on ``family``, ``celltype`` and ``degree``.
 
-    If the element has no factorisation, returns ``None``.
+    If the element has no factorisation, returns ``None``. Check for
+    ``None`` before passing the result to create_element: passing
+    ``dof_ordering=None`` silently creates the element with the default
+    (non tensor product) DOF ordering.
 
     Args:
         family: Finite element family.

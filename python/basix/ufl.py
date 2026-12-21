@@ -200,7 +200,9 @@ class _ElementBase(_AbstractFiniteElement):
 
     # Basix specific functions
     @_abstractmethod
-    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.ArrayLike:
+    def tabulate(
+        self, nderivs: int, points: _npt.NDArray[np.floating]
+    ) -> _npt.NDArray[np.floating]:
         """Tabulate the basis functions of the element.
 
         Args:
@@ -212,7 +214,7 @@ class _ElementBase(_AbstractFiniteElement):
         """
 
     @_abstractmethod
-    def get_component_element(self, flat_component: int) -> tuple[_typing.Any, int, int]:
+    def get_component_element(self, flat_component: int) -> tuple["_ElementBase", int, int]:
         """Get element that represents a component, and the offset and stride of the component.
 
         For example, for a mixed element, this will return the
@@ -314,10 +316,12 @@ class _ElementBase(_AbstractFiniteElement):
 
     @property
     @_abstractmethod
-    def dtype(self) -> _npt.DTypeLike:
-        """Element float type."""
+    def dtype(self) -> np.dtype[np.generic]:
+        """NumPy dtype of the element."""
 
-    def get_tensor_product_representation(self):
+    def get_tensor_product_representation(
+        self,
+    ) -> list[list[_basix.finite_element.FiniteElement]] | None:
         """Get the element's tensor product factorisation."""
         return None
 
@@ -353,7 +357,7 @@ class _ElementBase(_AbstractFiniteElement):
         return ()
 
     @property
-    def _wcoeffs(self) -> _npt.ArrayLike:
+    def _wcoeffs(self) -> _npt.NDArray[np.floating]:
         """The coefficients used to define the polynomial set."""
         raise NotImplementedError()
 
@@ -383,7 +387,7 @@ class _ElementBase(_AbstractFiniteElement):
         return False
 
     @property
-    def basix_element(self):
+    def basix_element(self) -> _basix.finite_element.FiniteElement:
         """Underlying Basix element."""
         raise NotImplementedError()
 
@@ -453,10 +457,12 @@ class _BasixElement(_ElementBase):
     def basix_hash(self) -> int | None:
         return self._element.hash()
 
-    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.ArrayLike:
+    def tabulate(
+        self, nderivs: int, points: _npt.NDArray[np.floating]
+    ) -> _npt.NDArray[np.floating]:
         tab = self._element.tabulate(nderivs, points)
         # TODO: update FFCx to remove the need for transposing here
-        return tab.transpose((0, 1, 3, 2)).reshape((tab.shape[0], tab.shape[1], -1))  # type: ignore
+        return tab.transpose((0, 1, 3, 2)).reshape((tab.shape[0], tab.shape[1], -1))
 
     def get_component_element(self, flat_component: int) -> tuple[_ElementBase, int, int]:
         assert flat_component < self.reference_value_size
@@ -468,7 +474,7 @@ class _BasixElement(_ElementBase):
         return self._element.get_tensor_product_representation()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.floating]:
         return self._element.dtype
 
     @property
@@ -552,7 +558,7 @@ class _BasixElement(_ElementBase):
         return self._element.polyset_type
 
     @property
-    def _wcoeffs(self) -> _npt.ArrayLike:
+    def _wcoeffs(self) -> _npt.NDArray[np.floating]:
         return self._element.wcoeffs
 
     @property
@@ -568,7 +574,7 @@ class _BasixElement(_ElementBase):
         return self._element.has_tensor_product_factorisation
 
     @property
-    def basix_element(self):
+    def basix_element(self) -> _basix.finite_element.FiniteElement:
         return self._element
 
 
@@ -601,12 +607,12 @@ class _ComponentElement(_ElementBase):
     def __hash__(self) -> int:
         return super().__hash__()
 
-    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.ArrayLike:
+    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.NDArray[np.float64]:
         tables = self._element.tabulate(nderivs, points)
         output = []
-        for tbl in tables:  # type: ignore
+        for tbl in tables:
             shape = (points.shape[0], *self._element._reference_value_shape, -1)
-            tbl = tbl.reshape(shape)  # type: ignore
+            tbl = tbl.reshape(shape)
             if len(self._element._reference_value_shape) == 0:
                 output.append(tbl)
             elif len(self._element._reference_value_shape) == 1:
@@ -629,7 +635,7 @@ class _ComponentElement(_ElementBase):
             raise NotImplementedError()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._element.dtype
 
     @property
@@ -709,15 +715,15 @@ class _ComponentElement(_ElementBase):
         return self._element.embedded_subdegree
 
     @property
-    def basix_element(self):
-        return self._element
+    def basix_element(self) -> _basix.finite_element.FiniteElement:
+        return self._element.basix_element
 
 
 class _MixedElement(_ElementBase):
     """A mixed element that combines two or more elements.
 
     This can be used when multiple different elements appear in a form.
-    Users should not directly call this class's initilizer, but should
+    Users should not directly call this class's initializer, but should
     use the :func:`mixed_element` function instead.
     """
 
@@ -758,7 +764,7 @@ class _MixedElement(_ElementBase):
         return super().__hash__()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._sub_elements[0].dtype
 
     @property
@@ -769,7 +775,7 @@ class _MixedElement(_ElementBase):
     def degree(self) -> int:
         return max((e.degree for e in self._sub_elements), default=-1)
 
-    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.ArrayLike:
+    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.NDArray[np.float64]:
         tables = []
         results = [e.tabulate(nderivs, points) for e in self._sub_elements]
         for deriv_tables in zip(*results):
@@ -944,7 +950,7 @@ class _BlockedElement(_ElementBase):
     """Element with a block size that contains multiple copies of a sub element.
 
     This can be used to (for example) create vector and tensor Lagrange
-    elements. Users should not directly call this classes initilizer,
+    elements. Users should not directly call this class's initializer,
     but should use the `blocked_element` function instead.
 
     """
@@ -1025,7 +1031,7 @@ class _BlockedElement(_ElementBase):
         return self._sub_element.basix_hash()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._sub_element.dtype
 
     @property
@@ -1040,15 +1046,15 @@ class _BlockedElement(_ElementBase):
     def is_real(self) -> bool:
         return self._sub_element.is_real
 
-    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.ArrayLike:
+    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.NDArray[np.float64]:
         assert len(self._block_shape) == 1  # TODO: block shape
         assert self.reference_value_size == self._block_size  # TODO: remove this assumption
         output = []
-        for table in self._sub_element.tabulate(nderivs, points):  # type: ignore
+        for table in self._sub_element.tabulate(nderivs, points):
             # Repeat sub element horizontally
-            assert len(table.shape) == 2  # type: ignore
+            assert len(table.shape) == 2
             new_table = np.zeros(
-                (table.shape[0], *self._block_shape, self._block_size * table.shape[1])  # type: ignore
+                (table.shape[0], *self._block_shape, self._block_size * table.shape[1])
             )
             for i, j in enumerate(_itertools.product(*[range(s) for s in self._block_shape])):
                 if len(j) == 1:
@@ -1173,13 +1179,13 @@ class _BlockedElement(_ElementBase):
         return self._sub_element.polyset_type
 
     @property
-    def _wcoeffs(self) -> _npt.ArrayLike:
+    def _wcoeffs(self) -> _npt.NDArray[np.floating]:
         sub_wc = self._sub_element._wcoeffs
-        wcoeffs = np.zeros((sub_wc.shape[0] * self._block_size, sub_wc.shape[1] * self._block_size))  # type: ignore
+        wcoeffs = np.zeros((sub_wc.shape[0] * self._block_size, sub_wc.shape[1] * self._block_size))
         for i in range(self._block_size):
             wcoeffs[
-                sub_wc.shape[0] * i : sub_wc.shape[0] * (i + 1),  # type: ignore
-                sub_wc.shape[1] * i : sub_wc.shape[1] * (i + 1),  # type: ignore
+                sub_wc.shape[0] * i : sub_wc.shape[0] * (i + 1),
+                sub_wc.shape[1] * i : sub_wc.shape[1] * (i + 1),
             ] = sub_wc
         return wcoeffs
 
@@ -1195,22 +1201,22 @@ class _BlockedElement(_ElementBase):
             for mat in M_list:
                 new_mat = np.zeros(
                     (
-                        mat.shape[0] * self._block_size,  # type: ignore
-                        mat.shape[1] * self._block_size,  # type: ignore
-                        mat.shape[2],  # type: ignore
-                        mat.shape[3],  # type: ignore
+                        mat.shape[0] * self._block_size,
+                        mat.shape[1] * self._block_size,
+                        mat.shape[2],
+                        mat.shape[3],
                     )
                 )
                 for i in range(self._block_size):
                     new_mat[
-                        i * mat.shape[0] : (i + 1) * mat.shape[0],  # type: ignore
-                        i * mat.shape[1] : (i + 1) * mat.shape[1],  # type: ignore
+                        i * mat.shape[0] : (i + 1) * mat.shape[0],
+                        i * mat.shape[1] : (i + 1) * mat.shape[1],
                         :,
                         :,
                     ] = mat
                 M_row.append(new_mat)
             M.append(M_row)
-        return M  # type: ignore
+        return M
 
     @property
     def has_tensor_product_factorisation(self) -> bool:
@@ -1226,7 +1232,7 @@ class _BlockedElement(_ElementBase):
         return self._sub_element.has_custom_quadrature
 
     @property
-    def basix_element(self):
+    def basix_element(self) -> _basix.finite_element.FiniteElement:
         return self._sub_element.basix_element
 
 
@@ -1257,7 +1263,7 @@ class _QuadratureElement(_ElementBase):
         super().__init__(repr, cell.name, (), degree, pullback=pullback)
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         return self._points.dtype
 
     @property
@@ -1277,7 +1283,9 @@ class _QuadratureElement(_ElementBase):
     def __hash__(self) -> int:
         return super().__hash__()
 
-    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.ArrayLike:
+    def tabulate(
+        self, nderivs: int, points: _npt.NDArray[np.floating]
+    ) -> _npt.NDArray[np.floating]:
         if nderivs > 0:
             raise ValueError("Cannot take derivatives of Quadrature element.")
 
@@ -1417,10 +1425,12 @@ class _RealElement(_ElementBase):
         return super().__hash__()
 
     @property
-    def dtype(self) -> _npt.DTypeLike:
+    def dtype(self) -> np.dtype[np.generic]:
         raise NotImplementedError()
 
-    def tabulate(self, nderivs: int, points: _npt.NDArray[np.floating]) -> _npt.ArrayLike:
+    def tabulate(
+        self, nderivs: int, points: _npt.NDArray[np.floating]
+    ) -> _npt.NDArray[np.floating]:
         out = np.zeros((nderivs + 1, len(points), self.reference_value_size**2))
         for v in range(self.reference_value_size):
             out[0, :, self.reference_value_size * v + v] = 1.0
@@ -1520,7 +1530,7 @@ class _RealElement(_ElementBase):
         return True
 
     @property
-    def basix_element(self):
+    def basix_element(self) -> _basix.finite_element.FiniteElement:
         return _basix.create_element(
             _basix.ElementFamily.P, self.cell_type, 0, discontinuous=True, dtype=self._dtype
         )
@@ -1541,17 +1551,17 @@ def _compute_signature(element: _basix.finite_element.FiniteElement) -> str:
         f"{element.discontinuous}, {element.embedded_subdegree}, {element.embedded_superdegree}, "
         f"{element.dtype}, {element.dof_ordering}"
     )
-    data = ",".join([f"{i}" for row in element.wcoeffs for i in row])  # type: ignore
+    data = ",".join([f"{i}" for row in element.wcoeffs for i in row])
     data += "__"
     for entity in element.x:
         for points in entity:
-            data += ",".join([f"{i}" for p in points for i in p])  # type: ignore
+            data += ",".join([f"{i}" for p in points for i in p])
             data += "_"
     data += "__"
 
     for entity in element.M:
         for matrices in entity:
-            data += ",".join([f"{i}" for mat in matrices for row in mat for i in row])  # type: ignore
+            data += ",".join([f"{i}" for mat in matrices for row in mat for i in row])
             data += "_"
     data += "__"
 
@@ -1574,7 +1584,7 @@ def element(
     symmetry: bool | None = None,
     dof_ordering: list[int] | None = None,
     dtype: _npt.DTypeLike | None = None,
-) -> _ElementBase:
+) -> _BasixElement | _BlockedElement:
     """Create a UFL compatible element using Basix.
 
     Args:
@@ -1643,7 +1653,7 @@ def element(
         dpc_variant,
         discontinuous,
         dof_ordering=dof_ordering,
-        dtype=dtype,  # type: ignore
+        dtype=dtype,
     )
     ufl_e = _BasixElement(e)
 
@@ -1679,7 +1689,7 @@ def enriched_element(
             if e.map_type != map_type:
                 raise ValueError("Enriched elements on different map types not supported.")
 
-    dtype = e.dtype
+    dtype = elements[0].dtype
     hcd = min(e.embedded_subdegree for e in elements)
     hd = max(e.embedded_superdegree for e in elements)
     ss = _basix.sobolev_spaces.intersection([e.basix_sobolev_space for e in elements])
@@ -1726,7 +1736,7 @@ def enriched_element(
         wcoeffs[row : row + e.dim, :] = _basix.polynomials.reshape_coefficients(
             _basix.PolynomialType.legendre,
             ct,
-            e._wcoeffs,  # type: ignore
+            e._wcoeffs,
             vsize,
             e.embedded_superdegree,
             hd,
@@ -1754,8 +1764,8 @@ def custom_element(
     cell_type: _basix.CellType,
     reference_value_shape: list[int] | tuple[int, ...],
     wcoeffs: _npt.NDArray[np.floating],
-    x: list[list[_npt.NDArray[np.floating]]],
-    M: list[list[_npt.NDArray[np.floating]]],
+    x: _typing.Sequence[_typing.Sequence[_npt.NDArray[np.floating]]],
+    M: _typing.Sequence[_typing.Sequence[_npt.NDArray[np.floating]]],
     interpolation_nderivs: int,
     map_type: _basix.MapType,
     sobolev_space: _basix.SobolevSpace,
@@ -1773,11 +1783,15 @@ def custom_element(
         wcoeffs: Matrices for the kth value index containing the
             expansion coefficients defining a polynomial basis spanning
             the polynomial space for this element. Shape is
-            ``(dim(finite element polyset), dim(Legenre polynomials))``.
-        x: Interpolation points. Indices are ``(tdim, entity index,
-            point index, dim)``.
-        M: The interpolation matrices. Indices are ``(tdim, entity
-            index, dof, vs, point_index, derivative)``.
+            ``(dim(finite element polyset), dim(Legendre polynomials))``.
+        x: Interpolation points indexed by (entity dimension, entity number,
+            point, coordinate). Supply one sequence per dimension from vertices
+            through the cell, with one array per entity in Basix numbering.
+            Trailing empty sequences are accepted up to four dimensions.
+        M: Interpolation matrices with the same nesting as `x`, indexed by
+            (entity dimension, entity number, DOF, value component, point,
+            derivative). Construction leaves both input sequences and their
+            arrays unchanged.
         interpolation_nderivs: The number of derivatives that need to be
             used during interpolation.
         map_type: The type of map to be used to map values from the
@@ -1809,7 +1823,7 @@ def custom_element(
         embedded_subdegree,
         embedded_superdegree,
         polyset_type,
-        dtype=dtype,  # type: ignore
+        dtype=dtype,
     )
     return _BasixElement(e)
 
@@ -1864,9 +1878,9 @@ def quadrature_element(
         assert weights is None
         assert degree is not None
         if scheme is None:
-            points, weights = _basix.make_quadrature(cell, degree)  # type: ignore
+            points, weights = _basix.make_quadrature(cell, degree)
         else:
-            points, weights = _basix.make_quadrature(  # type: ignore
+            points, weights = _basix.make_quadrature(
                 cell, degree, rule=_basix.quadrature.string_to_type(scheme)
             )
 
@@ -1915,7 +1929,7 @@ def blocked_element(
     sub_element: _ElementBase,
     shape: tuple[int, ...],
     symmetry: bool | None = None,
-) -> _ElementBase:
+) -> _BlockedElement:
     """Create a UFL compatible blocked element.
 
     Args:

@@ -10,6 +10,9 @@
 #include "quadrature.h"
 #include "sobolev-spaces.h"
 #include <array>
+#include <concepts>
+#include <cstddef>
+#include <stdexcept>
 #include <vector>
 
 using namespace basix;
@@ -20,37 +23,48 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
                                                bool discontinuous)
 {
   if (discontinuous)
-    throw std::runtime_error("Cannot create a discontinuous bubble element.");
+    throw std::invalid_argument(
+        "Cannot create a discontinuous bubble element.");
 
   switch (celltype)
   {
   case cell::type::interval:
     if (degree < 2)
-      throw std::runtime_error(
+    {
+      throw std::invalid_argument(
           "Bubble element on an interval must have degree at least 2");
+    }
     break;
   case cell::type::triangle:
     if (degree < 3)
-      throw std::runtime_error(
+    {
+      throw std::invalid_argument(
           "Bubble element on a triangle must have degree at least 3");
+    }
     break;
   case cell::type::tetrahedron:
     if (degree < 4)
-      throw std::runtime_error(
+    {
+      throw std::invalid_argument(
           "Bubble element on a tetrahedron must have degree at least 4");
+    }
     break;
   case cell::type::quadrilateral:
     if (degree < 2)
-      throw std::runtime_error("Bubble element on a quadrilateral interval "
-                               "must have degree at least 2");
+    {
+      throw std::invalid_argument("Bubble element on a quadrilateral interval "
+                                  "must have degree at least 2");
+    }
     break;
   case cell::type::hexahedron:
     if (degree < 2)
-      throw std::runtime_error(
+    {
+      throw std::invalid_argument(
           "Bubble element on a hexahedron must have degree at least 2");
+    }
     break;
   default:
-    throw std::runtime_error("Unsupported cell type");
+    throw std::invalid_argument("Unsupported cell type");
   }
 
   const std::size_t tdim = cell::topological_dimension(celltype);
@@ -70,9 +84,9 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
       quadrature::type::Default, celltype, polyset::type::standard, 2 * degree);
   impl::mdspan_t<const T, 2> pts(_pts.data(), wts.size(),
                                  _pts.size() / wts.size());
-  const auto [_phi, shape]
+  const auto [_phi, phi_shape]
       = polyset::tabulate(celltype, polyset::type::standard, degree, 0, pts);
-  impl::mdspan_t<const T, 3> phi(_phi.data(), shape);
+  impl::mdspan_t<const T, 3> phi(_phi.data(), phi_shape);
 
   // The number of order (degree) polynomials
   const std::size_t psize = phi.extent(1);
@@ -174,14 +188,20 @@ FiniteElement<T> basix::element::create_bubble(cell::type celltype, int degree,
     break;
   }
   default:
-    throw std::runtime_error("Unknown cell type.");
+    throw std::invalid_argument("Unknown cell type.");
   }
 
+  // wcoeffs = phi1 * (wts * bubble * phi)^T, computed via BLAS (math::dot)
+  // rather than a triple loop.
   impl::mdarray_t<T, 2> wcoeffs(ndofs, psize);
-  for (std::size_t i = 0; i < phi1.extent(0); ++i)
+  std::vector<T> Bb(wts.size() * psize);
+  impl::mdspan_t<T, 2> B(Bb.data(), wts.size(), psize);
+  for (std::size_t k = 0; k < wts.size(); ++k)
     for (std::size_t j = 0; j < psize; ++j)
-      for (std::size_t k = 0; k < wts.size(); ++k)
-        wcoeffs(i, j) += wts[k] * phi1(i, k) * bubble[k] * phi(0, j, k);
+      B(k, j) = wts[k] * bubble[k] * phi(0, j, k);
+  math::dot(phi1, B,
+            impl::mdspan_t<T, 2>(wcoeffs.data(), wcoeffs.extent(0),
+                                 wcoeffs.extent(1)));
 
   math::orthogonalise<T>(wcoeffs);
 

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 /// @brief Indexing.
 namespace basix::indexing
 {
@@ -19,7 +21,11 @@ constexpr int idx(int p) { return p; }
 /// @param p Index in x
 /// @param q Index in y
 /// @return 1D Index
-constexpr int idx(int p, int q) { return (p + q + 1) * (p + q) / 2 + q; }
+constexpr int idx(int p, int q)
+{
+  const std::int64_t n = static_cast<std::int64_t>(p) + q;
+  return static_cast<int>(n * (n + 1) / 2 + q);
+}
 
 /// @brief Compute indexing in a 3D tetrahedral array compressed into a
 /// 1D array.
@@ -29,7 +35,8 @@ constexpr int idx(int p, int q) { return (p + q + 1) * (p + q) / 2 + q; }
 /// @return 1D Index.
 constexpr int idx(int p, int q, int r)
 {
-  return (p + q + r) * (p + q + r + 1) * (p + q + r + 2) / 6
-         + (q + r) * (q + r + 1) / 2 + r;
+  const std::int64_t qr = static_cast<std::int64_t>(q) + r;
+  const std::int64_t n = p + qr;
+  return static_cast<int>(n * (n + 1) * (n + 2) / 6 + qr * (qr + 1) / 2 + r);
 }
 } // namespace basix::indexing

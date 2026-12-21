@@ -34,6 +34,10 @@ def string_to_type(rule: str) -> QuadratureType:
         return QuadratureType.gauss_jacobi
     elif rule == "Xiao-Gimbutas":
         return QuadratureType.xiao_gimbutas
+    elif rule == "Worku-Hicken-Zingg":
+        return QuadratureType.worku_hicken_zingg
+    elif rule == "Witherden-Vincent":
+        return QuadratureType.witherden_vincent
 
     return QuadratureType[rule]
 
@@ -43,19 +47,20 @@ def make_quadrature(
     degree: int,
     rule: QuadratureType = QuadratureType.default,
     polyset_type: PolysetType = PolysetType.standard,
-) -> tuple[_npt.ArrayLike, _npt.ArrayLike]:
+) -> tuple[_npt.NDArray[_np.float64], _npt.NDArray[_np.float64]]:
     """Create a quadrature rule.
 
     Args:
         cell: Cell type.
         degree: Maximum polynomial degree that will be integrated
-            exactly.
+            exactly. Must be non-negative, except on a point cell.
         rule: Quadrature rule.
         polyset_type: Type of polynomial that will be integrated
             exactly.
 
     Returns:
-        Quadrature points and weights.
+        Quadrature points and weights. On a point cell, the points have shape
+        (1, 0) and the single weight is one.
     """
     return _mq(rule, cell, polyset_type, degree)
 

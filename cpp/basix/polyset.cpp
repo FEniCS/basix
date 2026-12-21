@@ -5,27 +5,26 @@
 #include "polyset.h"
 #include "cell.h"
 #include "indexing.h"
-#include "mdspan.hpp"
+#include "math.h"
+#include "mdspan.h"
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <limits>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 using namespace basix;
 using namespace basix::indexing;
 
 namespace
 {
-//-----------------------------------------------------------------------------
-constexpr int single_choose(int n, int k)
-{
-  int out = 1;
-  for (int i = n + 1 - k; i <= n; ++i)
-    out *= i;
-  for (int i = 1; i <= k; ++i)
-    out /= i;
-  return out;
-}
 //-----------------------------------------------------------------------------
 /// Compute coefficients in the Jacobi Polynomial recurrence relation
 template <typename T>
@@ -40,21 +39,18 @@ constexpr std::array<T, 3> jrc(int a, int n)
   return {an, bn, cn};
 }
 //-----------------------------------------------------------------------------
-// At a point, only the constant polynomial can be used. This has value
-// 1 and derivative 0.
+// The empty multi-index is the only one on a point. It gives the value
+// of the constant polynomial for every requested derivative order.
 template <typename T>
-void tabulate_polyset_point_derivs(
-    md::mdspan<T, md::dextents<std::size_t, 3>> P, std::size_t,
-    std::size_t nderiv, md::mdspan<const T, md::dextents<std::size_t, 2>> x)
+void tabulate_polyset_point(md::mdspan<T, md::dextents<std::size_t, 3>> P,
+                            md::mdspan<const T, md::dextents<std::size_t, 2>> x)
 {
   assert(x.extent(0) > 0);
-  assert(P.extent(0) == nderiv + 1);
+  assert(P.extent(0) == 1);
   assert(P.extent(1) == 1);
   assert(P.extent(2) == x.extent(0));
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
-  for (std::size_t i = 0; i < P.extent(2); ++i)
-    P(0, 0, i) = 1.0;
+  std::fill_n(P.data_handle(), P.size(), T(1));
 }
 //-----------------------------------------------------------------------------
 
@@ -73,7 +69,7 @@ void tabulate_polyset_line_derivs(
   assert(P.extent(1) == n + 1);
   assert(P.extent(2) == x.extent(0));
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
   for (std::size_t j = 0; j < P.extent(2); ++j)
     P(0, 0, j) = 1.0;
 
@@ -103,8 +99,9 @@ void tabulate_polyset_line_derivs(
       for (std::size_t i = 0; i < P.extent(2); ++i)
       {
         P(k, p, i) = (x0[i] * 2.0 - 1.0) * P(k, p - 1, i) * (a + 1.0)
-                     + 2 * k * P(k - 1, p - 1, i) * (a + 1.0)
-                     - P(k, p - 2, i) * a;
+                     + 2 * k * P(k - 1, p - 1, i) * (a + 1.0);
+        if (p > 1)
+          P(k, p, i) -= P(k, p - 2, i) * a;
       }
     }
   }
@@ -135,14 +132,15 @@ void tabulate_polyset_line_macroedge_derivs(
 
   auto x0 = md::submdspan(x, md::full_extent, 0);
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
 
   std::vector<T> factorials(n + 1, 0.0);
 
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
   for (std::size_t d = 0; d <= nderiv; ++d)
   {
@@ -153,7 +151,7 @@ void tabulate_polyset_line_macroedge_derivs(
       {
         for (std::size_t k = 0; k + d <= n; ++k)
         {
-          T x_term = pow(x0[p], n - k - d);
+          T x_term = std::pow(x0[p], n - k - d);
           for (std::size_t i = n - k; i > n - k - d; --i)
             x_term *= i;
           value += factorials[k] * x_term;
@@ -163,7 +161,7 @@ void tabulate_polyset_line_macroedge_derivs(
       {
         for (std::size_t k = 0; k + d <= n; ++k)
         {
-          T x_term = pow(1.0 - x0[p], n - k - d);
+          T x_term = std::pow(1.0 - x0[p], n - k - d);
           for (std::size_t i = n - k; i > n - k - d; --i)
             x_term *= -i;
           value += factorials[k] * x_term;
@@ -178,9 +176,9 @@ void tabulate_polyset_line_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * std::pow(2, j - k)
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t d = 0; d <= nderiv; ++d)
     {
@@ -191,12 +189,12 @@ void tabulate_polyset_line_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + d <= j; ++k)
           {
-            T x_term = pow(x0[p], j - k - d);
+            T x_term = std::pow(x0[p], j - k - d);
             for (std::size_t i = j - k; i > j - k - d; --i)
               x_term *= i;
             value += factorials[k] * x_term;
           }
-          value *= pow(0.5 - x0[p], n - j - d);
+          value *= std::pow(0.5 - x0[p], n - j - d);
           for (std::size_t i = n - j; i > n - j - d; --i)
             value *= -i;
           P(d, j + 1, p) = value;
@@ -206,12 +204,12 @@ void tabulate_polyset_line_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + d <= j; ++k)
           {
-            T x_term = pow(1.0 - x0[p], j - k - d);
+            T x_term = std::pow(1.0 - x0[p], j - k - d);
             for (std::size_t i = j - k; i > j - k - d; --i)
               x_term *= -i;
             value += factorials[k] * x_term;
           }
-          value *= pow(x0[p] - 0.5, n - j - d);
+          value *= std::pow(x0[p] - 0.5, n - j - d);
           for (std::size_t i = n - j; i > n - j - d; --i)
             value *= i;
           P(d, j + n + 1, p) = value;
@@ -242,15 +240,16 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
   auto x0 = md::submdspan(x, md::full_extent, 0);
   auto x1 = md::submdspan(x, md::full_extent, 1);
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
 
   std::vector<T> factorials(n + 1, 0.0);
 
   // Fill with values of polynomials in x
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
   for (std::size_t dx = 0; dx <= nderiv; ++dx)
   {
@@ -261,7 +260,7 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dx <= n; ++k)
         {
-          T x_term = pow(x0[p], n - k - dx);
+          T x_term = std::pow(x0[p], n - k - dx);
           for (std::size_t i = n - k; i > n - k - dx; --i)
             x_term *= i;
           value += factorials[k] * x_term;
@@ -271,7 +270,7 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dx <= n; ++k)
         {
-          T x_term = pow(1.0 - x0[p], n - k - dx);
+          T x_term = std::pow(1.0 - x0[p], n - k - dx);
           for (std::size_t i = n - k; i > n - k - dx; --i)
             x_term *= -i;
           value += factorials[k] * x_term;
@@ -288,9 +287,9 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * std::pow(2, j - k)
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dx = 0; dx <= nderiv; ++dx)
     {
@@ -301,12 +300,12 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + dx <= j; ++k)
           {
-            T x_term = pow(x0[p], j - k - dx);
+            T x_term = std::pow(x0[p], j - k - dx);
             for (std::size_t i = j - k; i > j - k - dx; --i)
               x_term *= i;
             value += factorials[k] * x_term;
           }
-          value *= pow(0.5 - x0[p], n - j - dx);
+          value *= std::pow(0.5 - x0[p], n - j - dx);
           for (std::size_t i = n - j; i > n - j - dx; --i)
             value *= -i;
           for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
@@ -318,12 +317,12 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + dx <= j; ++k)
           {
-            T x_term = pow(1.0 - x0[p], j - k - dx);
+            T x_term = std::pow(1.0 - x0[p], j - k - dx);
             for (std::size_t i = j - k; i > j - k - dx; --i)
               x_term *= -i;
             value += factorials[k] * x_term;
           }
-          value *= pow(x0[p] - 0.5, n - j - dx);
+          value *= std::pow(x0[p] - 0.5, n - j - dx);
           for (std::size_t i = n - j; i > n - j - dx; --i)
             value *= i;
           for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
@@ -337,8 +336,9 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
   // Multiply by values of polynomials in y
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
   for (std::size_t dy = 0; dy <= nderiv; ++dy)
   {
@@ -349,7 +349,7 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dy <= n; ++k)
         {
-          T y_term = pow(x1[p], n - k - dy);
+          T y_term = std::pow(x1[p], n - k - dy);
           for (std::size_t i = n - k; i > n - k - dy; --i)
             y_term *= i;
           value += factorials[k] * y_term;
@@ -359,7 +359,7 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dy <= n; ++k)
         {
-          T y_term = pow(1.0 - x1[p], n - k - dy);
+          T y_term = std::pow(1.0 - x1[p], n - k - dy);
           for (std::size_t i = n - k; i > n - k - dy; --i)
             y_term *= -i;
           value += factorials[k] * y_term;
@@ -376,9 +376,9 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * std::pow(2, j - k)
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dy = 0; dy <= nderiv; ++dy)
     {
@@ -389,12 +389,12 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + dy <= j; ++k)
           {
-            T y_term = pow(x1[p], j - k - dy);
+            T y_term = std::pow(x1[p], j - k - dy);
             for (std::size_t i = j - k; i > j - k - dy; --i)
               y_term *= i;
             value += factorials[k] * y_term;
           }
-          value *= pow(0.5 - x1[p], n - j - dy);
+          value *= std::pow(0.5 - x1[p], n - j - dy);
           for (std::size_t i = n - j; i > n - j - dy; --i)
             value *= -i;
           for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
@@ -411,12 +411,12 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + dy <= j; ++k)
           {
-            T y_term = pow(1.0 - x1[p], j - k - dy);
+            T y_term = std::pow(1.0 - x1[p], j - k - dy);
             for (std::size_t i = j - k; i > j - k - dy; --i)
               y_term *= -i;
             value += factorials[k] * y_term;
           }
-          value *= pow(x1[p] - 0.5, n - j - dy);
+          value *= std::pow(x1[p] - 0.5, n - j - dy);
           for (std::size_t i = n - j; i > n - j - dy; --i)
             value *= i;
           for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
@@ -450,7 +450,7 @@ void tabulate_polyset_triangle_macroedge_derivs(
   auto x0 = md::submdspan(x, md::full_extent, 0);
   auto x1 = md::submdspan(x, md::full_extent, 1);
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
 
   if (n == 0)
   {
@@ -919,8 +919,9 @@ void tabulate_polyset_triangle_macroedge_derivs(
   }
   else
   {
-    throw std::runtime_error("Only degree 0 to 2 macro polysets are currently "
-                             "implemented on a triangle.");
+    throw std::invalid_argument(
+        "Only degree 0 to 2 macro polysets are currently "
+        "implemented on a triangle.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -941,7 +942,7 @@ void tabulate_polyset_tetrahedron_macroedge_derivs(
   auto x1 = md::submdspan(x, md::full_extent, 1);
   auto x2 = md::submdspan(x, md::full_extent, 2);
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
 
   if (n == 0)
   {
@@ -1252,8 +1253,9 @@ void tabulate_polyset_tetrahedron_macroedge_derivs(
   }
   else
   {
-    throw std::runtime_error("Only degree 0 and 1 macro polysets are currently "
-                             "implemented on a tetrahedron.");
+    throw std::invalid_argument(
+        "Only degree 0 and 1 macro polysets are currently "
+        "implemented on a tetrahedron.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -1279,15 +1281,16 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
   auto x1 = md::submdspan(x, md::full_extent, 1);
   auto x2 = md::submdspan(x, md::full_extent, 2);
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
 
   std::vector<T> factorials(n + 1, 0.0);
 
   // Fill with values of polynomials in x
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
   for (std::size_t dx = 0; dx <= nderiv; ++dx)
   {
@@ -1298,7 +1301,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dx <= n; ++k)
         {
-          T x_term = pow(x0[p], n - k - dx);
+          T x_term = std::pow(x0[p], n - k - dx);
           for (std::size_t i = n - k; i > n - k - dx; --i)
             x_term *= i;
           value += factorials[k] * x_term;
@@ -1308,7 +1311,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dx <= n; ++k)
         {
-          T x_term = pow(1.0 - x0[p], n - k - dx);
+          T x_term = std::pow(1.0 - x0[p], n - k - dx);
           for (std::size_t i = n - k; i > n - k - dx; --i)
             x_term *= -i;
           value += factorials[k] * x_term;
@@ -1327,9 +1330,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * std::pow(2, j - k)
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dx = 0; dx <= nderiv; ++dx)
     {
@@ -1340,12 +1343,12 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + dx <= j; ++k)
           {
-            T x_term = pow(x0[p], j - k - dx);
+            T x_term = std::pow(x0[p], j - k - dx);
             for (std::size_t i = j - k; i > j - k - dx; --i)
               x_term *= i;
             value += factorials[k] * x_term;
           }
-          value *= pow(0.5 - x0[p], n - j - dx);
+          value *= std::pow(0.5 - x0[p], n - j - dx);
           for (std::size_t i = n - j; i > n - j - dx; --i)
             value *= -i;
           for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
@@ -1359,12 +1362,12 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + dx <= j; ++k)
           {
-            T x_term = pow(1.0 - x0[p], j - k - dx);
+            T x_term = std::pow(1.0 - x0[p], j - k - dx);
             for (std::size_t i = j - k; i > j - k - dx; --i)
               x_term *= -i;
             value += factorials[k] * x_term;
           }
-          value *= pow(x0[p] - 0.5, n - j - dx);
+          value *= std::pow(x0[p] - 0.5, n - j - dx);
           for (std::size_t i = n - j; i > n - j - dx; --i)
             value *= i;
           for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
@@ -1380,8 +1383,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
   // Multiply by values of polynomials in y
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
   for (std::size_t dy = 0; dy <= nderiv; ++dy)
   {
@@ -1392,7 +1396,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dy <= n; ++k)
         {
-          T y_term = pow(x1[p], n - k - dy);
+          T y_term = std::pow(x1[p], n - k - dy);
           for (std::size_t i = n - k; i > n - k - dy; --i)
             y_term *= i;
           value += factorials[k] * y_term;
@@ -1402,7 +1406,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dy <= n; ++k)
         {
-          T y_term = pow(1.0 - x1[p], n - k - dy);
+          T y_term = std::pow(1.0 - x1[p], n - k - dy);
           for (std::size_t i = n - k; i > n - k - dy; --i)
             y_term *= -i;
           value += factorials[k] * y_term;
@@ -1421,9 +1425,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * std::pow(2, j - k)
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dy = 0; dy <= nderiv; ++dy)
     {
@@ -1434,34 +1438,40 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + dy <= j; ++k)
           {
-            T y_term = pow(x1[p], j - k - dy);
+            T y_term = std::pow(x1[p], j - k - dy);
             for (std::size_t i = j - k; i > j - k - dy; --i)
               y_term *= i;
             value += factorials[k] * y_term;
           }
-          value *= pow(0.5 - x1[p], n - j - dy);
+          value *= std::pow(0.5 - x1[p], n - j - dy);
           for (std::size_t i = n - j; i > n - j - dy; --i)
             value *= -i;
           for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
+          {
             for (std::size_t dz = 0; dz <= nderiv - dx - dy; ++dz)
+            {
               for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
+              {
                 for (std::size_t jz = 0; jz < 2 * n + 1; ++jz)
                 {
                   P(idx(dx, dy, dz), hex_idx(jx, j + 1, jz), p) *= value;
                   P(idx(dx, dy, dz), hex_idx(jx, j + n + 1, jz), p) *= 0.0;
                 }
+              }
+            }
+          }
         }
         else
         {
           T value = 0.0;
           for (std::size_t k = 0; k + dy <= j; ++k)
           {
-            T y_term = pow(1.0 - x1[p], j - k - dy);
+            T y_term = std::pow(1.0 - x1[p], j - k - dy);
             for (std::size_t i = j - k; i > j - k - dy; --i)
               y_term *= -i;
             value += factorials[k] * y_term;
           }
-          value *= pow(x1[p] - 0.5, n - j - dy);
+          value *= std::pow(x1[p] - 0.5, n - j - dy);
           for (std::size_t i = n - j; i > n - j - dy; --i)
             value *= i;
           for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
@@ -1486,8 +1496,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
   // Multiply by values of polynomials in z
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1) * single_choose(2 * n + 1 - k, n - k)
-                    * single_choose(n, k) * pow(2, n - k);
+    factorials[k] = (k % 2 == 0 ? 1 : -1)
+                    * math::impl::binomial(2 * n + 1 - k, n - k)
+                    * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
   for (std::size_t dz = 0; dz <= nderiv; ++dz)
   {
@@ -1498,7 +1509,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dz <= n; ++k)
         {
-          T z_term = pow(x2[p], n - k - dz);
+          T z_term = std::pow(x2[p], n - k - dz);
           for (std::size_t i = n - k; i > n - k - dz; --i)
             z_term *= i;
           value += factorials[k] * z_term;
@@ -1508,7 +1519,7 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
       {
         for (std::size_t k = 0; k + dz <= n; ++k)
         {
-          T z_term = pow(1.0 - x2[p], n - k - dz);
+          T z_term = std::pow(1.0 - x2[p], n - k - dz);
           for (std::size_t i = n - k; i > n - k - dz; --i)
             z_term *= -i;
           value += factorials[k] * z_term;
@@ -1527,9 +1538,9 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
     for (std::size_t k = 0; k <= j; ++k)
     {
       factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * single_choose(2 * n + 1 - k, j - k)
-                      * single_choose(j, k) * pow(2, j - k) * pow(2, n - j)
-                      * sqrt(4 * (n - j) + 2);
+                      * math::impl::binomial(2 * n + 1 - k, j - k)
+                      * math::impl::binomial(j, k) * std::pow(2, j - k)
+                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
     for (std::size_t dz = 0; dz <= nderiv; ++dz)
     {
@@ -1540,34 +1551,40 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
           T value = 0.0;
           for (std::size_t k = 0; k + dz <= j; ++k)
           {
-            T z_term = pow(x2[p], j - k - dz);
+            T z_term = std::pow(x2[p], j - k - dz);
             for (std::size_t i = j - k; i > j - k - dz; --i)
               z_term *= i;
             value += factorials[k] * z_term;
           }
-          value *= pow(0.5 - x2[p], n - j - dz);
+          value *= std::pow(0.5 - x2[p], n - j - dz);
           for (std::size_t i = n - j; i > n - j - dz; --i)
             value *= -i;
           for (std::size_t dx = 0; dx <= nderiv - dz; ++dx)
+          {
             for (std::size_t dy = 0; dy <= nderiv - dx - dz; ++dy)
+            {
               for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
+              {
                 for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
                 {
                   P(idx(dx, dy, dz), hex_idx(jx, jy, j + 1), p) *= value;
                   P(idx(dx, dy, dz), hex_idx(jx, jy, j + n + 1), p) *= 0.0;
                 }
+              }
+            }
+          }
         }
         else
         {
           T value = 0.0;
           for (std::size_t k = 0; k + dz <= j; ++k)
           {
-            T z_term = pow(1.0 - x2[p], j - k - dz);
+            T z_term = std::pow(1.0 - x2[p], j - k - dz);
             for (std::size_t i = j - k; i > j - k - dz; --i)
               z_term *= -i;
             value += factorials[k] * z_term;
           }
-          value *= pow(x2[p] - 0.5, n - j - dz);
+          value *= std::pow(x2[p] - 0.5, n - j - dz);
           for (std::size_t i = n - j; i > n - j - dz; --i)
             value *= i;
           for (std::size_t dx = 0; dx <= nderiv - dz; ++dx)
@@ -1612,7 +1629,7 @@ void tabulate_polyset_triangle_derivs(
   assert(P.extent(1) == (n + 1) * (n + 2) / 2);
   assert(P.extent(2) == x.extent(0));
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
   if (n == 0)
   {
     for (std::size_t j = 0; j < P.extent(2); ++j)
@@ -1757,7 +1774,7 @@ void tabulate_polyset_tetrahedron_derivs(
   auto x2 = md::submdspan(x, md::full_extent, 2);
 
   // Traverse derivatives in increasing order
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
   for (std::size_t i = 0; i < P.extent(2); ++i)
     P(idx(0, 0, 0), 0, i) = 1.0;
 
@@ -1845,8 +1862,10 @@ void tabulate_polyset_tetrahedron_derivs(
               auto p0m2z = md::submdspan(P, idx(kx, ky, kz - 1),
                                          idx(0, 0, p - 2), md::full_extent);
               for (std::size_t i = 0; i < p00.size(); ++i)
+              {
                 p00[i] -= kz * ((x1[i] * 2.0 - 1.0) + (x2[i] * 2.0 - 1.0))
                           * p0m2z[i] * (a - 1.0);
+              }
             }
 
             if (kz > 1)
@@ -1874,11 +1893,13 @@ void tabulate_polyset_tetrahedron_derivs(
           auto p00 = md::submdspan(P, idx(kx, ky, kz), idx(0, 0, p),
                                    md::full_extent);
           for (std::size_t i = 0; i < p10.size(); ++i)
+          {
             p10[i]
                 = p00[i]
                   * ((1.0 + (x1[i] * 2.0 - 1.0)) * p
                      + (2.0 + (x1[i] * 2.0 - 1.0) * 3.0 + (x2[i] * 2.0 - 1.0))
                            * 0.5);
+          }
           if (ky > 0)
           {
             auto p0y = md::submdspan(P, idx(kx, ky - 1, kz), idx(0, 0, p),
@@ -2042,7 +2063,7 @@ void tabulate_polyset_pyramid_derivs(
   const auto x2 = md::submdspan(x, md::full_extent, 2);
 
   // Traverse derivatives in increasing order
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
 
   if (n == 0)
   {
@@ -2159,10 +2180,10 @@ void tabulate_polyset_pyramid_derivs(
 
             if (q > 1)
             {
-              auto _p = md::submdspan(P, idx(kx, ky, kz), pyr_idx(p, q - 2, 0),
-                                      md::full_extent);
+              auto _p2 = md::submdspan(P, idx(kx, ky, kz), pyr_idx(p, q - 2, 0),
+                                       md::full_extent);
               for (std::size_t i = 0; i < pq0.size(); ++i)
-                pq0[i] -= a * _p[i];
+                pq0[i] -= a * _p2[i];
               if (kz > 0)
               {
                 auto p2z = md::submdspan(P, idx(kx, ky, kz - 1),
@@ -2259,7 +2280,7 @@ void tabulate_polyset_quad_derivs(
   assert(x1.extent(0) > 0);
 
   // Compute tabulation of interval for px = 0
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
   for (std::size_t j = 0; j < P.extent(2); ++j)
     P(idx(0, 0), quad_idx(0, 0), j) = 1.0;
 
@@ -2428,7 +2449,7 @@ void tabulate_polyset_hex_derivs(
   assert(x1.extent(0) > 0);
   assert(x2.extent(0) > 0);
 
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
   for (std::size_t i = 0; i < P.extent(2); ++i)
     P(idx(0, 0, 0), hex_idx(0, 0, 0), i) = 1.0;
 
@@ -2724,7 +2745,7 @@ void tabulate_polyset_prism_derivs(
   { return (n + 1) * idx(py, px) + pz; };
 
   // Tabulate triangle for px=0
-  std::fill(P.data_handle(), P.data_handle() + P.size(), 0.0);
+  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
   if (n == 0)
   {
     for (std::size_t i = 0; i < P.extent(2); ++i)
@@ -2853,8 +2874,9 @@ void tabulate_polyset_prism_derivs(
         {
           auto result = md::submdspan(P, idx(kx, ky, kz), md::full_extent,
                                       md::full_extent);
-          auto result0 = md::submdspan(P, idx(kx, ky, kz - 1), md::full_extent,
-                                       md::full_extent);
+          // Lower z-derivative, only read if kz > 0
+          auto result0 = md::submdspan(P, idx(kx, ky, kz > 0 ? kz - 1 : 0),
+                                       md::full_extent, md::full_extent);
           for (std::size_t p = 0; p <= n; ++p)
           {
             for (std::size_t q = 0; q <= n - p; ++q)
@@ -2921,7 +2943,7 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
     switch (celltype)
     {
     case cell::type::point:
-      tabulate_polyset_point_derivs(P, d, n, x);
+      tabulate_polyset_point(P, x);
       return;
     case cell::type::interval:
       tabulate_polyset_line_derivs(P, d, n, x);
@@ -2945,13 +2967,13 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
       tabulate_polyset_hex_derivs(P, d, n, x);
       return;
     default:
-      throw std::runtime_error("Polynomial set: unsupported cell type");
+      throw std::invalid_argument("Polynomial set: unsupported cell type");
     }
   case polyset::type::macroedge:
     switch (celltype)
     {
     case cell::type::point:
-      tabulate_polyset_point_derivs(P, d, n, x);
+      tabulate_polyset_point(P, x);
       return;
     case cell::type::interval:
       tabulate_polyset_line_macroedge_derivs(P, d, n, x);
@@ -2969,10 +2991,10 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
       tabulate_polyset_hexahedron_macroedge_derivs(P, d, n, x);
       return;
     default:
-      throw std::runtime_error("Polynomial set: unsupported cell type");
+      throw std::invalid_argument("Polynomial set: unsupported cell type");
     }
   default:
-    throw std::runtime_error("Polynomial set: unsupported polynomial type.");
+    throw std::invalid_argument("Polynomial set: unsupported polynomial type.");
   }
 }
 //-----------------------------------------------------------------------------
@@ -3050,27 +3072,27 @@ int polyset::dim(cell::type celltype, polyset::type ptype, int d)
 //-----------------------------------------------------------------------------
 int polyset::nderivs(cell::type celltype, int n)
 {
-  switch (celltype)
+  if (n < 0)
   {
-  case cell::type::point:
-    return 1;
-  case cell::type::interval:
-    return n + 1;
-  case cell::type::triangle:
-    return (n + 1) * (n + 2) / 2;
-  case cell::type::quadrilateral:
-    return (n + 1) * (n + 2) / 2;
-  case cell::type::tetrahedron:
-    return (n + 1) * (n + 2) * (n + 3) / 6;
-  case cell::type::hexahedron:
-    return (n + 1) * (n + 2) * (n + 3) / 6;
-  case cell::type::prism:
-    return (n + 1) * (n + 2) * (n + 3) / 6;
-  case cell::type::pyramid:
-    return (n + 1) * (n + 2) * (n + 3) / 6;
-  default:
-    return 1;
+    throw std::invalid_argument(
+        std::format("Derivative order must be non-negative, got {}.", n));
   }
+
+  // C(n + tdim, tdim), computed in 64-bit. Each step gives C(n + i, i)
+  // exactly, and the check after each step bounds the next product.
+  const int tdim = cell::topological_dimension(celltype);
+  std::int64_t count = 1;
+  for (int i = 1; i <= tdim; ++i)
+  {
+    count = count * (static_cast<std::int64_t>(n) + i) / i;
+    if (count > std::numeric_limits<int>::max())
+    {
+      throw std::invalid_argument(std::format(
+          "Number of derivatives of order up to {} is too large.", n));
+    }
+  }
+
+  return static_cast<int>(count);
 }
 //-----------------------------------------------------------------------------
 polyset::type polyset::superset(cell::type, polyset::type type1,
@@ -3082,7 +3104,7 @@ polyset::type polyset::superset(cell::type, polyset::type type1,
     return type2;
   if (type2 == polyset::type::standard)
     return type1;
-  throw std::runtime_error("Unsupported superset of polynomial sets.");
+  throw std::invalid_argument("Unsupported superset of polynomial sets.");
 }
 //-----------------------------------------------------------------------------
 polyset::type polyset::restriction(polyset::type ptype, cell::type cell,
@@ -3092,6 +3114,6 @@ polyset::type polyset::restriction(polyset::type ptype, cell::type cell,
     return polyset::type::standard;
   if (cell == restriction_cell)
     return ptype;
-  throw std::runtime_error("Unsupported restriction of polynomial sets.");
+  throw std::invalid_argument("Unsupported restriction of polynomial sets.");
 }
 //-----------------------------------------------------------------------------

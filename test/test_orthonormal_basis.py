@@ -23,10 +23,7 @@ def test_quad(order):
     )[0]
     ndofs = basis.shape[0]
 
-    mat = np.zeros((ndofs, ndofs))
-    for i in range(ndofs):
-        for j in range(ndofs):
-            mat[i, j] = sum(basis[i, :] * basis[j, :] * Qwts)
+    mat = (basis * Qwts) @ basis.T
 
     assert np.allclose(mat, np.eye(ndofs))
 
@@ -48,10 +45,7 @@ def test_pyramid(order):
     )[0]
     ndofs = basis.shape[0]
 
-    mat = np.zeros((ndofs, ndofs))
-    for i in range(ndofs):
-        for j in range(ndofs):
-            mat[i, j] = sum(basis[i, :] * basis[j, :] * Qwts)
+    mat = (basis * Qwts) @ basis.T
 
     assert np.allclose(mat, np.eye(ndofs))
 
@@ -72,10 +66,7 @@ def test_hex(order):
     )[0]
     ndofs = basis.shape[0]
 
-    mat = np.zeros((ndofs, ndofs))
-    for i in range(ndofs):
-        for j in range(ndofs):
-            mat[i, j] = sum(basis[i, :] * basis[j, :] * Qwts)
+    mat = (basis * Qwts) @ basis.T
 
     assert np.allclose(mat, np.eye(ndofs))
 
@@ -96,10 +87,7 @@ def test_prism(order):
     )[0]
     ndofs = basis.shape[0]
 
-    mat = np.zeros((ndofs, ndofs))
-    for i in range(ndofs):
-        for j in range(ndofs):
-            mat[i, j] = sum(basis[i, :] * basis[j, :] * Qwts)
+    mat = (basis * Qwts) @ basis.T
 
     assert np.allclose(mat, np.eye(ndofs))
 
@@ -124,10 +112,7 @@ def test_standard(cell_type, order):
     )[0]
 
     ndofs = basis.shape[0]
-    mat = np.zeros((ndofs, ndofs))
-    for i in range(ndofs):
-        for j in range(ndofs):
-            mat[i, j] = sum(basis[i, :] * basis[j, :] * Qwts)
+    mat = (basis * Qwts) @ basis.T
 
     assert np.allclose(mat, np.eye(ndofs))
 
@@ -157,8 +142,19 @@ def test_macroedge(cell_type, order):
     )[0]
 
     ndofs = basis.shape[0]
-    mat = np.zeros((ndofs, ndofs))
-    for i in range(ndofs):
-        for j in range(ndofs):
-            mat[i, j] = sum(basis[i, :] * basis[j, :] * Qwts)
+    mat = (basis * Qwts) @ basis.T
     assert np.allclose(mat, np.eye(ndofs))
+
+
+@pytest.mark.parametrize("cell_type", [basix.CellType.interval, basix.CellType.quadrilateral])
+@pytest.mark.parametrize("order", [9, 12])
+def test_macroedge_high_degree(cell_type, order):
+    """Macroedge polysets are orthonormal at degrees where C(2n + 1 - k, n - k) overflows an int."""
+    Qpts, Qwts = basix.make_quadrature(
+        cell_type, 2 * order + 1, polyset_type=basix.PolysetType.macroedge
+    )
+    basis = basix.polynomials.tabulate_polynomial_set(
+        cell_type, basix.PolysetType.macroedge, order, 0, Qpts
+    )[0]
+    mat = (basis * Qwts) @ basis.T
+    assert np.allclose(mat, np.eye(basis.shape[0]))

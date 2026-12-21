@@ -1,7 +1,6 @@
 # Basix
 
 [![Basix CI](https://github.com/FEniCS/basix/actions/workflows/pythonapp.yml/badge.svg)](https://github.com/FEniCS/basix/actions/workflows/pythonapp.yml)
-[![Spack install](https://github.com/FEniCS/basix/actions/workflows/spack.yml/badge.svg)](https://github.com/FEniCS/basix/actions/workflows/spack.yml)
 [![DefElement verification](https://defelement.org/badges/basix.ufl.svg)](https://defelement.org/verification/basix.ufl.html)
 
 Basix is a finite element definition and tabulation runtime library.
@@ -12,7 +11,7 @@ Basix allows users to:
 - access geometric and topological information about reference cells;
 - apply push forward and pull back operations to map data between a
   reference cell and a physical cell;
-- permute and transform DOFs to allow higher-order elements to be use on
+- permute and transform DOFs to allow higher-order elements to be used on
   arbitrary meshes; and
 - interpolate into and between finite element spaces.
 
@@ -56,6 +55,29 @@ group](https://fenicsproject.discourse.group/).
 
 Information about how to contribute to Basix can be found
 [here](CONTRIBUTING.md).
+
+## Testing
+
+After installing Basix and the Python test dependencies (see
+[INSTALL.md](INSTALL.md)), run the Python unit tests from the repository
+root:
+
+```console
+pytest test/
+```
+
+The C++ unit tests require an installed Basix and Catch2 3. From the
+repository root, configure, build, and run them with:
+
+```console
+cmake -DCMAKE_BUILD_TYPE=Developer -B build-dir-test -S cpp/test
+cmake --build build-dir-test
+ctest --test-dir build-dir-test --output-on-failure
+```
+
+On Windows with a multi-configuration generator, build with
+`--config Release` and run CTest with `-C Release`, matching the installed
+Basix configuration.
 
 ## Supported elements
 

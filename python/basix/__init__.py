@@ -24,7 +24,7 @@ from basix.finite_element import (
     LagrangeVariant,
     create_custom_element,
     create_element,
-    create_tp_element,
+    tp_dof_ordering,
 )
 from basix.interpolation import compute_interpolation_operator
 from basix.lattice import LatticeSimplexMethod, LatticeType, create_lattice
@@ -55,7 +55,6 @@ __all__ = [
     "create_custom_element",
     "create_element",
     "create_lattice",
-    "create_tp_element",
     "finite_element",
     "geometry",
     "get_include",
@@ -69,6 +68,7 @@ __all__ = [
     "sobolev_spaces",
     "tabulate_polynomials",
     "topology",
+    "tp_dof_ordering",
 ]
 
 

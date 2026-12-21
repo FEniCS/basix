@@ -1672,6 +1672,9 @@ FiniteElement<T> create_element(element::family family, cell::type cell,
                                 const std::vector<int>& dof_ordering = {});
 
 /// Get the tensor product DOF ordering for an element
+///
+/// Pass the ordering to create_element to create the element with
+/// DOFs in tensor product order.
 /// @param[in] family The element family
 /// @param[in] cell The reference cell type that the element is defined on.
 /// Currently limited to quadrilateral or hexahedron.
@@ -1722,23 +1725,6 @@ std::optional<std::vector<std::vector<FiniteElement<T>>>>
 tp_factors(element::family family, cell::type cell, int degree,
            element::lagrange_variant lvariant, element::dpc_variant dvariant,
            bool discontinuous, const std::vector<int>& dof_ordering);
-
-/// Create an element with Tensor Product dof ordering
-/// @param[in] family The element family
-/// @param[in] cell The reference cell type that the element is defined on.
-/// Currently limited to quadrilateral or hexahedron.
-/// @param[in] degree The degree of the element
-/// @param[in] lvariant The variant of Lagrange to use
-/// @param[in] dvariant The variant of DPC to use
-/// @param[in] discontinuous Indicates whether the element is discontinuous
-/// between cells points of the element. The discontinuous element will have the
-/// same DOFs, but they will all be associated with the interior of the cell.
-/// @return A finite element
-template <std::floating_point T>
-FiniteElement<T>
-create_tp_element(element::family family, cell::type cell, int degree,
-                  element::lagrange_variant lvariant,
-                  element::dpc_variant dvariant, bool discontinuous);
 
 /// Return the Basix version number
 /// @return version string

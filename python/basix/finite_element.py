@@ -25,7 +25,6 @@ from basix._basixcpp import (
     create_custom_element_float64 as _create_custom_element_float64,
 )
 from basix._basixcpp import create_element as _create_element
-from basix._basixcpp import create_tp_element as _create_tp_element
 from basix._basixcpp import lex_dof_ordering as _lex_dof_ordering
 from basix._basixcpp import tp_dof_ordering as _tp_dof_ordering
 from basix._basixcpp import tp_factors as _tp_factors
@@ -37,7 +36,6 @@ __all__ = [
     "FiniteElement",
     "create_custom_element",
     "create_element",
-    "create_tp_element",
     "lex_dof_ordering",
     "string_to_family",
     "tp_dof_ordering",
@@ -838,45 +836,6 @@ def create_custom_element(
             embedded_subdegree,
             embedded_superdegree,
             poly_type,
-        )
-    )
-
-
-def create_tp_element(
-    family: ElementFamily,
-    celltype: CellType,
-    degree: int,
-    lagrange_variant: LagrangeVariant = LagrangeVariant.unset,
-    dpc_variant: DPCVariant = DPCVariant.unset,
-    discontinuous: bool = False,
-    dtype: npt.DTypeLike = np.float64,
-) -> FiniteElement:
-    """Create a finite element with tensor product ordering.
-
-    Args:
-        family: Finite element family.
-        celltype: Reference cell type that the element is defined on
-        degree: Polynomial degree of the element.
-        lagrange_variant: Lagrange variant type.
-        dpc_variant: DPC variant type.
-        discontinuous: If `True` element is discontinuous. The
-            discontinuous element will have the same DOFs as a
-            continuous element, but the DOFs will all be associated with
-            the interior of the cell.
-        dtype: Element scalar type.
-
-    Returns:
-        A finite element.
-    """
-    return FiniteElement(
-        _create_tp_element(
-            family,
-            celltype,
-            degree,
-            lagrange_variant,
-            dpc_variant,
-            discontinuous,
-            np.dtype(dtype).char,
         )
     )
 

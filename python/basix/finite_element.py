@@ -899,7 +899,8 @@ def tp_dof_ordering(
     """Tensor product DOF ordering for an element.
 
     This DOF ordering can be passed into create_element to create the
-    element with DOFs ordered in a tensor product order.
+    element with DOFs ordered in a tensor product order. The ordering
+    depends only on ``family``, ``celltype`` and ``degree``.
 
     If the element has no factorisation, returns ``None``.
 

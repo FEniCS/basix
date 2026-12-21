@@ -1675,6 +1675,7 @@ FiniteElement<T> create_element(element::family family, cell::type cell,
 ///
 /// Pass the ordering to create_element to create the element with
 /// DOFs in tensor product order.
+/// @note The ordering depends only on `family`, `cell` and `degree`.
 /// @param[in] family The element family
 /// @param[in] cell The reference cell type that the element is defined on.
 /// Currently limited to quadrilateral or hexahedron.

@@ -24,14 +24,9 @@ def tensor_product(*data):
 
 @parametrize_over_elements(4)
 def test_tensor_product_factorisation(cell_type, degree, element_type, element_args):
-    try:
-        dof_ordering = basix.tp_dof_ordering(element_type, cell_type, degree, *element_args)
-        if dof_ordering is None:
-            raise ValueError("Element has no tensor product factorisation")
-        element = basix.create_element(
-            element_type, cell_type, degree, *element_args, dof_ordering=dof_ordering
-        )
-    except ValueError:
+    args = (element_type, cell_type, degree, *element_args)
+    dof_ordering = basix.tp_dof_ordering(*args)
+    if dof_ordering is None:
         # These elements should have a factorisation
         if (
             cell_type in [basix.CellType.quadrilateral, basix.CellType.hexahedron]
@@ -40,6 +35,7 @@ def test_tensor_product_factorisation(cell_type, degree, element_type, element_a
         ):
             raise RuntimeError("Could not create tensor product element")
         pytest.skip()
+    element = basix.create_element(*args, dof_ordering=dof_ordering)
 
     assert element.has_tensor_product_factorisation
 
@@ -69,10 +65,8 @@ def test_tensor_product_factorisation(cell_type, degree, element_type, element_a
 def test_tensor_product_factorisation_quadrilateral(degree):
     P = degree
     cell_type = basix.CellType.quadrilateral
-    family, variant = basix.ElementFamily.P, basix.LagrangeVariant.gll_warped
-    element = basix.create_element(
-        family, cell_type, P, variant, dof_ordering=basix.tp_dof_ordering(family, cell_type, P)
-    )
+    args = (basix.ElementFamily.P, cell_type, P, basix.LagrangeVariant.gll_warped)
+    element = basix.create_element(*args, dof_ordering=basix.tp_dof_ordering(*args))
     factors = element.get_tensor_product_representation()[0]
     # FIXME: This test assumes all factors formed by a single element
     element0 = factors[0]
@@ -123,11 +117,8 @@ def test_tensor_product_factorisation_quadrilateral(degree):
 @pytest.mark.parametrize("degree", range(1, 6))
 def test_tensor_product_factorisation_hexahedron(degree):
     P = degree
-    cell_type = basix.CellType.hexahedron
-    family, variant = basix.ElementFamily.P, basix.LagrangeVariant.gll_warped
-    element = basix.create_element(
-        family, cell_type, P, variant, dof_ordering=basix.tp_dof_ordering(family, cell_type, P)
-    )
+    args = (basix.ElementFamily.P, basix.CellType.hexahedron, P, basix.LagrangeVariant.gll_warped)
+    element = basix.create_element(*args, dof_ordering=basix.tp_dof_ordering(*args))
     factors = element.get_tensor_product_representation()[0]
 
     # Quadrature degree

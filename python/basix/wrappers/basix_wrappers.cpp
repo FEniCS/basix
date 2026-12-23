@@ -239,27 +239,6 @@ NB_MODULE(_basixcpp, m)
       "dpc_variant"_a, "discontinuous"_a, "dof_ordering"_a, "dtype"_a);
 
   m.def(
-      "create_tp_element",
-      [](element::family family_name, cell::type cell, int degree,
-         element::lagrange_variant lagrange_variant,
-         element::dpc_variant dpc_variant, bool discontinuous, char dtype)
-          -> std::variant<FiniteElement<float>, FiniteElement<double>>
-      {
-        return dispatch_dtype<
-            std::variant<FiniteElement<float>, FiniteElement<double>>>(
-            dtype,
-            [&family_name, &cell, &degree, &lagrange_variant, &dpc_variant,
-             &discontinuous]<typename T>()
-            {
-              return basix::create_tp_element<T>(family_name, cell, degree,
-                                                 lagrange_variant, dpc_variant,
-                                                 discontinuous);
-            });
-      },
-      "family"_a, "celltype"_a, "degree"_a, "lagrange_variant"_a,
-      "dpc_variant"_a, "discontinuous"_a, "dtype"_a);
-
-  m.def(
       "tp_factors",
       [](element::family family_name, cell::type cell, int degree,
          element::lagrange_variant lagrange_variant,

@@ -25,7 +25,6 @@ from basix._basixcpp import (
     create_custom_element_float64 as _create_custom_element_float64,
 )
 from basix._basixcpp import create_element as _create_element
-from basix._basixcpp import create_tp_element as _create_tp_element
 from basix._basixcpp import lex_dof_ordering as _lex_dof_ordering
 from basix._basixcpp import tp_dof_ordering as _tp_dof_ordering
 from basix._basixcpp import tp_factors as _tp_factors
@@ -37,7 +36,6 @@ __all__ = [
     "FiniteElement",
     "create_custom_element",
     "create_element",
-    "create_tp_element",
     "lex_dof_ordering",
     "string_to_family",
     "tp_dof_ordering",
@@ -842,45 +840,6 @@ def create_custom_element(
     )
 
 
-def create_tp_element(
-    family: ElementFamily,
-    celltype: CellType,
-    degree: int,
-    lagrange_variant: LagrangeVariant = LagrangeVariant.unset,
-    dpc_variant: DPCVariant = DPCVariant.unset,
-    discontinuous: bool = False,
-    dtype: npt.DTypeLike = np.float64,
-) -> FiniteElement:
-    """Create a finite element with tensor product ordering.
-
-    Args:
-        family: Finite element family.
-        celltype: Reference cell type that the element is defined on
-        degree: Polynomial degree of the element.
-        lagrange_variant: Lagrange variant type.
-        dpc_variant: DPC variant type.
-        discontinuous: If `True` element is discontinuous. The
-            discontinuous element will have the same DOFs as a
-            continuous element, but the DOFs will all be associated with
-            the interior of the cell.
-        dtype: Element scalar type.
-
-    Returns:
-        A finite element.
-    """
-    return FiniteElement(
-        _create_tp_element(
-            family,
-            celltype,
-            degree,
-            lagrange_variant,
-            dpc_variant,
-            discontinuous,
-            np.dtype(dtype).char,
-        )
-    )
-
-
 def tp_factors(
     family: ElementFamily,
     celltype: CellType,
@@ -940,9 +899,13 @@ def tp_dof_ordering(
     """Tensor product DOF ordering for an element.
 
     This DOF ordering can be passed into create_element to create the
-    element with DOFs ordered in a tensor product order.
+    element with DOFs ordered in a tensor product order. The ordering
+    depends only on ``family``, ``celltype`` and ``degree``.
 
-    If the element has no factorisation, returns ``None``.
+    If the element has no factorisation, returns ``None``. Check for
+    ``None`` before passing the result to create_element: passing
+    ``dof_ordering=None`` silently creates the element with the default
+    (non tensor product) DOF ordering.
 
     Args:
         family: Finite element family.

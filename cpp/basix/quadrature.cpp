@@ -656,10 +656,6 @@ make_macroedge_quadrature(quadrature::type rule, cell::type celltype, int m)
 {
   auto standard_q = quadrature::make_quadrature<T>(rule, celltype,
                                                    polyset::type::standard, m);
-  if (m == 0)
-  {
-    return standard_q;
-  }
   switch (celltype)
   {
   case cell::type::interval:

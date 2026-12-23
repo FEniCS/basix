@@ -408,20 +408,20 @@ def test_macroedge_exactness(celltype, m):
     """Compare macro edge quadrature against full cell."""
     pts, wts = basix.make_quadrature(celltype, m, polyset_type=basix.PolysetType.macroedge)
     tdim = pts.shape[1]
-    if len(basix.cell.geometry(celltype)) == tdim + 1:  # simplex
+    if is_simplex := (len(basix.cell.geometry(celltype)) == tdim + 1):  # simplex
         inside = pts.sum(axis=1) < 0.5
     else:
         inside = (pts < 0.5).all(axis=1)
     for e in itertools.product(range(m + 1), repeat=tdim):
-        if sum(e) > m:
+        if is_simplex and sum(e) > m:
             continue
 
         f = wts * np.prod(pts**e, axis=1)
         exact = float(_monomial_integral(celltype, e))
 
         # full cell
-        assert np.isclose(f.sum(), exact)
+        assert np.isclose(f.sum(), exact, rtol=1e-12, atol=0)
 
         # macroedge: reference cell k, sub-cell s = k/2, d = tdim and n = sum(e):
         # ∫ₛ xᵉ dx = ∫ₖ (X/2)ᵉ · 2⁻ᵈ dX = 2⁻⁽ᵈ⁺ⁿ⁾ · ∫ₖ Xᵉ dX
-        assert np.isclose(f[inside].sum(), exact / 2 ** (tdim + sum(e)))
+        assert np.isclose(f[inside].sum(), exact / 2 ** (tdim + sum(e)), rtol=1e-12, atol=0)

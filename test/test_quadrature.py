@@ -327,7 +327,10 @@ _WITHERDEN_VINCENT_MAX_DEGREE = {
 def _monomial_integral(celltype, e):
     """Integral of a monomial with exponents e over a reference cell."""
     f = sympy.factorial
-    if celltype == basix.CellType.triangle:
+    if celltype == basix.CellType.interval:
+        (a,) = e
+        return sympy.Rational(1, a + 1)
+    elif celltype == basix.CellType.triangle:
         a, b = e
         return sympy.Rational(f(a) * f(b), f(a + b + 2))
     elif celltype == basix.CellType.quadrilateral:
@@ -388,3 +391,37 @@ def test_witherden_vincent_degree_too_high(celltype):
     m = _WITHERDEN_VINCENT_MAX_DEGREE[celltype] + 1
     with pytest.raises(ValueError):
         basix.make_quadrature(celltype, m, rule=basix.QuadratureType.witherden_vincent)
+
+
+@pytest.mark.parametrize(
+    "celltype",
+    [
+        basix.CellType.interval,
+        basix.CellType.triangle,
+        basix.CellType.tetrahedron,
+        basix.CellType.quadrilateral,
+        basix.CellType.hexahedron,
+    ],
+)
+@pytest.mark.parametrize("m", range(5))
+def test_macroedge_exactness(celltype, m):
+    """Compare macro edge quadrature against full cell."""
+    pts, wts = basix.make_quadrature(celltype, m, polyset_type=basix.PolysetType.macroedge)
+    tdim = pts.shape[1]
+    if is_simplex := (len(basix.cell.geometry(celltype)) == tdim + 1):
+        inside = pts.sum(axis=1) < 0.5
+    else:
+        inside = (pts < 0.5).all(axis=1)
+    for e in itertools.product(range(m + 1), repeat=tdim):
+        if is_simplex and sum(e) > m:
+            continue
+
+        f = wts * np.prod(pts**e, axis=1)
+        exact = float(_monomial_integral(celltype, e))
+
+        # full cell
+        assert np.isclose(f.sum(), exact, rtol=1e-12, atol=0)
+
+        # macroedge: reference cell k, sub-cell s = k/2, d = tdim and n = sum(e):
+        # ∫ₛ xᵉ dx = ∫ₖ (X/2)ᵉ · 2⁻ᵈ dX = 2⁻⁽ᵈ⁺ⁿ⁾ · ∫ₖ Xᵉ dX
+        assert np.isclose(f[inside].sum(), exact / 2 ** (tdim + sum(e)), rtol=1e-12, atol=0)

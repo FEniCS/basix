@@ -117,6 +117,18 @@ void tabulate_polyset_line_derivs(
 }
 //-----------------------------------------------------------------------------
 
+/// @brief Derivative of order d of t^m.
+template <std::floating_point T>
+T pow_derivative(T t, std::size_t m, std::size_t d)
+{
+  if (d > m)
+    return 0;
+  T value = std::pow(t, m - d);
+  for (std::size_t i = m; i > m - d; --i)
+    value *= static_cast<T>(i);
+  return value;
+}
+
 /// @brief Tabulate the derivatives from 0 to nderiv of the orthonormal
 /// piecewise polynomials of degree n on [0, 1] split at 1/2.
 ///
@@ -137,38 +149,29 @@ void tabulate_line_macroedge(md::mdspan<T, md::dextents<std::size_t, 3>> P,
 
   std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
 
-  std::vector<T> factorials(n + 1, 0.0);
+  auto sign = [](std::size_t k) -> T { return k % 2 == 0 ? 1 : -1; };
 
+  std::vector<T> c(n + 1);
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1)
-                    * math::impl::binomial(2 * n + 1 - k, n - k)
-                    * math::impl::binomial(n, k) * std::pow(2, n - k);
+    c[k] = sign(k) * math::impl::binomial(2 * n + 1 - k, n - k)
+           * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
   for (std::size_t d = 0; d <= nderiv; ++d)
   {
-    for (std::size_t p = 0; p < P.extent(2); ++p)
+    for (std::size_t p = 0; p < x.extent(0); ++p)
     {
-      T value = 0.0;
+      T value = 0;
       if (x[p] <= 0.5)
       {
         for (std::size_t k = 0; k + d <= n; ++k)
-        {
-          T x_term = std::pow(x[p], n - k - d);
-          for (std::size_t i = n - k; i > n - k - d; --i)
-            x_term *= i;
-          value += factorials[k] * x_term;
-        }
+          value += c[k] * pow_derivative<T>(x[p], n - k, d);
       }
       else
       {
         for (std::size_t k = 0; k + d <= n; ++k)
-        {
-          T x_term = std::pow(1.0 - x[p], n - k - d);
-          for (std::size_t i = n - k; i > n - k - d; --i)
-            x_term *= -i;
-          value += factorials[k] * x_term;
-        }
+          value += c[k] * pow_derivative<T>(1.0 - x[p], n - k, d);
+        value *= sign(d);
       }
       P(d, 0, p) = value;
     }
@@ -178,45 +181,31 @@ void tabulate_line_macroedge(md::mdspan<T, md::dextents<std::size_t, 3>> P,
   {
     for (std::size_t k = 0; k <= j; ++k)
     {
-      factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * math::impl::binomial(2 * n + 1 - k, j - k)
-                      * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
+      c[k] = sign(k) * math::impl::binomial(2 * n + 1 - k, j - k)
+             * math::impl::binomial(j, k) * std::pow(2, j - k)
+             * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
-    for (std::size_t d = 0; d <= nderiv; ++d)
+    for (std::size_t p = 0; p < x.extent(0); ++p)
     {
-      for (std::size_t p = 0; p < P.extent(2); ++p)
+      // h_j(t) s^(n - j) with t = x, s = 1/2 - x on the left half and
+      // t = 1 - x, s = x - 1/2 on the right half. By the Leibniz rule, a
+      // derivative of order r of h_j and d - r of s^(n - j) carries the
+      // sign (-1)^(d - r) on the left and (-1)^r on the right.
+      const bool left = x[p] <= 0.5;
+      const T t = left ? x[p] : 1.0 - x[p];
+      const T s = left ? 0.5 - x[p] : x[p] - 0.5;
+      for (std::size_t d = 0; d <= nderiv; ++d)
       {
-        if (x[p] <= 0.5)
+        T value = 0;
+        for (std::size_t r = 0; r <= d; ++r)
         {
-          T value = 0.0;
-          for (std::size_t k = 0; k + d <= j; ++k)
-          {
-            T x_term = std::pow(x[p], j - k - d);
-            for (std::size_t i = j - k; i > j - k - d; --i)
-              x_term *= i;
-            value += factorials[k] * x_term;
-          }
-          value *= std::pow(0.5 - x[p], n - j - d);
-          for (std::size_t i = n - j; i > n - j - d; --i)
-            value *= -i;
-          P(d, j + 1, p) = value;
+          T h = 0;
+          for (std::size_t k = 0; k + r <= j; ++k)
+            h += c[k] * pow_derivative(t, j - k, r);
+          value += math::impl::binomial(d, r) * sign(left ? d - r : r) * h
+                   * pow_derivative(s, n - j, d - r);
         }
-        else
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + d <= j; ++k)
-          {
-            T x_term = std::pow(1.0 - x[p], j - k - d);
-            for (std::size_t i = j - k; i > j - k - d; --i)
-              x_term *= -i;
-            value += factorials[k] * x_term;
-          }
-          value *= std::pow(x[p] - 0.5, n - j - d);
-          for (std::size_t i = n - j; i > n - j - d; --i)
-            value *= i;
-          P(d, j + n + 1, p) = value;
-        }
+        P(d, left ? j + 1 : n + 1 + j, p) = value;
       }
     }
   }

@@ -327,7 +327,10 @@ _WITHERDEN_VINCENT_MAX_DEGREE = {
 def _monomial_integral(celltype, e):
     """Integral of a monomial with exponents e over a reference cell."""
     f = sympy.factorial
-    if celltype == basix.CellType.triangle:
+    if celltype == basix.CellType.interval:
+        (a,) = e
+        return sympy.Rational(1, a + 1)
+    elif celltype == basix.CellType.triangle:
         a, b = e
         return sympy.Rational(f(a) * f(b), f(a + b + 2))
     elif celltype == basix.CellType.quadrilateral:
@@ -388,3 +391,87 @@ def test_witherden_vincent_degree_too_high(celltype):
     m = _WITHERDEN_VINCENT_MAX_DEGREE[celltype] + 1
     with pytest.raises(ValueError):
         basix.make_quadrature(celltype, m, rule=basix.QuadratureType.witherden_vincent)
+
+
+def _macroedge_subcells(celltype):
+    """Sub-cells of a reference cell on which a macroedge polyset is polynomial.
+
+    Each sub-cell is an array of ``tdim + 1`` points ``x``, and the affine map
+    ``X -> x[0] + sum_i X[i] * (x[i + 1] - x[0])`` takes the reference cell
+    onto it.
+    """
+    vertices = basix.cell.geometry(celltype)
+    tdim = vertices.shape[1]
+    if celltype in (basix.CellType.quadrilateral, basix.CellType.hexahedron):
+        # Halve the cell in each direction
+        return [
+            np.vstack([o, o + np.eye(tdim) / 2]) for o in itertools.product([0.0, 0.5], repeat=tdim)
+        ]
+
+    # On a simplex, the cell scaled by a half towards each of its vertices
+    subcells = [(vertices + v) / 2 for v in vertices]
+    if celltype == basix.CellType.triangle:
+        # and the triangle between the edge midpoints
+        subcells.append(np.array([[0.5, 0.5], [0.0, 0.5], [0.5, 0.0]]))
+    elif celltype == basix.CellType.tetrahedron:
+        # and the octahedron between the edge midpoints, split into four
+        # tetrahedra around its diagonal from (0, 1/2, 0) to (1/2, 0, 1/2)
+        diagonal = [[0.0, 0.5, 0.0], [0.5, 0.0, 0.5]]
+        ring = [[0.5, 0.0, 0.0], [0.0, 0.0, 0.5], [0.0, 0.5, 0.5], [0.5, 0.5, 0.0]]
+        subcells += [np.array([*diagonal, ring[i - 1], ring[i]]) for i in range(4)]
+    return subcells
+
+
+@pytest.mark.parametrize(
+    "celltype",
+    [
+        basix.CellType.interval,
+        basix.CellType.triangle,
+        basix.CellType.tetrahedron,
+        basix.CellType.quadrilateral,
+        basix.CellType.hexahedron,
+    ],
+)
+@pytest.mark.parametrize("m", range(5))
+def test_macroedge_exactness(celltype, m):
+    """A macroedge rule is exact for piecewise polynomials on the sub-cells.
+
+    The rule of degree m integrates each monomial of degree at most m exactly
+    over every sub-cell separately, so the piecewise polynomial may jump
+    between sub-cells, as the derivative of a macro element does. This holds
+    from degree 0, where the integrand is piecewise constant.
+    """
+    pts, wts = basix.make_quadrature(celltype, m, polyset_type=basix.PolysetType.macroedge)
+    tdim = pts.shape[1]
+    simplex = celltype in (
+        basix.CellType.interval,
+        basix.CellType.triangle,
+        basix.CellType.tetrahedron,
+    )
+    X = sympy.symbols(f"X:{tdim}")
+    monomials = [e for e in itertools.product(range(m + 1), repeat=tdim) if sum(e) <= m]
+
+    num_subcells = np.zeros(len(wts), dtype=int)
+    for subcell in _macroedge_subcells(celltype):
+        x0, J = subcell[0], (subcell[1:] - subcell[0]).T
+
+        # Points of the rule that lie inside this sub-cell
+        Xq = np.linalg.solve(J, (pts - x0).T).T
+        inside = (Xq > 0).all(axis=1)
+        inside &= Xq.sum(axis=1) < 1 if simplex else (Xq < 1).all(axis=1)
+        num_subcells += inside
+
+        # The sub-cell's points as polynomials on the reference cell
+        x = [
+            sympy.Rational(x0[i]) + sum(sympy.Rational(J[i, j]) * X[j] for j in range(tdim))
+            for i in range(tdim)
+        ]
+        detJ = sympy.Rational(abs(np.linalg.det(J)))
+        for e in monomials:
+            f = sympy.Poly(sympy.prod(xi**ei for xi, ei in zip(x, e)), *X)
+            exact = detJ * sum(c * _monomial_integral(celltype, k) for k, c in f.terms())
+            s = (wts[inside] * np.prod(pts[inside] ** e, axis=1)).sum()
+            assert np.isclose(s, float(exact), rtol=1e-12, atol=0.0)
+
+    # Each point lies inside exactly one sub-cell
+    np.testing.assert_array_equal(num_subcells, 1)

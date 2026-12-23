@@ -56,6 +56,33 @@ def run_map_test(e, J, detJ, K, reference_value_size, physical_value_size):
     assert np.allclose(values, unmapped)
 
 
+def test_vector_identity_map():
+    """The identity map preserves both components of a vector element."""
+    empty_points = np.empty((0, 1))
+    empty_weights = np.empty((0, 2, 0, 1))
+    e = basix.create_custom_element(
+        basix.CellType.interval,
+        (2,),
+        np.eye(2),
+        [[empty_points, empty_points], [np.array([[0.5]])], [], []],
+        [[empty_weights, empty_weights], [np.eye(2).reshape(2, 2, 1, 1)], [], []],
+        0,
+        basix.MapType.identity,
+        basix.SobolevSpace.L2,
+        True,
+        0,
+        0,
+        basix.PolysetType.standard,
+    )
+
+    values = np.array([[[2.0, 3.0]]])
+    J = np.array([[[2.0]]])
+    K = np.array([[[0.5]]])
+    detJ = np.array([2.0])
+    np.testing.assert_array_equal(e.push_forward(values, J, detJ, K), values)
+    np.testing.assert_array_equal(e.pull_back(values, J, detJ, K), values)
+
+
 @pytest.mark.parametrize("element_type, element_args", elements)
 def test_mappings_2d_to_2d(element_type, element_args):
     random.seed(42)

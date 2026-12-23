@@ -117,55 +117,64 @@ void tabulate_polyset_line_derivs(
 }
 //-----------------------------------------------------------------------------
 
-/// Compute the complete set of derivatives from 0 to nderiv, for all
-/// the piecewise polynomials up to order n on a line segment split into two
-/// parts.
-template <typename T>
-void tabulate_polyset_line_macroedge_derivs(
-    md::mdspan<T, md::dextents<std::size_t, 3>> P, std::size_t n,
-    std::size_t nderiv, md::mdspan<const T, md::dextents<std::size_t, 2>> x)
+/// @brief Derivative of order d of t^m.
+template <std::floating_point T>
+T pow_derivative(T t, std::size_t m, std::size_t d)
 {
-  assert(x.extent(0) > 0);
+  if (d > m)
+    return 0;
+  T value = std::pow(t, m - d);
+  for (std::size_t i = m; i > m - d; --i)
+    value *= static_cast<T>(i);
+  return value;
+}
+
+/// @brief Tabulate the derivatives from 0 to nderiv of the orthonormal
+/// piecewise polynomials of degree n on [0, 1] split at 1/2.
+///
+/// Function 0 is continuous and symmetric about 1/2. For j < n, function
+/// j + 1 is h_j(x) (1/2 - x)^(n - j) on [0, 1/2] and zero on (1/2, 1], and
+/// function n + 1 + j is its mirror image h_j(1 - x) (x - 1/2)^(n - j).
+/// @param[out] P Values, shape (nderiv + 1, 2n + 1, number of points).
+/// @param[in] n Polynomial degree.
+/// @param[in] nderiv Highest derivative order.
+/// @param[in] x Point coordinates in [0, 1].
+template <std::floating_point T, typename X>
+void tabulate_line_macroedge(md::mdspan<T, md::dextents<std::size_t, 3>> P,
+                             std::size_t n, std::size_t nderiv, X x)
+{
   assert(P.extent(0) == nderiv + 1);
   assert(P.extent(1) == 2 * n + 1);
   assert(P.extent(2) == x.extent(0));
 
-  auto x0 = md::submdspan(x, md::full_extent, 0);
-
+  // On each half the functions have degree n, so derivatives of order
+  // above n stay zero
   std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
+  const std::size_t max_deriv = std::min(n, nderiv);
 
-  std::vector<T> factorials(n + 1, 0.0);
+  auto sign = [](std::size_t k) -> T { return k % 2 == 0 ? 1 : -1; };
 
+  std::vector<T> c(n + 1);
   for (std::size_t k = 0; k <= n; ++k)
   {
-    factorials[k] = (k % 2 == 0 ? 1 : -1)
-                    * math::impl::binomial(2 * n + 1 - k, n - k)
-                    * math::impl::binomial(n, k) * std::pow(2, n - k);
+    c[k] = sign(k) * math::impl::binomial(2 * n + 1 - k, n - k)
+           * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
-  for (std::size_t d = 0; d <= nderiv; ++d)
+  for (std::size_t d = 0; d <= max_deriv; ++d)
   {
-    for (std::size_t p = 0; p < P.extent(2); ++p)
+    for (std::size_t p = 0; p < x.extent(0); ++p)
     {
-      T value = 0.0;
-      if (x0[p] <= 0.5)
+      T value = 0;
+      if (x[p] <= 0.5)
       {
         for (std::size_t k = 0; k + d <= n; ++k)
-        {
-          T x_term = std::pow(x0[p], n - k - d);
-          for (std::size_t i = n - k; i > n - k - d; --i)
-            x_term *= i;
-          value += factorials[k] * x_term;
-        }
+          value += c[k] * pow_derivative<T>(x[p], n - k, d);
       }
       else
       {
         for (std::size_t k = 0; k + d <= n; ++k)
-        {
-          T x_term = std::pow(1.0 - x0[p], n - k - d);
-          for (std::size_t i = n - k; i > n - k - d; --i)
-            x_term *= -i;
-          value += factorials[k] * x_term;
-        }
+          value += c[k] * pow_derivative<T>(1.0 - x[p], n - k, d);
+        value *= sign(d);
       }
       P(d, 0, p) = value;
     }
@@ -175,54 +184,48 @@ void tabulate_polyset_line_macroedge_derivs(
   {
     for (std::size_t k = 0; k <= j; ++k)
     {
-      factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * math::impl::binomial(2 * n + 1 - k, j - k)
-                      * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
+      c[k] = sign(k) * math::impl::binomial(2 * n + 1 - k, j - k)
+             * math::impl::binomial(j, k) * std::pow(2, j - k)
+             * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
     }
-    for (std::size_t d = 0; d <= nderiv; ++d)
+    for (std::size_t p = 0; p < x.extent(0); ++p)
     {
-      for (std::size_t p = 0; p < P.extent(2); ++p)
+      // h_j(t) s^(n - j) with t = x, s = 1/2 - x on the left half and
+      // t = 1 - x, s = x - 1/2 on the right half. By the Leibniz rule, a
+      // derivative of order r of h_j and d - r of s^(n - j) carries the
+      // sign (-1)^(d - r) on the left and (-1)^r on the right.
+      const bool left = x[p] <= 0.5;
+      const T t = left ? x[p] : 1.0 - x[p];
+      const T s = left ? 0.5 - x[p] : x[p] - 0.5;
+      for (std::size_t d = 0; d <= max_deriv; ++d)
       {
-        if (x0[p] <= 0.5)
+        T value = 0;
+        for (std::size_t r = 0; r <= d; ++r)
         {
-          T value = 0.0;
-          for (std::size_t k = 0; k + d <= j; ++k)
-          {
-            T x_term = std::pow(x0[p], j - k - d);
-            for (std::size_t i = j - k; i > j - k - d; --i)
-              x_term *= i;
-            value += factorials[k] * x_term;
-          }
-          value *= std::pow(0.5 - x0[p], n - j - d);
-          for (std::size_t i = n - j; i > n - j - d; --i)
-            value *= -i;
-          P(d, j + 1, p) = value;
+          T h = 0;
+          for (std::size_t k = 0; k + r <= j; ++k)
+            h += c[k] * pow_derivative(t, j - k, r);
+          value += math::impl::binomial(d, r) * sign(left ? d - r : r) * h
+                   * pow_derivative(s, n - j, d - r);
         }
-        else
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + d <= j; ++k)
-          {
-            T x_term = std::pow(1.0 - x0[p], j - k - d);
-            for (std::size_t i = j - k; i > j - k - d; --i)
-              x_term *= -i;
-            value += factorials[k] * x_term;
-          }
-          value *= std::pow(x0[p] - 0.5, n - j - d);
-          for (std::size_t i = n - j; i > n - j - d; --i)
-            value *= i;
-          P(d, j + n + 1, p) = value;
-        }
+        P(d, left ? j + 1 : n + 1 + j, p) = value;
       }
     }
   }
 }
-//-----------------------------------------------------------------------------
 
-/// Compute the complete set of derivatives from 0 to nderiv, for all
-/// the piecewise polynomials up to order n on a quadrilateral split into 4 by
-/// splitting each edge into two parts
+/// @brief Tabulate the derivatives from 0 to nderiv of the piecewise
+/// polynomials of degree n in each variable on the quadrilateral split
+/// into 4 by halving each edge.
+///
+/// They are the products of the interval functions of
+/// tabulate_line_macroedge in x and in y.
+/// @param[out] P Values, shape ((nderiv + 1)(nderiv + 2)/2, (2n + 1)^2,
+/// number of points). Derivatives are ordered by idx(dx, dy), and the
+/// product of interval functions jx and jy is (2n + 1) jx + jy.
+/// @param[in] n Polynomial degree in each variable.
+/// @param[in] nderiv Highest total derivative order.
+/// @param[in] x Point coordinates, shape (number of points, 2).
 template <typename T>
 void tabulate_polyset_quadrilateral_macroedge_derivs(
     md::mdspan<T, md::dextents<std::size_t, 3>> P, std::size_t n,
@@ -233,200 +236,32 @@ void tabulate_polyset_quadrilateral_macroedge_derivs(
   assert(P.extent(1) == (2 * n + 1) * (2 * n + 1));
   assert(P.extent(2) == x.extent(0));
 
-  // Indexing for quadrilateral basis functions
-  auto quad_idx = [n](std::size_t px, std::size_t py) -> std::size_t
-  { return (2 * n + 1) * px + py; };
+  const std::size_t num_fns = 2 * n + 1;
+  const std::size_t num_pts = x.extent(0);
+  std::vector<T> px_b((nderiv + 1) * num_fns * num_pts);
+  std::vector<T> py_b(px_b.size());
+  md::mdspan<T, md::dextents<std::size_t, 3>> px(px_b.data(), nderiv + 1,
+                                                 num_fns, num_pts);
+  md::mdspan<T, md::dextents<std::size_t, 3>> py(py_b.data(), nderiv + 1,
+                                                 num_fns, num_pts);
+  // Interval functions and their derivatives in x and in y
+  tabulate_line_macroedge(px, n, nderiv, md::submdspan(x, md::full_extent, 0));
+  tabulate_line_macroedge(py, n, nderiv, md::submdspan(x, md::full_extent, 1));
 
-  auto x0 = md::submdspan(x, md::full_extent, 0);
-  auto x1 = md::submdspan(x, md::full_extent, 1);
-
-  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
-
-  std::vector<T> factorials(n + 1, 0.0);
-
-  // Fill with values of polynomials in x
-  for (std::size_t k = 0; k <= n; ++k)
-  {
-    factorials[k] = (k % 2 == 0 ? 1 : -1)
-                    * math::impl::binomial(2 * n + 1 - k, n - k)
-                    * math::impl::binomial(n, k) * std::pow(2, n - k);
-  }
+  // The derivative of order (dx, dy) of the product of interval functions
+  // jx in x and jy in y is the product of their derivatives of orders dx
+  // and dy
   for (std::size_t dx = 0; dx <= nderiv; ++dx)
   {
-    for (std::size_t p = 0; p < P.extent(2); ++p)
+    for (std::size_t dy = 0; dx + dy <= nderiv; ++dy)
     {
-      T value = 0.0;
-      if (x0[p] <= 0.5)
+      for (std::size_t jx = 0; jx < num_fns; ++jx)
       {
-        for (std::size_t k = 0; k + dx <= n; ++k)
+        for (std::size_t jy = 0; jy < num_fns; ++jy)
         {
-          T x_term = std::pow(x0[p], n - k - dx);
-          for (std::size_t i = n - k; i > n - k - dx; --i)
-            x_term *= i;
-          value += factorials[k] * x_term;
-        }
-      }
-      else
-      {
-        for (std::size_t k = 0; k + dx <= n; ++k)
-        {
-          T x_term = std::pow(1.0 - x0[p], n - k - dx);
-          for (std::size_t i = n - k; i > n - k - dx; --i)
-            x_term *= -i;
-          value += factorials[k] * x_term;
-        }
-      }
-      for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
-        for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-          P(idx(dx, dy), quad_idx(0, jy), p) = value;
-    }
-  }
-
-  for (std::size_t j = 0; j < n; ++j)
-  {
-    for (std::size_t k = 0; k <= j; ++k)
-    {
-      factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * math::impl::binomial(2 * n + 1 - k, j - k)
-                      * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
-    }
-    for (std::size_t dx = 0; dx <= nderiv; ++dx)
-    {
-      for (std::size_t p = 0; p < P.extent(2); ++p)
-      {
-        if (x0[p] <= 0.5)
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dx <= j; ++k)
-          {
-            T x_term = std::pow(x0[p], j - k - dx);
-            for (std::size_t i = j - k; i > j - k - dx; --i)
-              x_term *= i;
-            value += factorials[k] * x_term;
-          }
-          value *= std::pow(0.5 - x0[p], n - j - dx);
-          for (std::size_t i = n - j; i > n - j - dx; --i)
-            value *= -i;
-          for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
-            for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-              P(idx(dx, dy), quad_idx(j + 1, jy), p) = value;
-        }
-        else
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dx <= j; ++k)
-          {
-            T x_term = std::pow(1.0 - x0[p], j - k - dx);
-            for (std::size_t i = j - k; i > j - k - dx; --i)
-              x_term *= -i;
-            value += factorials[k] * x_term;
-          }
-          value *= std::pow(x0[p] - 0.5, n - j - dx);
-          for (std::size_t i = n - j; i > n - j - dx; --i)
-            value *= i;
-          for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
-            for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-              P(idx(dx, dy), quad_idx(j + n + 1, jy), p) = value;
-        }
-      }
-    }
-  }
-
-  // Multiply by values of polynomials in y
-  for (std::size_t k = 0; k <= n; ++k)
-  {
-    factorials[k] = (k % 2 == 0 ? 1 : -1)
-                    * math::impl::binomial(2 * n + 1 - k, n - k)
-                    * math::impl::binomial(n, k) * std::pow(2, n - k);
-  }
-  for (std::size_t dy = 0; dy <= nderiv; ++dy)
-  {
-    for (std::size_t p = 0; p < P.extent(2); ++p)
-    {
-      T value = 0.0;
-      if (x1[p] <= 0.5)
-      {
-        for (std::size_t k = 0; k + dy <= n; ++k)
-        {
-          T y_term = std::pow(x1[p], n - k - dy);
-          for (std::size_t i = n - k; i > n - k - dy; --i)
-            y_term *= i;
-          value += factorials[k] * y_term;
-        }
-      }
-      else
-      {
-        for (std::size_t k = 0; k + dy <= n; ++k)
-        {
-          T y_term = std::pow(1.0 - x1[p], n - k - dy);
-          for (std::size_t i = n - k; i > n - k - dy; --i)
-            y_term *= -i;
-          value += factorials[k] * y_term;
-        }
-      }
-      for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
-        for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
-          P(idx(dx, dy), quad_idx(jx, 0), p) *= value;
-    }
-  }
-
-  for (std::size_t j = 0; j < n; ++j)
-  {
-    for (std::size_t k = 0; k <= j; ++k)
-    {
-      factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * math::impl::binomial(2 * n + 1 - k, j - k)
-                      * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
-    }
-    for (std::size_t dy = 0; dy <= nderiv; ++dy)
-    {
-      for (std::size_t p = 0; p < P.extent(2); ++p)
-      {
-        if (x1[p] <= 0.5)
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dy <= j; ++k)
-          {
-            T y_term = std::pow(x1[p], j - k - dy);
-            for (std::size_t i = j - k; i > j - k - dy; --i)
-              y_term *= i;
-            value += factorials[k] * y_term;
-          }
-          value *= std::pow(0.5 - x1[p], n - j - dy);
-          for (std::size_t i = n - j; i > n - j - dy; --i)
-            value *= -i;
-          for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
-          {
-            for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
-            {
-              P(idx(dx, dy), quad_idx(jx, j + 1), p) *= value;
-              P(idx(dx, dy), quad_idx(jx, j + n + 1), p) *= 0.0;
-            }
-          }
-        }
-        else
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dy <= j; ++k)
-          {
-            T y_term = std::pow(1.0 - x1[p], j - k - dy);
-            for (std::size_t i = j - k; i > j - k - dy; --i)
-              y_term *= -i;
-            value += factorials[k] * y_term;
-          }
-          value *= std::pow(x1[p] - 0.5, n - j - dy);
-          for (std::size_t i = n - j; i > n - j - dy; --i)
-            value *= i;
-          for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
-          {
-            for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
-            {
-              P(idx(dx, dy), quad_idx(jx, j + 1), p) *= 0.0;
-              P(idx(dx, dy), quad_idx(jx, j + n + 1), p) *= value;
-            }
-          }
+          const std::size_t fn = num_fns * jx + jy;
+          for (std::size_t p = 0; p < num_pts; ++p)
+            P(idx(dx, dy), fn, p) = px(dx, jx, p) * py(dy, jy, p);
         }
       }
     }
@@ -1259,9 +1094,19 @@ void tabulate_polyset_tetrahedron_macroedge_derivs(
   }
 }
 //-----------------------------------------------------------------------------
-/// Compute the complete set of derivatives from 0 to nderiv, for all
-/// the piecewise polynomials up to order n on a hexahedron split into 4 by
-/// splitting each edge into two parts
+/// @brief Tabulate the derivatives from 0 to nderiv of the piecewise
+/// polynomials of degree n in each variable on the hexahedron split into
+/// 8 by halving each edge.
+///
+/// They are the products of the interval functions of
+/// tabulate_line_macroedge in x, y and z.
+/// @param[out] P Values, shape ((nderiv + 1)(nderiv + 2)(nderiv + 3)/6,
+/// (2n + 1)^3, number of points). Derivatives are ordered by
+/// idx(dx, dy, dz), and the product of interval functions jx, jy and jz
+/// is (2n + 1)^2 jx + (2n + 1) jy + jz.
+/// @param[in] n Polynomial degree in each variable.
+/// @param[in] nderiv Highest total derivative order.
+/// @param[in] x Point coordinates, shape (number of points, 3).
 template <typename T>
 void tabulate_polyset_hexahedron_macroedge_derivs(
     md::mdspan<T, md::dextents<std::size_t, 3>> P, std::size_t n,
@@ -1272,332 +1117,42 @@ void tabulate_polyset_hexahedron_macroedge_derivs(
   assert(P.extent(1) == (2 * n + 1) * (2 * n + 1) * (2 * n + 1));
   assert(P.extent(2) == x.extent(0));
 
-  // Indexing for hexahedral basis functions
-  auto hex_idx
-      = [n](std::size_t px, std::size_t py, std::size_t pz) -> std::size_t
-  { return (2 * n + 1) * (2 * n + 1) * px + (2 * n + 1) * py + pz; };
+  const std::size_t num_fns = 2 * n + 1;
+  const std::size_t num_pts = x.extent(0);
+  std::vector<T> px_b((nderiv + 1) * num_fns * num_pts);
+  std::vector<T> py_b(px_b.size());
+  std::vector<T> pz_b(px_b.size());
+  md::mdspan<T, md::dextents<std::size_t, 3>> px(px_b.data(), nderiv + 1,
+                                                 num_fns, num_pts);
+  md::mdspan<T, md::dextents<std::size_t, 3>> py(py_b.data(), nderiv + 1,
+                                                 num_fns, num_pts);
+  md::mdspan<T, md::dextents<std::size_t, 3>> pz(pz_b.data(), nderiv + 1,
+                                                 num_fns, num_pts);
+  // Interval functions and their derivatives in x, y and z
+  tabulate_line_macroedge(px, n, nderiv, md::submdspan(x, md::full_extent, 0));
+  tabulate_line_macroedge(py, n, nderiv, md::submdspan(x, md::full_extent, 1));
+  tabulate_line_macroedge(pz, n, nderiv, md::submdspan(x, md::full_extent, 2));
 
-  auto x0 = md::submdspan(x, md::full_extent, 0);
-  auto x1 = md::submdspan(x, md::full_extent, 1);
-  auto x2 = md::submdspan(x, md::full_extent, 2);
-
-  std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
-
-  std::vector<T> factorials(n + 1, 0.0);
-
-  // Fill with values of polynomials in x
-  for (std::size_t k = 0; k <= n; ++k)
-  {
-    factorials[k] = (k % 2 == 0 ? 1 : -1)
-                    * math::impl::binomial(2 * n + 1 - k, n - k)
-                    * math::impl::binomial(n, k) * std::pow(2, n - k);
-  }
+  // The derivative of order (dx, dy, dz) of the product of interval
+  // functions jx, jy and jz in x, y and z is the product of their
+  // derivatives of orders dx, dy and dz
   for (std::size_t dx = 0; dx <= nderiv; ++dx)
   {
-    for (std::size_t p = 0; p < P.extent(2); ++p)
+    for (std::size_t dy = 0; dx + dy <= nderiv; ++dy)
     {
-      T value = 0.0;
-      if (x0[p] <= 0.5)
+      for (std::size_t dz = 0; dx + dy + dz <= nderiv; ++dz)
       {
-        for (std::size_t k = 0; k + dx <= n; ++k)
+        for (std::size_t jx = 0; jx < num_fns; ++jx)
         {
-          T x_term = std::pow(x0[p], n - k - dx);
-          for (std::size_t i = n - k; i > n - k - dx; --i)
-            x_term *= i;
-          value += factorials[k] * x_term;
-        }
-      }
-      else
-      {
-        for (std::size_t k = 0; k + dx <= n; ++k)
-        {
-          T x_term = std::pow(1.0 - x0[p], n - k - dx);
-          for (std::size_t i = n - k; i > n - k - dx; --i)
-            x_term *= -i;
-          value += factorials[k] * x_term;
-        }
-      }
-      for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
-        for (std::size_t dz = 0; dz <= nderiv - dy - dx; ++dz)
-          for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-            for (std::size_t jz = 0; jz < 2 * n + 1; ++jz)
-              P(idx(dx, dy, dz), hex_idx(0, jy, jz), p) = value;
-    }
-  }
-
-  for (std::size_t j = 0; j < n; ++j)
-  {
-    for (std::size_t k = 0; k <= j; ++k)
-    {
-      factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * math::impl::binomial(2 * n + 1 - k, j - k)
-                      * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
-    }
-    for (std::size_t dx = 0; dx <= nderiv; ++dx)
-    {
-      for (std::size_t p = 0; p < P.extent(2); ++p)
-      {
-        if (x0[p] <= 0.5)
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dx <= j; ++k)
+          for (std::size_t jy = 0; jy < num_fns; ++jy)
           {
-            T x_term = std::pow(x0[p], j - k - dx);
-            for (std::size_t i = j - k; i > j - k - dx; --i)
-              x_term *= i;
-            value += factorials[k] * x_term;
-          }
-          value *= std::pow(0.5 - x0[p], n - j - dx);
-          for (std::size_t i = n - j; i > n - j - dx; --i)
-            value *= -i;
-          for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
-            for (std::size_t dz = 0; dz <= nderiv - dy - dx; ++dz)
-              for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-                for (std::size_t jz = 0; jz < 2 * n + 1; ++jz)
-                  P(idx(dx, dy, dz), hex_idx(j + 1, jy, jz), p) = value;
-        }
-        else
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dx <= j; ++k)
-          {
-            T x_term = std::pow(1.0 - x0[p], j - k - dx);
-            for (std::size_t i = j - k; i > j - k - dx; --i)
-              x_term *= -i;
-            value += factorials[k] * x_term;
-          }
-          value *= std::pow(x0[p] - 0.5, n - j - dx);
-          for (std::size_t i = n - j; i > n - j - dx; --i)
-            value *= i;
-          for (std::size_t dy = 0; dy <= nderiv - dx; ++dy)
-            for (std::size_t dz = 0; dz <= nderiv - dy - dx; ++dz)
-              for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-                for (std::size_t jz = 0; jz < 2 * n + 1; ++jz)
-                  P(idx(dx, dy, dz), hex_idx(j + n + 1, jy, jz), p) = value;
-        }
-      }
-    }
-  }
-
-  // Multiply by values of polynomials in y
-  for (std::size_t k = 0; k <= n; ++k)
-  {
-    factorials[k] = (k % 2 == 0 ? 1 : -1)
-                    * math::impl::binomial(2 * n + 1 - k, n - k)
-                    * math::impl::binomial(n, k) * std::pow(2, n - k);
-  }
-  for (std::size_t dy = 0; dy <= nderiv; ++dy)
-  {
-    for (std::size_t p = 0; p < P.extent(2); ++p)
-    {
-      T value = 0.0;
-      if (x1[p] <= 0.5)
-      {
-        for (std::size_t k = 0; k + dy <= n; ++k)
-        {
-          T y_term = std::pow(x1[p], n - k - dy);
-          for (std::size_t i = n - k; i > n - k - dy; --i)
-            y_term *= i;
-          value += factorials[k] * y_term;
-        }
-      }
-      else
-      {
-        for (std::size_t k = 0; k + dy <= n; ++k)
-        {
-          T y_term = std::pow(1.0 - x1[p], n - k - dy);
-          for (std::size_t i = n - k; i > n - k - dy; --i)
-            y_term *= -i;
-          value += factorials[k] * y_term;
-        }
-      }
-      for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
-        for (std::size_t dz = 0; dz <= nderiv - dx - dy; ++dz)
-          for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
-            for (std::size_t jz = 0; jz < 2 * n + 1; ++jz)
-              P(idx(dx, dy, dz), hex_idx(jx, 0, jz), p) *= value;
-    }
-  }
-
-  for (std::size_t j = 0; j < n; ++j)
-  {
-    for (std::size_t k = 0; k <= j; ++k)
-    {
-      factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * math::impl::binomial(2 * n + 1 - k, j - k)
-                      * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
-    }
-    for (std::size_t dy = 0; dy <= nderiv; ++dy)
-    {
-      for (std::size_t p = 0; p < P.extent(2); ++p)
-      {
-        if (x1[p] <= 0.5)
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dy <= j; ++k)
-          {
-            T y_term = std::pow(x1[p], j - k - dy);
-            for (std::size_t i = j - k; i > j - k - dy; --i)
-              y_term *= i;
-            value += factorials[k] * y_term;
-          }
-          value *= std::pow(0.5 - x1[p], n - j - dy);
-          for (std::size_t i = n - j; i > n - j - dy; --i)
-            value *= -i;
-          for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
-          {
-            for (std::size_t dz = 0; dz <= nderiv - dx - dy; ++dz)
+            for (std::size_t jz = 0; jz < num_fns; ++jz)
             {
-              for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
+              const std::size_t fn = num_fns * (num_fns * jx + jy) + jz;
+              for (std::size_t p = 0; p < num_pts; ++p)
               {
-                for (std::size_t jz = 0; jz < 2 * n + 1; ++jz)
-                {
-                  P(idx(dx, dy, dz), hex_idx(jx, j + 1, jz), p) *= value;
-                  P(idx(dx, dy, dz), hex_idx(jx, j + n + 1, jz), p) *= 0.0;
-                }
-              }
-            }
-          }
-        }
-        else
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dy <= j; ++k)
-          {
-            T y_term = std::pow(1.0 - x1[p], j - k - dy);
-            for (std::size_t i = j - k; i > j - k - dy; --i)
-              y_term *= -i;
-            value += factorials[k] * y_term;
-          }
-          value *= std::pow(x1[p] - 0.5, n - j - dy);
-          for (std::size_t i = n - j; i > n - j - dy; --i)
-            value *= i;
-          for (std::size_t dx = 0; dx <= nderiv - dy; ++dx)
-          {
-            for (std::size_t dz = 0; dz <= nderiv - dx - dy; ++dz)
-            {
-              for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
-              {
-                for (std::size_t jz = 0; jz < 2 * n + 1; ++jz)
-                {
-                  P(idx(dx, dy, dz), hex_idx(jx, j + 1, jz), p) *= 0.0;
-                  P(idx(dx, dy, dz), hex_idx(jx, j + n + 1, jz), p) *= value;
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // Multiply by values of polynomials in z
-  for (std::size_t k = 0; k <= n; ++k)
-  {
-    factorials[k] = (k % 2 == 0 ? 1 : -1)
-                    * math::impl::binomial(2 * n + 1 - k, n - k)
-                    * math::impl::binomial(n, k) * std::pow(2, n - k);
-  }
-  for (std::size_t dz = 0; dz <= nderiv; ++dz)
-  {
-    for (std::size_t p = 0; p < P.extent(2); ++p)
-    {
-      T value = 0.0;
-      if (x2[p] <= 0.5)
-      {
-        for (std::size_t k = 0; k + dz <= n; ++k)
-        {
-          T z_term = std::pow(x2[p], n - k - dz);
-          for (std::size_t i = n - k; i > n - k - dz; --i)
-            z_term *= i;
-          value += factorials[k] * z_term;
-        }
-      }
-      else
-      {
-        for (std::size_t k = 0; k + dz <= n; ++k)
-        {
-          T z_term = std::pow(1.0 - x2[p], n - k - dz);
-          for (std::size_t i = n - k; i > n - k - dz; --i)
-            z_term *= -i;
-          value += factorials[k] * z_term;
-        }
-      }
-      for (std::size_t dx = 0; dx <= nderiv - dz; ++dx)
-        for (std::size_t dy = 0; dy <= nderiv - dx - dz; ++dy)
-          for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
-            for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-              P(idx(dx, dy, dz), hex_idx(jx, jy, 0), p) *= value;
-    }
-  }
-
-  for (std::size_t j = 0; j < n; ++j)
-  {
-    for (std::size_t k = 0; k <= j; ++k)
-    {
-      factorials[k] = (k % 2 == 0 ? 1 : -1)
-                      * math::impl::binomial(2 * n + 1 - k, j - k)
-                      * math::impl::binomial(j, k) * std::pow(2, j - k)
-                      * std::pow(2, n - j) * std::sqrt(4 * (n - j) + 2);
-    }
-    for (std::size_t dz = 0; dz <= nderiv; ++dz)
-    {
-      for (std::size_t p = 0; p < P.extent(2); ++p)
-      {
-        if (x2[p] <= 0.5)
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dz <= j; ++k)
-          {
-            T z_term = std::pow(x2[p], j - k - dz);
-            for (std::size_t i = j - k; i > j - k - dz; --i)
-              z_term *= i;
-            value += factorials[k] * z_term;
-          }
-          value *= std::pow(0.5 - x2[p], n - j - dz);
-          for (std::size_t i = n - j; i > n - j - dz; --i)
-            value *= -i;
-          for (std::size_t dx = 0; dx <= nderiv - dz; ++dx)
-          {
-            for (std::size_t dy = 0; dy <= nderiv - dx - dz; ++dy)
-            {
-              for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
-              {
-                for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-                {
-                  P(idx(dx, dy, dz), hex_idx(jx, jy, j + 1), p) *= value;
-                  P(idx(dx, dy, dz), hex_idx(jx, jy, j + n + 1), p) *= 0.0;
-                }
-              }
-            }
-          }
-        }
-        else
-        {
-          T value = 0.0;
-          for (std::size_t k = 0; k + dz <= j; ++k)
-          {
-            T z_term = std::pow(1.0 - x2[p], j - k - dz);
-            for (std::size_t i = j - k; i > j - k - dz; --i)
-              z_term *= -i;
-            value += factorials[k] * z_term;
-          }
-          value *= std::pow(x2[p] - 0.5, n - j - dz);
-          for (std::size_t i = n - j; i > n - j - dz; --i)
-            value *= i;
-          for (std::size_t dx = 0; dx <= nderiv - dz; ++dx)
-          {
-            for (std::size_t dy = 0; dy <= nderiv - dx - dz; ++dy)
-            {
-              for (std::size_t jx = 0; jx < 2 * n + 1; ++jx)
-              {
-                for (std::size_t jy = 0; jy < 2 * n + 1; ++jy)
-                {
-                  P(idx(dx, dy, dz), hex_idx(jx, jy, j + 1), p) *= 0.0;
-                  P(idx(dx, dy, dz), hex_idx(jx, jy, j + n + 1), p) *= value;
-                }
+                P(idx(dx, dy, dz), fn, p)
+                    = px(dx, jx, p) * py(dy, jy, p) * pz(dz, jz, p);
               }
             }
           }
@@ -2976,7 +2531,7 @@ void polyset::tabulate(md::mdspan<T, md::dextents<std::size_t, 3>> P,
       tabulate_polyset_point(P, x);
       return;
     case cell::type::interval:
-      tabulate_polyset_line_macroedge_derivs(P, d, n, x);
+      tabulate_line_macroedge(P, d, n, md::submdspan(x, md::full_extent, 0));
       return;
     case cell::type::triangle:
       tabulate_polyset_triangle_macroedge_derivs(P, d, n, x);

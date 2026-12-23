@@ -422,8 +422,6 @@ def test_macroedge_exactness(celltype, m):
         # full cell
         assert np.isclose(f.sum(), exact)
 
-        # macroedge
-        # ∫_{K/2} x^e dx
-        #  = ∫_K (X/2)^e · 2^(-tdim) dX
-        #  = 2^-(tdim + sum(e)) · ∫_K X^e dX
+        # macroedge: reference cell k, sub-cell s = k/2, d = tdim and n = sum(e):
+        # ∫ₛ xᵉ dx = ∫ₖ (X/2)ᵉ · 2⁻ᵈ dX = 2⁻⁽ᵈ⁺ⁿ⁾ · ∫ₖ Xᵉ dX
         assert np.isclose(f[inside].sum(), exact / 2 ** (tdim + sum(e)))

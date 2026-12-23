@@ -408,7 +408,7 @@ def test_macroedge_exactness(celltype, m):
     """Compare macro edge quadrature against full cell."""
     pts, wts = basix.make_quadrature(celltype, m, polyset_type=basix.PolysetType.macroedge)
     tdim = pts.shape[1]
-    if is_simplex := (len(basix.cell.geometry(celltype)) == tdim + 1):  # simplex
+    if is_simplex := (len(basix.cell.geometry(celltype)) == tdim + 1):
         inside = pts.sum(axis=1) < 0.5
     else:
         inside = (pts < 0.5).all(axis=1)

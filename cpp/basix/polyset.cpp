@@ -147,7 +147,10 @@ void tabulate_line_macroedge(md::mdspan<T, md::dextents<std::size_t, 3>> P,
   assert(P.extent(1) == 2 * n + 1);
   assert(P.extent(2) == x.extent(0));
 
+  // On each half the functions have degree n, so derivatives of order
+  // above n stay zero
   std::fill(P.data_handle(), P.data_handle() + P.size(), T(0));
+  const std::size_t max_deriv = std::min(n, nderiv);
 
   auto sign = [](std::size_t k) -> T { return k % 2 == 0 ? 1 : -1; };
 
@@ -157,7 +160,7 @@ void tabulate_line_macroedge(md::mdspan<T, md::dextents<std::size_t, 3>> P,
     c[k] = sign(k) * math::impl::binomial(2 * n + 1 - k, n - k)
            * math::impl::binomial(n, k) * std::pow(2, n - k);
   }
-  for (std::size_t d = 0; d <= nderiv; ++d)
+  for (std::size_t d = 0; d <= max_deriv; ++d)
   {
     for (std::size_t p = 0; p < x.extent(0); ++p)
     {
@@ -194,7 +197,7 @@ void tabulate_line_macroedge(md::mdspan<T, md::dextents<std::size_t, 3>> P,
       const bool left = x[p] <= 0.5;
       const T t = left ? x[p] : 1.0 - x[p];
       const T s = left ? 0.5 - x[p] : x[p] - 0.5;
-      for (std::size_t d = 0; d <= nderiv; ++d)
+      for (std::size_t d = 0; d <= max_deriv; ++d)
       {
         T value = 0;
         for (std::size_t r = 0; r <= d; ++r)

@@ -193,3 +193,13 @@ def test_macroedge_derivatives(cell_type, order):
         )
         taylor += derivs[basix.index(*alpha)] * weight
     assert np.allclose(taylor, values, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_macroedge_high_derivative_order(order):
+    """Macroedge derivatives above the degree are zero where C(d, d/2) overflows a double."""
+    pts = np.array([[0.1], [0.3], [0.7], [0.9]])
+    tab = basix.polynomials.tabulate_polynomial_set(
+        basix.CellType.interval, basix.PolysetType.macroedge, order, 1030, pts
+    )
+    assert np.all(tab[order + 1 :] == 0)

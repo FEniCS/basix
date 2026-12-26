@@ -120,7 +120,7 @@ class _ElementBase(_AbstractFiniteElement):
 
     def __hash__(self) -> int:
         """Return a hash."""
-        return hash("basix" + self._repr)
+        return hash(("basix", self._repr))
 
     def basix_hash(self) -> int | None:
         """Hash of the Basix element (if this is a standard Basix element).

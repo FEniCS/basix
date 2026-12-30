@@ -256,6 +256,22 @@ def test_mixed_element_eq_hash(e1, e2):
     assert (mixed1 == mixed2) == (hash(mixed1) == hash(mixed2))
 
 
+def test_mixed_element_component_element():
+    P1 = basix.ufl.element("Lagrange", "triangle", 1)
+    P2 = basix.ufl.element("Lagrange", "triangle", 2)
+    vP1 = basix.ufl.element("Lagrange", "triangle", 1, shape=(2,))
+    mixed = basix.ufl.mixed_element([P1, vP1, P2])
+    # The offset and stride of the dofs of each component in those of the
+    # mixed element
+    expected = [(0, 1), (3, 2), (4, 2), (9, 1)]
+    for component, (offset, stride) in enumerate(expected):
+        _, o, s = mixed.get_component_element(component)
+        assert (o, s) == (offset, stride)
+        assert type(o) is int and type(s) is int
+    with pytest.raises(IndexError):
+        mixed.get_component_element(len(expected))
+
+
 @pytest.mark.parametrize(
     "cell_type,degree,pullback",
     [

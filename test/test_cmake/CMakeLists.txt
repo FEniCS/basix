@@ -1,6 +1,6 @@
 # Example of CMakeLists.txt for downstream C++ project (eg DOLFINx or a Basix demo)
 # Used to check correctly installed package during tests and wheel creation.
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 
 project(basix_test)
 

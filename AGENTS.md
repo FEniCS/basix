@@ -62,7 +62,8 @@ cmake -DCMAKE_BUILD_TYPE=Developer -B build-dir -S .
 cmake --build build-dir
 ```
 
-Requires a C++20 compiler, BLAS, and LAPACK.
+Requires a C++23 compiler that supports the multidimensional subscript
+operator (`A[i, j]`), BLAS, and LAPACK.
 
 Use `Developer` mode for correctness testing of both the C++ library and
 the Python interface (`-Ccmake.build-type=Developer`). It enables compiler
@@ -127,7 +128,7 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
 
 ## C++ style
 
-- Use modern C++20, with concepts such as `std::floating_point` to
+- Use modern C++23, with concepts such as `std::floating_point` to
   constrain templates rather than SFINAE. Avoid C-style casts. Use
   `const`, `constexpr`, and `consteval` where appropriate.
 - Prefer explicit types when they help readers understand a value's
@@ -150,7 +151,7 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
 
   for (std::size_t i = 0; i < A.extent(1); ++i)
     for (std::size_t j = 0; j < B.extent(0); ++j)
-      C(i, j) += A(j, i);
+      C[i, j] += A[j, i];
   ```
 
   Brace the body otherwise: when the control statement wraps onto a
@@ -179,6 +180,8 @@ Ruff config (`pyproject.toml`): line length 100, Google-style docstrings
   views. Use `std::string_view` for read-only string parameters when
   ownership is unnecessary. Document shapes and ordering of flat
   buffers; row-major storage is the usual convention.
+- Index mdspans and mdarrays with the multidimensional subscript
+  operator, `A[i, j]`. The paren operator `A(i, j)` is disabled.
 - Prefer `std::ranges` algorithms when they improve clarity without
   hurting performance. For generic ranges, use `std::ranges::distance`
   and `std::ranges::advance` so dispatch follows C++20 iterator concepts.

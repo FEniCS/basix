@@ -72,7 +72,7 @@ TEST_CASE("The orthonormal polyset is orthonormal", "[polyset]")
     {
       double integral = 0.0;
       for (std::size_t q = 0; q < shape[2]; ++q)
-        integral += wts[q] * P(0, i, q) * P(0, j, q);
+        integral += wts[q] * P[0, i, q] * P[0, j, q];
       CHECK(integral == Catch::Approx(i == j ? 1.0 : 0.0).margin(1e-11));
     }
   }
@@ -120,8 +120,8 @@ TEST_CASE("Polyset derivatives match a finite difference approximation",
                                   : indexing::idx(j == 0, j == 1, j == 2);
     for (std::size_t i = 0; i < shape[1]; ++i)
     {
-      const double fd = (P(0, i, 1 + 2 * j) - P(0, i, 2 + 2 * j)) / (2.0 * h);
-      CHECK(P(deriv, i, 0) == Catch::Approx(fd).margin(1e-7));
+      const double fd = (P[0, i, 1 + 2 * j] - P[0, i, 2 + 2 * j]) / (2.0 * h);
+      CHECK(P[deriv, i, 0] == Catch::Approx(fd).margin(1e-7));
     }
   }
 }
@@ -228,12 +228,12 @@ TEMPLATE_TEST_CASE("High degree Bernstein tabulation stays finite",
   {
     TestType sum = 0;
     for (std::size_t i = 0; i < values.extent(0); ++i)
-      sum += values(i, j);
+      sum += values[i, j];
     CHECK(sum == Catch::Approx(1));
   }
-  CHECK(values(0, 0) == 1);
-  CHECK(values(degree, 2) == 1);
+  CHECK(values[0, 0] == 1);
+  CHECK(values[degree, 2] == 1);
   const double central_value
       = single_precision ? 0.06931553447442225 : 0.024927805892979546;
-  CHECK(values(degree / 2, 1) == Catch::Approx(central_value));
+  CHECK(values[degree / 2, 1] == Catch::Approx(central_value));
 }

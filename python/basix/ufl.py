@@ -791,6 +791,20 @@ class _MixedElement(_ElementBase):
         return np.asarray(tables, dtype=np.float64)
 
     def get_component_element(self, flat_component: int) -> tuple[_ElementBase, int, int]:
+        """Get the element that represents a component, and the offset and stride of its dofs.
+
+        Args:
+            flat_component: The component, counted over the reference
+                value components of all sub-elements.
+
+        Returns:
+            A triplet ``(element, offset, stride)``, where ``element``
+            represents the component, and dof ``i`` of ``element`` is dof
+            ``offset + i * stride`` of this mixed element.
+
+        Raises:
+            IndexError: If the component is not in any sub-element.
+        """
         sub_dims = [0] + [e.dim for e in self._sub_elements]
         sub_cmps = [0] + [e.reference_value_size for e in self._sub_elements]
 
@@ -806,8 +820,7 @@ class _MixedElement(_ElementBase):
         e, offset, stride = sub_e.get_component_element(
             flat_component - crange[component_element_index]
         )
-        # TODO: is this offset correct?
-        return e, irange[component_element_index] + offset, stride
+        return e, int(irange[component_element_index] + offset), stride
 
     @property
     def embedded_superdegree(self) -> int:

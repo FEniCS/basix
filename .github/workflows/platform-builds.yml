@@ -157,7 +157,7 @@ jobs:
 
   macos:
     name: Build and test (MacOS)
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
       - name: Set up Python

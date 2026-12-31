@@ -19,7 +19,7 @@ concurrency:
 jobs:
   build-combined:
     name: Combined build and test
-    runs-on: windows-2022
+    runs-on: windows-2025
     permissions:
       packages: write
     env:
@@ -49,6 +49,13 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Set up MSVC
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
 
       - name: Set up CMake
         uses: lukka/get-cmake@latest
@@ -65,7 +72,7 @@ jobs:
 
       - name: Install Basix (combined)
         run: |
-          python -m pip -v install --no-cache-dir --group ci . --config-settings=cmake.args=-DINSTALL_RUNTIME_DEPENDENCIES=ON --config-settings=cmake.args=-DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+          python -m pip -v install --group ci . --config-settings=cmake.args=-GNinja --config-settings=cmake.args=-DINSTALL_RUNTIME_DEPENDENCIES=ON --config-settings=cmake.args=-DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
 
       - name: Run units tests
         run: |
@@ -76,29 +83,45 @@ jobs:
 
   build-split:
     name: Split build and test
-    runs-on: windows-2022
+    runs-on: windows-2025
     env:
-      VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+      VCPKG_BINARY_SOURCES: "clear;default,readwrite"
+      BASIX_INSTALL_DIR: ${{ github.workspace }}/install
     steps:
       - uses: actions/checkout@v7
 
       - name: Insert add_dll_directory calls
         working-directory: python/basix
         run: |
-          (Get-Content __init__.py).Replace('# WINDOWSDLL', 'import os; os.add_dll_directory("D:/a/basix/install/bin")') | Set-Content __init__.py
+          (Get-Content __init__.py).Replace('# WINDOWSDLL', 'import os; os.add_dll_directory(os.path.join(os.environ["BASIX_INSTALL_DIR"], "bin"))') | Set-Content __init__.py
           Get-Content __init__.py
 
-      - name: Export GitHub Actions cache environment variables
-        uses: actions/github-script@v9
+      - name: Set up vcpkg binary cache
+        id: vcpkg
+        run: |
+          $cache = Join-Path $env:RUNNER_TEMP vcpkg-cache
+          New-Item -ItemType Directory -Force -Path $cache | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" >> $env:GITHUB_ENV
+          "image_version=$env:ImageVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
         with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: basix-vcpkg-windows-2025-${{ runner.arch }}-${{ steps.vcpkg.outputs.image_version }}-${{ hashFiles('**/vcpkg.json') }}
+          restore-keys: basix-vcpkg-windows-2025-${{ runner.arch }}-
 
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: python/pyproject.toml
+
+      - name: Set up MSVC
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
 
       - name: Set up CMake
         uses: lukka/get-cmake@latest
@@ -108,16 +131,16 @@ jobs:
       - name: Install Basix (C++)
         run: |
           cd cpp
-          cmake -DINSTALL_RUNTIME_DEPENDENCIES=ON -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -B build-dir -S .
-          cmake --build build-dir --config Release
-          cmake --install build-dir --config Release --prefix D:/a/basix/install
-          echo "D:/a/basix/install/bin" | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DINSTALL_RUNTIME_DEPENDENCIES=ON -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -B build-dir -S .
+          cmake --build build-dir
+          cmake --install build-dir --prefix $env:BASIX_INSTALL_DIR
+          echo "$env:BASIX_INSTALL_DIR/bin" | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
 
       - name: Run C++ unit tests
         run: |
-          cmake -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DBasix_DIR=D:/a/basix/install/lib/cmake/basix -B build-dir-test -S cpp/test
-          cmake --build build-dir-test --config Release
-          ctest --test-dir build-dir-test -C Release --output-on-failure
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake "-DBasix_DIR=$env:BASIX_INSTALL_DIR/lib/cmake/basix" -B build-dir-test -S cpp/test
+          cmake --build build-dir-test
+          ctest --test-dir build-dir-test --parallel $env:NUMBER_OF_PROCESSORS --output-on-failure
 
       - name: Load environment variables
         shell: bash
@@ -130,11 +153,11 @@ jobs:
       - name: Install Basix (Python)
         run: |
           cd python
-          python -m pip -v install --no-cache-dir --group ci . --config-settings=cmake.args=-DBasix_DIR=D:/a/basix/install/lib/cmake/basix
+          python -m pip -v install --group ci . --config-settings=cmake.args=-GNinja "--config-settings=cmake.args=-DBasix_DIR=$env:BASIX_INSTALL_DIR/lib/cmake/basix"
           cd ../
 
       - name: Run units tests
         run: |
           python -m pytest -n auto --durations 20 test/
       - name: Run C++ demos
-        run: python -m pytest demo/cpp/test.py --cmake-args="-DBasix_DIR=D:/a/basix/install/lib/cmake/basix"
+        run: python -m pytest demo/cpp/test.py "--cmake-args=-DBasix_DIR=$env:BASIX_INSTALL_DIR/lib/cmake/basix"

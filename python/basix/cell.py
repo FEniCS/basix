@@ -116,7 +116,7 @@ def facet_orientations(celltype: CellType) -> list[int]:
     """Orientations of the facets of a reference cell.
 
     This returns a list of bools that are ``True`` if the facet normal
-    points outwards and ``False`` otherwise.
+    must be negated to point outwards and ``False`` otherwise.
 
     Args:
         celltype: Cell type.

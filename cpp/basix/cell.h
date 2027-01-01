@@ -117,8 +117,8 @@ template <std::floating_point T>
 std::pair<std::vector<T>, std::array<std::size_t, 2>>
 facet_normals(cell::type cell_type);
 
-/// Get an array of bools indicating whether or not the facet normals are
-/// outward pointing
+/// Get an array of bools indicating whether the facet normals must be
+/// negated to point outwards
 /// @param cell_type Cell type
 /// @return The orientations
 std::vector<bool> facet_orientations(cell::type cell_type);

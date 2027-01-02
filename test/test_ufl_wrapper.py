@@ -314,3 +314,22 @@ def test_dof_ordering():
 )
 def test_blocked_elements(e):
     assert len(e.sub_elements) == 4
+
+
+@pytest.mark.parametrize("kind", ["scalar", "blocked", "rt"])
+def test_mixed_element_tabulation(kind):
+    scalar = basix.ufl.element("Lagrange", "triangle", 1)
+    other = {
+        "scalar": basix.ufl.element("DG", "triangle", 0),
+        "blocked": basix.ufl.element("Lagrange", "triangle", 1, shape=(2,)),
+        "rt": basix.ufl.element("RT", "triangle", 1),
+    }[kind]
+    mixed = basix.ufl.mixed_element([scalar, other])
+    points = np.array([[0.2, 0.3], [0.5, 0.1]])
+    table = mixed.tabulate(1, points).reshape(3, len(points), mixed.reference_value_size, mixed.dim)
+    expected = np.zeros_like(table)
+    expected[:, :, 0, : scalar.dim] = scalar.tabulate(1, points)
+    expected[:, :, 1:, scalar.dim :] = other.tabulate(1, points).reshape(
+        3, len(points), other.reference_value_size, other.dim
+    )
+    np.testing.assert_allclose(table, expected)

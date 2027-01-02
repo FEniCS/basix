@@ -779,15 +779,17 @@ class _MixedElement(_ElementBase):
         tables = []
         results = [e.tabulate(nderivs, points) for e in self._sub_elements]
         for deriv_tables in zip(*results):
-            new_table = np.zeros((len(points), self.reference_value_size * self.dim))
-            start = 0
+            # Each sub-element contributes to its own components and DOFs.
+            new_table = np.zeros((len(points), self.reference_value_size, self.dim))
+            component = dof = 0
             for e, t in zip(self._sub_elements, deriv_tables):
-                for i in range(0, e.dim, e.reference_value_size):
-                    new_table[:, start : start + e.reference_value_size] = t[
-                        :, i : i + e.reference_value_size
-                    ]
-                    start += self.reference_value_size
-            tables.append(new_table)
+                size = e.reference_value_size
+                new_table[:, component : component + size, dof : dof + e.dim] = t.reshape(
+                    len(points), size, e.dim
+                )
+                component += size
+                dof += e.dim
+            tables.append(new_table.reshape(len(points), self.reference_value_size * self.dim))
         return np.asarray(tables, dtype=np.float64)
 
     def get_component_element(self, flat_component: int) -> tuple[_ElementBase, int, int]:

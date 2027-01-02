@@ -55,6 +55,23 @@ def run_test(lower_element, higher_element, power, value_size):
 
 
 @pytest.mark.parametrize(
+    "cell_type", [basix.CellType.interval, basix.CellType.triangle, basix.CellType.tetrahedron]
+)
+def test_hermite_interpolation(cell_type):
+    hermite = basix.create_element(basix.ElementFamily.Hermite, cell_type, 3)
+    op = basix.compute_interpolation_operator(hermite, hermite)
+    assert np.allclose(op, np.eye(hermite.dim))
+
+
+def test_vector_to_hermite_interpolation():
+    rt = basix.create_element(basix.ElementFamily.RT, basix.CellType.triangle, 1)
+    hermite = basix.create_element(basix.ElementFamily.Hermite, basix.CellType.triangle, 3)
+    to_hermite = basix.compute_interpolation_operator(rt, hermite)
+    to_rt = basix.compute_interpolation_operator(hermite, rt)
+    assert np.allclose(to_rt @ to_hermite, np.eye(rt.dim))
+
+
+@pytest.mark.parametrize(
     "cell_type",
     [
         basix.CellType.interval,
